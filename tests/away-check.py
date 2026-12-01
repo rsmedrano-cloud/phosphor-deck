@@ -108,10 +108,18 @@ need("a long section: the latest few, and how many before", "+%d before these" %
 
 # FLEET not running now: the last known problems stay for next time
 os.remove(glance.CACHE)
-away.saw(now)
+away.saw()     # the real present, as show() does: the notebook stamps to the minute, and
+               # the note above, written after `now`, may carry a minute later than it (#139)
 need("fleet not running: saw() keeps what it knew", "vault disk" in away.load()["problems"])
-left = away.sections(away.load(), now + 1)
-need("the mark moved: nothing new since" + ("" if left == [] else ", yet: %r" % (left,))[:600], left == [])
+left = dict(away.sections(away.load(), time.time() + 1))
+nb = left.pop("NOTEBOOK", [])    # the notebook compares minutes: one from the minute you left shows again (#140)
+need("the mark moved: nothing new since" + ("" if left == {} else ", yet: %r" % (left,))[:600],
+     left == {} and nb in ([], [("claude", "note: 2.4.7 on dev")]))
+m = time.time()
+away.saw(m - m % 60 + 59)        # you left late in a minute; a note comes in that minute
+notes.append(notes.PATH, "note", "claude", "same minute")
+nb = dict(away.sections(away.load(), time.time() + 1)).get("NOTEBOOK", [])
+need("a note in the minute you left still shows (#140)", ("claude", "note: same minute") in nb)
 
 # ── the screen in a pty: any key closes it, then you're here ─
 away.saw(now - 7200)

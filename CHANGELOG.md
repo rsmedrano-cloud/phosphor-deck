@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.8.28 — a note from the minute you left shows
+
+### Fixed
+
+- **WHILE YOU WERE AWAY no longer misses a note written in the minute you left (#140).** The notebook stamps its entries to the minute, and a note written later in the same minute you left was dated before you left, so it never showed. The notebook section now compares minutes; a note from just before you left can show again.
+
 ## 2.8.27 — a busy deck still reloads the tab you changed
 
 ### Fixed

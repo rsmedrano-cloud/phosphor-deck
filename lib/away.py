@@ -138,9 +138,12 @@ def notebook(seen):
     """Entries someone else wrote: yours, you know about."""
     import digest, notes
     me = os.environ.get("USER", "me")
+    # The notebook stamps to the minute: compare minutes, or a note written in the
+    # minute you left is never shown (#140). One from just before shows again.
+    mark = seen["t"] - seen["t"] % 60
     return [(e["by"], "%s: %s" % (e["kind"], e["title"] or (e["body"][0] if e["body"] else "")))
             for e in notes.entries()
-            if e["by"] != me and (digest.when(e["when"]) or 0) >= seen["t"]]
+            if e["by"] != me and (digest.when(e["when"]) or 0) >= mark]
 
 
 def sections(seen, now=None):
