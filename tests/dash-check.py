@@ -6,7 +6,7 @@ terminal, fake values and a temporary profile, never the real one.
 
     python3 tests/dash-check.py
 """
-import json, os, re, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 TMP = tempfile.mkdtemp(prefix="dash-check-")
@@ -337,9 +337,25 @@ panes = [ { cmd = "phosphor", args = ["dash", "version"] }, { cmd = "sleep", arg
                 return None
             return next((p.get("is_fullscreen") for p in ps
                          if not p.get("is_plugin") and "dash" in str(p.get("terminal_command") or "")), None)
-        check("live: a card's key zooms the pane and opens it", until("1", lambda: full() is True))
-        check("live: q in the card gives the tab back, the boxes again",
-              until("q", lambda: full() is False and "╭─ 1 version" in screen()))
+        # zoom's trace on in the probe: a failure says whether the key reached
+        # the card and what the toggle did (#138)
+        cache = os.path.join(z.home, ".cache/phosphor")
+        os.makedirs(cache, exist_ok=True)
+        open(os.path.join(cache, "trace-zoom"), "w").write(str(time.time() + 3600))
+        def why():
+            def tail(f, keep=lambda l: True):
+                try:
+                    return [l.rstrip() for l in open(os.path.join(cache, f)) if keep(l)][-8:]
+                except OSError:
+                    return []
+            got = tail("trace-zoom.log") + tail("deck.log", lambda l: "ZELLIJ" in l)
+            return " (fullscreen %s, card %s; %s)" % (
+                full(), "open" if "╭─ 1 version" not in screen() else "not open (boxes still there)",
+                " | ".join(got) or "zoom traced nothing")
+        ok = until("1", lambda: full() is True)
+        check("live: a card's key zooms the pane and opens it" + ("" if ok else why()), ok)
+        ok = until("q", lambda: full() is False and "╭─ 1 version" in screen())
+        check("live: q in the card gives the tab back, the boxes again" + ("" if ok else why()), ok)
 
 # a short, wide pane with more cards than keys (#92): every card shows, the
 # ones past the last key without one, and no tap lands on a keyless card

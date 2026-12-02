@@ -33,7 +33,6 @@ def fake_zj(*a):
     if a[0] == "list-panes":
         return json.dumps([{"id": 7, "is_plugin": False, "is_fullscreen": fullscreen[0]}])
     return ""
-zoom.zj = fake_zj
 import proc, subprocess                     # listings go through proc (#134)
 proc.action = lambda sess, args, timeout=15: subprocess.CompletedProcess(args, 0, fake_zj(*args), "")
 
@@ -131,6 +130,22 @@ for f in ("example.toml", "demo.toml"):
     prof = tomllib.loads(open(os.path.join(ROOT, "profiles", f)).read())
     sys_ = next(t for t in prof["tabs"] if t["name"] == "SYS")
     check("profiles/%s: SYS starts with a row of cards" % f, sys_["panes"][0].get("dash"))
+
+# a busy zellij ("There is no active session!") never got the toggle: it's
+# sent again until it takes, and the trace says whether it did (#138)
+answers = [1, 1, 0]
+def busy_once(sess, args, timeout=15):
+    calls.append(tuple(args))
+    return subprocess.CompletedProcess(args, answers.pop(0) if answers else 0, "",
+                                       "There is no active session!" if answers else "")
+real_action, proc.action = proc.action, busy_once
+os.environ["ZELLIJ_SESSION_NAME"] = "probe"
+del calls[:]
+zoom.toggle()
+check("a busy zellij: the toggle is sent until it takes (%d sent)" % len(calls),
+      calls.count(("toggle-fullscreen",)) == 3)
+proc.action = real_action
+del os.environ["ZELLIJ_SESSION_NAME"]
 
 
 # the real thing: a tap on the mark zooms the pane, Esc gives the tab back

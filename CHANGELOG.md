@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.8.31 — a busy deck no longer swallows a zoom
+
+### Fixed
+
+- **A busy deck no longer swallows a zoom (#138).** A card's key or tap, a tap on a panel's zoom mark, and Esc giving the tab back are sent again when zellij is too busy to take them the first time, as taps on the bar already were. `phosphor trace zoom` says whether each one took.
+
 ## 2.8.30 — an assistant proposes a tab change
 
 ### Added

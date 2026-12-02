@@ -45,11 +45,6 @@ def on_mark(x, y, w):
     return here() and w >= 6 and y == 1 and x >= w - 3
 
 
-def zj(*a):
-    import newtab
-    return newtab.zj(*a)
-
-
 def zoomed():
     """True when this pane is the one taking the whole tab."""
     if not here():
@@ -75,9 +70,11 @@ def toggle():
     """Zoom this pane, or give the tab back: Alt-z. A tap or a key reached
     it, so it's the focused pane, the one zellij toggles."""
     if here():
+        import proc
         t = time.time()
-        zj("toggle-fullscreen")
-        trace("toggle-fullscreen took %.2fs" % (time.time() - t))
+        # a busy zellij never got it: sent again, like a tap on the bar (#138)
+        done, _ = proc.acted("toggle-fullscreen")
+        trace("toggle-fullscreen %s after %.2fs" % ("done" if done else "FAILED", time.time() - t))
 
 
 def tapped():

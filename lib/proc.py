@@ -88,17 +88,23 @@ def act(*args, wait=2.0, timeout=8, sess=None):
     stdout ("" when it fails). A failure that's busy() never reached the
     server, so it's sent again for `wait` seconds (#113: a tap on the bar
     did nothing; #137: apply's new tab never made)."""
+    return acted(*args, wait=wait, timeout=timeout, sess=sess)[1]
+
+
+def acted(*args, wait=2.0, timeout=8, sess=None):
+    """act() as (done, stdout): done False when zellij never took it, for
+    an action whose stdout is empty either way (toggle-fullscreen, #138)."""
     import time
     end = time.time() + wait
     while True:
         r = action(sess, args, timeout)
         if r.returncode == 0 and not busy(sess, r):
-            return r.stdout or ""
+            return True, r.stdout or ""
         if not busy(sess, r) or time.time() >= end:
             import dlog                   # what a busy zellij answered, for the next flake (#137)
             dlog.event("ZELLIJ", "act-failed", "%s %s: exit %d %s" % (sess or "(this)", args[0] if args else "",
                        r.returncode, (r.stderr or "").strip().splitlines()[:1]))
-            return ""
+            return False, ""
         time.sleep(0.2)
 
 

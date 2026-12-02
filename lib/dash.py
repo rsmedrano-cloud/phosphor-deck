@@ -395,6 +395,7 @@ def run_card(name, live):
     back here and the tab given back: at once from a screen of the card's
     own (Esc or q in it), after q, Esc or Enter from output to be read."""
     grew = zoom.here() and not zoom.zoomed()
+    zoom.trace("card %s: %s" % (name, "zooming" if grew else "already zoomed or no zellij"))
     if grew:
         zoom.toggle()
     sys.stdout.write("\x1b[?1006l\x1b[?1000l\x1b[?1049l\x1b[?25h\x1b[2J\x1b[H"); sys.stdout.flush()
