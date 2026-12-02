@@ -21,7 +21,7 @@ the context from them, so keep them current.
   a new public service), or a decision the issue leaves open for the
   maintainer.
 - **One topic per session, then stop.** Once it's closed (pushed, CI green,
-  issue resolved, a `phosphor note --kind done`), say so and suggest a fresh
+  issue resolved, its `done` note), say so and suggest a fresh
   session. Don't pull a second topic in.
 - **Read by section:** `grep -n`, then a line range. Never paste whole files,
   diffs or logs into the conversation.
@@ -55,7 +55,10 @@ the context from them, so keep them current.
   current one. Plans, roadmaps and proposals are issues and milestones,
   never a file in the repo.
 - **The notebook** (`phosphor note`) is the log of what happened: a `done`
-  note when a topic closes (what changed, what's pending). Assistant memory
+  note when a topic closes, written from the issue's **Resolution** with
+  `phosphor note --by NAME --from-issue N` (one writing, so the Resolution
+  says what changed, the release and what's pending). Only a topic with no
+  issue gets a hand-written `--kind done`. Assistant memory
   holds only personal preferences, never project state or lessons: a
   lesson goes in "Hard-won rules" below, or better, into a test.
 

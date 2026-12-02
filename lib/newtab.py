@@ -72,6 +72,8 @@ def entries(prof):
     if deckconf.exe("glab") or deckconf.exe("gh"):
         out.append(("review", "merge/pull requests", "REVIEW", [sys.executable, PHOSPHOR, "review"],
                     {"cmd": "phosphor review"}))
+        out.append(("issues", "the repo's open issues", "ISSUES", [sys.executable, PHOSPHOR, "issues"],
+                    {"cmd": "phosphor issues"}))
     if any(have(b) for b in ("claude", "gemini", "codex", "opencode")):
         out.append(("workspace", "a project folder with assistants", "WORKSPACE",
                     [sys.executable, PHOSPHOR, "workspace", "new", "--pause-on-error"], None))
@@ -406,15 +408,15 @@ def where(label, prof, rows):
         sys.stdout.write("\x1b[%d;1H\x1b[K " % rows + WARN + " not a folder: " + text); sys.stdout.flush()
         time.sleep(1.5)
 
-def review_folder(prof, rows):
-    """The repo phosphor review opens on: this folder if its remote is GitLab
-    or GitHub, else one picked like an assistant's. None for back."""
+def review_folder(prof, rows, label="review"):
+    """The repo phosphor review (or issues) opens on: this folder if its
+    remote is GitLab or GitHub, else one picked like an assistant's. None for back."""
     import review
     cwd = os.getcwd()
     if review.provider():
         return cwd
     while True:
-        p = where("review", prof, rows)
+        p = where(label, prof, rows)
         if p is None: return None
         try:
             os.chdir(p); ok = review.provider()
@@ -588,12 +590,13 @@ def main():
             if spec is None:                  # a wizard, not a tab of its own: it opens the real one
                 sys.stdout.write("\x1b[?1006l\x1b[?1000l\x1b[?1049l\x1b[?25h\x1b[2J\x1b[H"); sys.stdout.flush()
                 os.execv(argv[0], argv)
-            if note == "assistant" or label == "review":
-                folder = review_folder(prof, rows) if label == "review" else where(label, prof, rows)
+            if note == "assistant" or label in ("review", "issues"):
+                folder = review_folder(prof, rows, label) if label in ("review", "issues") \
+                    else where(label, prof, rows)
                 if folder is None:
                     sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h"); continue
                 if folder != os.getcwd():
-                    if note == "assistant":   # review keeps its own name: the repo shows in its header
+                    if note == "assistant":   # review/issues keep their names: the repo shows in the header
                         name = (os.path.basename(folder) or name).upper()[:12]
                     os.chdir(folder)          # it starts here; keep_tab() saves it as cwd
             launch(name, argv, spec, keep)

@@ -161,13 +161,14 @@ sidebar:
   text with JavaScript has none to give: it says so. Standard library only, nothing to install.
 
 ## Notes
-- `phosphor note [--kind note|idea|decision|todo|summary] [--by NAME] [--book NAME | --file PATH] [--tab TAB] [--project NAME] TEXT` (`-` reads stdin).
+- `phosphor note [--kind note|idea|decision|todo|summary] [--by NAME] [--book NAME | --file PATH] [--tab TAB] [--project NAME] TEXT` (`-` reads stdin), or `--from-issue N`.
   `--tab` says which tab it came from; `--project` which project it's about (one word: spaces become `-`).
   Written from a workspace's folder or tab with no `--project`, a note is filed under that workspace; from any other tab,
   under the project of the last note from that tab. With `[notes] require_project = true` (profile) a note nothing
   can file is refused (exit 2, listing the projects in use and the workspaces), and Alt-j or NOTES ask for the project
   when you save, the guess already typed (Enter files it, Tab steps through the rest, Esc goes back to the text); `--here` asks for it on screen and takes the tab you're in
   (what Alt-j runs: pick note, todo or idea, write it, and the screen closes over your pane).
+  `--from-issue N` writes one `done` note from issue N (GitLab or GitHub, through `glab`/`gh`): its title is the issue's title and `(#N)`, its body the text of the issue's last comment that starts with "Resolution", then the issue's link. Running it again writes nothing when a done note with that link is already in the notebook or its archive. An issue with no Resolution comment yet writes nothing and exits 1. `[notes] require_project` still applies.
 - `phosphor notes [--book NAME | --file PATH] [--tab TAB] [--project NAME] [--archive]` — read a notebook (`--tab`: only the notes taken there;
   `--project`: only that project's, `--project ""` the ones with none); `--book work` is WORK NOTES,
   `--file` any notebook (a workspace's NOTES.md). `phosphor note` takes `--file` too.
@@ -317,6 +318,7 @@ sidebar:
   you're inside the deck -- your working copy is never touched, same spirit as `tests/mrs-check.py`;
   `x` drops that worktree (after a y/n: anything changed there is lost). `r` refreshes the
   list, which also refreshes on its own once a minute; rows and keys answer a tap.
+- `phosphor issues [--json]` — the repo's open issues, from the deck: GitLab or GitHub detected from this folder's remote, through `glab`/`gh`. Also in the `+` menu next to REVIEW (with `glab` or `gh` installed); outside a GitLab or GitHub repo it asks which folder first. A list panel: p1 first, whatever its milestone; then one group per milestone (no milestone last), each by priority (the p1, p2, p3 labels) and then number. Enter reads an issue with its comments in the pager; `r` refreshes. Read-only: it never writes to an issue. Without a tty it prints a plain list. When the remote isn't GitLab or GitHub, or `glab`/`gh` isn't installed, it says so and exits 1.
 - `phosphor screens [--list | --json | --select TTY]` — who's attached (phone, tablet, another computer): where each is from and
   how long it's been idle, `x` kicks one loose, `o` changes its kind's deck (see
   screens) -- both ask y/n first -- and `r` refreshes; a tap picks a row or presses a key. A kick just ends that one
@@ -537,6 +539,7 @@ reading them every few seconds never gets them rate-limited.
   `host`, `kind`, `detail`, `level`, `until` and `when` (`till 18:30`).
 - `phosphor snooze --json` — `snoozed`, the same list, and `line` (`1 snoozed`).
 - `phosphor glance --json` — the four questions with a `status` light (see above).
+- `phosphor issues --json` — one object: `provider` (`gitlab`, `github` or null), `repo`, `problem` (null, or why it couldn't ask; exit 1 then), `issues` (each `id`, `title`, `priority` (`p1`..`p3` or null), `milestone`, `labels` (the others), `url`, `updated`), `line` and `why`.
 - `phosphor services --json` — `units`: `unit`, `scope`, `state` (the panel's word), `load`,
   `active`, `sub`, `memory` in bytes.
 - `phosphor containers [HOST] --json` — `host`, `engine`, `problem` (null when the list is good;

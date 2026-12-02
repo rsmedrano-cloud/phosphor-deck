@@ -85,7 +85,8 @@ for the details; this is the tour.
 - **Review from the deck.** `phosphor review` lists open merge/pull requests
   (GitLab or GitHub, detected from the remote): CI status, conflicts, the diff,
   and a key to check the branch out into its own worktree and try it, without
-  touching your working copy.
+  touching your working copy. `phosphor issues` lists the repo's open issues
+  the same way, p1 first.
 - **A log that keeps what used to vanish.** A crash's traceback, a hang, a
   non-zero exit: `phosphor logs` reads them back (`l` on an "ended" pane
   does too), and `phosphor trace TOOL` turns on a verbose one for a while.
@@ -394,7 +395,7 @@ more depth on every one of these.
 
 | | |
 |---|---|
-| `phosphor note` / `notes` | write to / read the shared notebook |
+| `phosphor note` / `notes` | write to / read the shared notebook (`note --from-issue N` writes an issue's Resolution as a done note) |
 | `phosphor digest` | the last day (commits, fleet trouble, notes, todos) as one summary note, written by an assistant; `--print` only shows what it collected |
 
 ### In the deck
@@ -417,6 +418,7 @@ more depth on every one of these.
 | `phosphor upkeep (upgrade \| reboot \| run \| units) HOST` | upgrade, reboot, run one of its `[[hosts.actions]]` or see to its failed units (status, journal, restart or reset-failed) on a fleet machine where you see it: says what it runs, waits for you, sudo asks in the same terminal (`u`/`b`/`a`/`f` over a card in FLEET) |
 | `phosphor containers [HOST]` | a host's docker/podman containers; pick one for its logs, restart, start/stop (`c` over a card in FLEET) |
 | `phosphor review` | open merge/pull requests: CI, conflicts, diff, try the branch in its own worktree |
+| `phosphor issues` | the repo's open issues, p1 first, then by milestone; Enter reads one (read-only) |
 | `phosphor mem` | how much memory each tab and pane of the deck takes, heaviest first, every kind of screen's deck included |
 | `phosphor panels [NAME]` | your own panels: a Python file in `~/.config/phosphor/panels.d` on the same kit as every panel (keys, taps, y/n, pager); also in the store and the + menu |
 | `phosphor dash [CARD...]` | a dashboard of your own: the cards you pick, each with its live value and its command; `+` opens the gallery of every card, `-` takes one away; also `cards` in the + menu (`phosphor cards`) |

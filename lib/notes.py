@@ -10,6 +10,7 @@ write to it — you, a script, an AI:
     phosphor note --by claude --kind summary -    body from stdin, 1st line = title
     phosphor note --tab SYS "text"                where it came from
     phosphor note --project NAME "text"           which project it's about
+    phosphor note --from-issue N                  a done note from issue N's Resolution
     phosphor note --here                          ask for it, tagged with this tab (Alt-j)
 
 A note can say which tab it was taken from (`me @SYS` in its header):
@@ -203,6 +204,7 @@ def add(argv):
             return v
     kind = take("--kind") or kind
     by = take("--by") or by
+    issue = take("--from-issue")
     tab = ONLY_TAB or ""
     project = ONLY_PROJECT if ONLY_PROJECT is not None else guess_project(tab or None)
     if "--here" in args:
@@ -214,6 +216,8 @@ def add(argv):
         if used: print("  in use:     " + " ".join(used))
         if ws: print("  workspaces: " + " ".join(ws))
         return 2
+    if issue is not None:
+        return from_issue(issue, by, tab, project)
     if kind not in KINDS:
         print("unknown kind %r — use one of: %s" % (kind, ", ".join(KINDS))); return 1
     if args in ([], ["-"]) and not sys.stdin.isatty():
@@ -225,6 +229,30 @@ def add(argv):
     lines = text.splitlines()
     title, body = lines[0].strip(), "\n".join(lines[1:]).strip()
     append(PATH, kind, by, title, body, tab, project)
+    return 0
+
+def from_issue(n, by, tab="", project=""):
+    """--from-issue N: the issue's last Resolution comment becomes one `done`
+    note (the issue's title and number, the text, its link). One writing:
+    a done note that already has the link, here or archived, is it."""
+    import issues
+    if not str(n).lstrip("#").isdigit():
+        print("--from-issue takes an issue's number: phosphor note --from-issue 42"); return 1
+    prov, why = issues.need()
+    if not prov:
+        print(why); return 1
+    it, err = issues.issue(prov, int(str(n).lstrip("#")))
+    if err:
+        print("#%s: %s" % (str(n).lstrip("#"), err)); return 1
+    text = issues.resolution(it)
+    if not text:
+        print("#%s has no Resolution comment yet: nothing written" % it["id"]); return 1
+    link = it["url"] or "#%s" % it["id"]
+    for e in entries(PATH) + entries(archive_of(PATH)):
+        if e["kind"] == "done" and link in "\n".join(e["body"]):
+            print("#%s is already in the notebook (%s): nothing written" % (it["id"], e["when"])); return 0
+    append(PATH, "done", by, "%s (#%s)" % (it["title"], it["id"]), text + "\n\n" + link, tab, project)
+    print("done note for #%s written" % it["id"])
     return 0
 
 def guess_project(tab=None):

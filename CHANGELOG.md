@@ -6,6 +6,13 @@ before it updates.
 
 ## Unreleased
 
+## 2.8.29 — issues in the deck, done notes from the issue
+
+### Added
+
+- **`phosphor issues` (#103).** Lists the repo's open issues in the deck, with GitLab or GitHub detected from the folder's remote: p1 first, then each milestone, by priority. Enter reads an issue with its comments; it never writes to an issue. It's in the `+` menu next to REVIEW.
+- **`phosphor note --from-issue N` (#103).** Writes an issue's last Resolution comment into the notebook as one done note, with the issue's title and link. Running it again for the same issue writes nothing.
+
 ## 2.8.28 — a note from the minute you left shows
 
 ### Fixed

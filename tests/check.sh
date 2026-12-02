@@ -158,6 +158,7 @@ check "typeahead: polling screens keep a key typed between polls" python3 tests/
 check "mirror: one pane for a slow screen"  python3 tests/mirror-check.py
 check "solaros: the switch, pairing, the panel menu" python3 tests/solaros-check.py
 check "phosphor review: MRs/PRs, safely"   python3 tests/review-check.py
+check "phosphor issues, note --from-issue" python3 tests/issues-check.py
 check "privacy: your handle and glab login block" python3 tests/privacy-check.py
 check "phosphor screens: who's attached, kick one" python3 tests/screens-check.py
 check "phosphor mem: memory per tab and pane" python3 tests/mem-check.py
