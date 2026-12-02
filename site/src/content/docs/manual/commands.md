@@ -350,7 +350,9 @@ sidebar:
   too; Esc there doesn't just give the tab back), after q,
   Esc or Enter from a command that ends on its output, so it can be read first. On a screen with no color, or a pane narrower than a box, the cards are one
   line each instead, their reasons under them; piped (`phosphor dash ci web | cat`) that list
-  prints once, plain.
+  prints once, plain. `--buttons` draws the cards as plain buttons instead of boxes: the word on
+  each, one row when they fit (wrapping on a narrow screen), a `+` at the end; a tap or a key runs
+  one as its card does. It's what `style = "buttons"` on a profile pane passes.
   `+` opens the gallery, every card there is with its live value: Space or a tap picks one
   (again takes it away), `a` picks all or none, Enter applies, Esc cancels with nothing
   changed. Beside the list (under it on a narrow screen) the card under the cursor is drawn as

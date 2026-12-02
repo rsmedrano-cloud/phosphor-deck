@@ -368,7 +368,99 @@ try:
 except IndexError as e:
     check("draw_short: more cards than keys don't crash (%s)" % e, False)
 
+# style = "buttons" (#116): plain buttons in a row, the same cards and taps
+kdl = gen.tab_kdl({"name": "SYS", "panes": [{"dash": ["update", "screen"], "style": "buttons"}]}, ctx, "test")
+check("gen: a buttons pane runs phosphor dash --buttons", re.search(r'"dash" "update" "screen" "--buttons" "--tab" "SYS"', kdl))
+lay = keep.parse('layout {\n    tab name="SYS" {\n%s\n    }\n}\n'
+                 % gen.pane_kdl({"dash": ["update", "screen"], "style": "buttons"}, ctx, 8))
+_, specs, _ = keep.tab_specs(lay, "SYS", kctx)
+check("keep: a running buttons pane reads back with its style",
+      specs == [{"dash": ["update", "screen"], "style": "buttons"}])
+check("profcheck: style buttons is quiet",
+      not profcheck.problems({"tabs": [{"name": "W", "panes": [{"dash": ["ci"], "style": "buttons"}]}]}))
+check("profcheck: an unknown style is said",
+      profcheck.problems({"tabs": [{"name": "W", "panes": [{"dash": ["ci"], "style": "tiles"}]}]}))
+check("swap: a change keeps the pane's style",
+      dash.swap([{"dash": ["a"], "style": "buttons"}], ["a"], ["a", "b"]) == [{"dash": ["a", "b"], "style": "buttons"}])
+import tabmap
+check("tabmap: labelled as buttons", tabmap.label({"dash": ["ci", "web"], "style": "buttons"}) == "buttons: ci, web")
+check("tabmap: an assistant may propose a buttons pane",
+      tabmap.clean({"dash": ["ci"], "style": "buttons"}) == {"dash": ["ci"], "style": "buttons"})
+for bad in ({"dash": ["ci"], "style": "tiles"}, {"cmd": "btop", "style": "buttons"}):
+    try:
+        tabmap.clean(bad); check("tabmap: refuses %r" % bad, False)
+    except ValueError:
+        pass
+check("mode: --buttons draws buttons at any size", all(dash.mode(["ci"], w, h, True) == "buttons"
+                                                     for w, h in ((20, 2), (80, 4), (140, 40))))
+FOUR = ["update", "screen", "receive", "backup"]
+for w, h in ((60, 4), (60, 3), (124, 5), (200, 40)):
+    lines, hit = dash.draw_buttons(FOUR, FakeLive(), w, h)
+    flat = [plain(l) for l in lines]
+    row1 = [t for t in hit if t[4] in range(4)]
+    check("buttons %dx%d: the four in one row, as boxes" % (w, h),
+          len(row1) == 4 and len({t[0] for t in row1}) == 1 and "╭─ 1" in flat[0] and any("RECEIVE" in l for l in flat))
+    check("buttons %dx%d: + at the right end" % (w, h), any(t[4] == "+" and t[3] == w for t in hit))
+    check("buttons %dx%d: nothing wider than the pane" % (w, h), all(vlen(l) <= w for l in lines) and len(lines) <= h)
+for w, h in ((30, 3), (40, 4), (20, 2), (20, 1), (60, 2)):
+    lines, hit = dash.draw_buttons(FOUR, FakeLive(), w, h)
+    spans = sorted((t[0], t[2], t[3]) for t in hit)
+    check("buttons %dx%d: fits" % (w, h), all(vlen(l) <= w for l in lines) and len(lines) <= h)
+    check("buttons %dx%d: no two targets overlap" % (w, h),
+          all(not (a[0] == b[0] and a[2] >= b[1]) for a, b in zip(spans, spans[1:])))
+    shown = {t[4] for t in hit if isinstance(t[4], int)}
+    check("buttons %dx%d: every card has a target, or a +N that zooms" % (w, h),
+          shown == set(range(4)) or "ZOOM" in {t[4] for t in hit})
+lines, hit = dash.draw_buttons(FOUR, FakeLive(), 60, 4, removing=True)
+check("buttons: while taking one away, no + and the question at the foot",
+      "+" not in [t[4] for t in hit] and "which one" in plain(lines[-1]))
+lines, hit = dash.draw_buttons(["web", "ci"], FakeLive(), 60, 6)
+check("buttons: a toggle shows its value under its word", "on" in plain(lines[2]))
+lines, hit = dash.draw_buttons([], FakeLive(), 60, 4)
+check("buttons: none yet, only the +", [t[4] for t in hit] == ["+"])
+
+
+def live_buttons():
+    import zjprobe
+    if not zjprobe.zellij():
+        return
+    prof = """[deck]
+version = 3
+session = "probe"
+
+[[hosts]]
+name = "db-box"
+role = "brain"
+local = true
+
+[[tabs]]
+name  = "SYS"
+panes = [ { cmd = "phosphor", args = ["dash", "--buttons", "version", "doctor"], size = 5 }, { cmd = "sleep", args = ["9999"] } ]
+"""
+    with zjprobe.Probe(prof) as z:
+        def me():
+            try:
+                ps = z.listing("list-panes", "-a", "-j")
+            except RuntimeError:
+                return None
+            return next((p for p in ps if not p.get("is_plugin") and "dash" in str(p.get("terminal_command") or "")), None)
+        check("live buttons: the pane is there", z.wait(lambda: me() is not None, 20))
+        screen = lambda: plain(z.action("dump-screen", "-p", "terminal_%d" % me()["id"]) or "")
+        check("live buttons: both on one row, no title",
+              z.wait(lambda: re.search(r"VERSION.*DOCTOR", screen()) and "DASH" not in screen(), 20))
+        def until(key, cond, tries=4):
+            for _ in range(tries):
+                z.keys(key, settle=0.3)
+                if z.wait(cond, 5):
+                    return True
+            return False
+        check("live buttons: a key zooms the pane and runs it", until("1", lambda: (me() or {}).get("is_fullscreen") is True))
+        check("live buttons: q gives the tab back, the buttons again",
+              until("q", lambda: (me() or {}).get("is_fullscreen") is False and "VERSION" in screen()))
+
+
 live()
+live_buttons()
 
 if fails:
     print("dash-check FAILED:")

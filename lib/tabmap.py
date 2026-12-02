@@ -54,7 +54,9 @@ def parent(r, path):
     return node(r, path[:-1]), path[-1]
 
 def label(s):
-    if "dash" in s: return "cards: " + ", ".join(s["dash"]) if s["dash"] else "cards"
+    if "dash" in s:
+        what = "buttons" if s.get("style") == "buttons" else "cards"
+        return what + ": " + ", ".join(s["dash"]) if s["dash"] else what
     if "ssh" in s: return "ssh " + s["ssh"]
     if not s.get("cmd"): return "shell"
     return " ".join([os.path.basename(s["cmd"])] + [str(a) for a in s.get("args", [])])
@@ -326,7 +328,7 @@ def changes(before, after):
     return out
 
 # ── a change an assistant proposes (#131) ─────────────────────
-FIELDS = {"cmd": str, "args": list, "ssh": str, "dash": list, "cwd": str}
+FIELDS = {"cmd": str, "args": list, "ssh": str, "dash": list, "style": str, "cwd": str}
 REAL = (100, 30)                          # a tab's size when nobody says: sizes in cells scale from it
 
 def shape(tab):
@@ -348,10 +350,14 @@ def clean(spec, sized=True):
             if not (_pct(v) is not None and MIN <= _pct(v) <= MAX
                     or isinstance(v, int) and not isinstance(v, bool) and 0 < v < 200):
                 raise ValueError("size is a percentage (\"%d%%\" to \"%d%%\") or lines" % (MIN, MAX))
+        elif k == "style" and v not in ("cards", "buttons"):
+            raise ValueError('style is "cards" or "buttons"')
         elif not isinstance(v, FIELDS[k]) or isinstance(v, list) and not all(isinstance(x, str) for x in v):
             raise ValueError("%s is %s" % (k, "a list of strings" if FIELDS[k] is list else "a string"))
     if sum(k in spec for k in ("cmd", "ssh", "dash")) != 1:
         raise ValueError('a pane runs exactly one of cmd ("" for a shell), ssh or dash')
+    if "style" in spec and "dash" not in spec:
+        raise ValueError("style goes with dash (its cards as buttons)")
     return copy.deepcopy(spec)
 
 def apply_ops(r, ops, real=REAL):

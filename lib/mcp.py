@@ -233,6 +233,8 @@ def _obj(props=None):
 SPEC = {"type": "object", "description": "what runs in the pane",
         "properties": {"cmd": {"type": "string"}, "args": {"type": "array", "items": {"type": "string"}},
                        "ssh": {"type": "string"}, "dash": {"type": "array", "items": {"type": "string"}},
+                       "style": {"description": "with dash: buttons draws them as plain buttons in a row",
+                                 "enum": ["cards", "buttons"]},
                        "cwd": {"type": "string"},
                        "size": {"description": "split only: \"40%\" or lines", "type": ["string", "integer"]}},
         "additionalProperties": False}
@@ -293,7 +295,7 @@ TOOLS = {
                     "user's s saves it into the profile. ops apply in order, each naming a pane by the "
                     "number it has at that point (tab_map shows them); one that can't apply fails the "
                     "lot, nothing kept. A pane spec is cmd (\"\" for a shell) with args, ssh, or dash "
-                    "(card names); cwd optional.",
+                    "(card names; style \"buttons\" for a row of plain buttons); cwd optional.",
                     _obj({"tab": {"type": "string", "description": "a tab in the profile itself, e.g. SYS"},
                           "ops": OPS}), False),
 }

@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.8.32 — dash: a row of plain buttons
+
+### Added
+
+- **A dashboard pane can show plain buttons (#116).** `style = "buttons"` on a `dash` pane (or `phosphor dash --buttons CARD...`) draws its cards as one row of buttons, each with its word and key, instead of boxes. A tap or a key runs a button as its card does. Four short cards fit one row; a narrow screen wraps them. `+` and `-` still change the cards, and keep the style.
+
 ## 2.8.31 — a busy deck no longer swallows a zoom
 
 ### Fixed

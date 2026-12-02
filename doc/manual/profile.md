@@ -162,6 +162,7 @@ and `panes`, a list of pane specs:
 | alt | start on the alternate screen (gping, ctop) |
 | split, panes | a container with its own panes |
 | dash | a dashboard instead: the cards it shows, `["usage", "ci", "web"]` |
+| style | with dash: `"cards"` (default, a box each) or `"buttons"` (plain buttons, see below) |
 
 Every program runs through `phosphor run` (see keys).
 
@@ -175,6 +176,18 @@ tab of your profile (a `.bak` first) -- `cards` in the + menu starts one
 the same way. A name that has no card is said by
 `phosphor doctor`, with the rest of the profile's mistakes. A whole tab of
 them: `name = "WATCH"` and `panes = [ { dash = ["usage", "ci", "web", "screens"] } ]`.
+
+With `style = "buttons"` the same cards are plain buttons instead of boxes:
+`panes = [ { dash = ["update", "screen", "receive", "backup"], style = "buttons" } ]`.
+No title; each button shows its word in capitals and its key on the border,
+and a sensor's or toggle's value beside or under the word. The buttons share
+the pane's width, one row when they fit (four short names fit from about 60
+columns), more rows on a narrow screen like a phone. Where the pane has room
+each is a box 3 to 5 lines tall, else one reversed line. A `+` at the end
+opens the gallery, `-` takes a card away, and both keep the style. Buttons
+that don't fit show as `+N more`; a tap zooms the pane where they do. A tap
+or a key runs a button as its card does (asks first where the card does).
+`phosphor dash --buttons CARD...` draws the same in any terminal.
 
 A deck `phosphor init` writes starts SYS with a row of them,
 `{ dash = [...], size = 5 }`: the version and the attached screens, then

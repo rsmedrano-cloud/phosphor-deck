@@ -88,6 +88,7 @@ def pane_kdl(spec, ctx, ind):
         # a dashboard of cards (phosphor dash): --tab lets it keep its changes
         tab = getattr(ctx, "tab", None)
         return run_pane(pad, sz, [PHOSPHOR, "dash"] + [str(n) for n in spec["dash"] or []]
+                        + (["--buttons"] if spec.get("style") == "buttons" else [])
                         + (["--tab", tab] if tab else []), extra, name="DASH")
 
     if "ssh" in spec:

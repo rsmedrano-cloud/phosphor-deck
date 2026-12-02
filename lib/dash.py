@@ -23,6 +23,11 @@ once), a screen with no color (e-ink), a pane narrower than a box. In a
 pane too short for one card a line (zoom.short: a row of SYS), the cards
 sit side by side under the title; the title's mark zooms (Alt-z), Esc
 gives the tab back.
+
+--buttons (style = "buttons" on a profile pane, #116) draws them as plain
+buttons instead: no title, the word on each, one row across the pane when
+they fit (wrapping on a phone), a + button at the end; a tap runs it the
+same way a card's does.
 """
 import json, os, re, shutil, subprocess, sys, textwrap, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -368,8 +373,102 @@ def draw_tiles(names, live, w, rows, msg=None, removing=False, first=0):
     return lines[:rows], hit, first
 
 
-def mode(names, w, rows):
-    """How the dashboard draws in a pane w x rows: short, list or tiles."""
+BTN_H = 5                  # a button box never taller: a zoomed pane gets bigger targets, not towers
+INV = "\x1b[7m"
+
+
+def button(key, name, live, cw, bh):
+    """One card as a plain button cw wide: a box bh (3 to BTN_H) tall, its
+    key on the border and its word in the middle (a sensor's or a toggle's
+    value beside it, or under it where there's room); bh 1 is one reversed
+    line. "+N" stands for the ones that didn't fit."""
+    if name.startswith("+"):
+        word, value, warn = name + " more", None, False
+    else:
+        word = name.upper()
+        value, warn = live.get(name) if (card.spec(name) or {}).get("state") else (None, False)
+    if bh < 3:
+        text = (key + " " if key else "") + word + (" · " + value if value else "")
+        if len(text) > cw - 2:
+            text = (key + " " if key else "") + word
+        text = vcut(text, max(1, cw - 2))
+        left = (cw - len(text)) // 2
+        return [(DIM if name.startswith("+") else INV + (AMB if warn else ""))
+                + " " * left + text + " " * (cw - left - len(text)) + RST]
+    iw, inner = cw - 2, bh - 2
+    ink = DIM if name.startswith("+") else (AMB if warn else FG) + BOLD
+    lines = [word]
+    if value and inner >= 2:
+        lines.append(value)
+    elif value and len(word) + 3 + len(value) <= iw - 2:
+        lines = [word + " · " + value]
+    body = [""] * ((inner - len(lines)) // 2)
+    for j, l in enumerate(lines):
+        l = vcut(l, iw)
+        body.append(" " * ((iw - len(l)) // 2) + (ink if j == 0 else DIM) + l + RST)
+    body += [""] * (inner - len(body))
+    return ui.card(key, "!" if warn else "", body, cw, AMB)
+
+
+PLUS_W = 5                 # the + at the end of the buttons: narrow, so it never pushes one to a new row
+
+
+def plus(bh):
+    """The add button, PLUS_W wide and bh tall."""
+    if bh < 3:
+        return [DIM + "  +  " + RST]
+    mid = (bh - 2 - 1) // 2
+    return ([DIM + "╭───╮" + RST] + [DIM + ("│ + │" if r == mid else "│   │") + RST for r in range(bh - 2)]
+            + [DIM + "╰───╯" + RST])
+
+
+def draw_buttons(names, live, w, rows, msg=None, removing=False):
+    """The dashboard as plain buttons (style = "buttons"): no title, the
+    buttons share the width, one row when they fit (wrapping on a phone),
+    a narrow + at the right that adds one. Its lines and tap targets
+    [(top, bottom, left, right, what)]: a card's index, "+", or "ZOOM" for
+    the ones that didn't fit (a tap zooms the pane, where they do)."""
+    items = list(range(len(names)))
+    label = lambda i: names[i] if isinstance(i, int) else i
+    wb = w - (0 if removing else PLUS_W + 1)         # the +'s column, kept on every row
+    mw = max(7, max(len(label(i)) for i in items) + 4) if items else 7   # a border and a space each side
+    per = max(1, min(len(items) or 1, (wb + 1) // (mw + 1)))
+    foot = 1 if msg or removing else 0
+    avail = max(1, rows - foot)
+    rr = max(1, -(-len(items) // per))
+    if rr > avail:                           # even one line each doesn't fit
+        room = avail * per
+        items = items[:room - 1] + ["+%d" % (len(items) - room + 1)]
+        rr = avail
+    cw = max(1, (wb + 1) // per - 1)
+    step = avail // rr
+    bh = min(BTN_H, step) if step >= 3 else 1
+    lines, hit = [], []
+    for r in range(rr):
+        these = items[r * per:(r + 1) * per]
+        boxes = [button(KEYS[i] if isinstance(i, int) and i < len(KEYS) else "", label(i), live, cw, bh)
+                 for i in these]
+        y = len(lines) + 1
+        for j, i in enumerate(these):
+            hit.append((y, y + bh - 1, j * (cw + 1) + 1, j * (cw + 1) + cw, i if isinstance(i, int) else "ZOOM"))
+        row_lines = [" ".join(b[k] for b in boxes) for k in range(bh)]
+        if r == rr - 1 and not removing:
+            pb, x = plus(bh), w - PLUS_W + 1
+            row_lines = [pad(l, w - PLUS_W) + pb[k] for k, l in enumerate(row_lines)]
+            hit.append((y, y + bh - 1, x, w, "+"))
+        lines += row_lines + [""] * (step - bh if r < rr - 1 else 0)
+    lines += [""] * max(0, rows - foot - len(lines))
+    if removing:
+        lines.append(vcut(DIM + " which one? its key or a tap · Esc: none" + RST, w))
+    elif msg:
+        lines.append(vcut(" " + (OK if msg.startswith("kept") else WARN) + " " + msg + RST, w))
+    return lines[:rows], hit
+
+
+def mode(names, w, rows, buttons=False):
+    """How the dashboard draws in a pane w x rows: buttons, short, list or tiles."""
+    if buttons:
+        return "buttons"
     if zoom.short(rows):
         return "short"
     if not names or mono_term() or w < TILE_W:
@@ -417,7 +516,8 @@ def main():
         tab = args[i + 1] if i + 1 < len(args) else None
         del args[i:i + 2]
     as_json = "--json" in args
-    names = list(dict.fromkeys(a for a in args if a != "--json"))
+    buttons = "--buttons" in args
+    names = list(dict.fromkeys(a for a in args if a not in ("--json", "--buttons")))
     bad = unknown(names)
     if bad:
         print("phosphor dash: no card for %s (+ in a dashboard shows every card there is)"
@@ -440,10 +540,12 @@ def main():
             msg = save(tab, [], names)
         while True:
             w, rows = shutil.get_terminal_size((60, 30))
-            how = mode(names, w, rows)
+            how = mode(names, w, rows, buttons)
             short = how == "short"
             if how == "tiles":
                 lines, hit, first = draw_tiles(names, live, w, rows, msg, removing, first)
+            elif how == "buttons":
+                lines, hit = draw_buttons(names, live, w, rows, msg, removing)
             else:
                 lines, hit = (draw_short if short else draw)(names, live, w, rows, msg, removing)
             paint(lines, rows)
@@ -452,15 +554,17 @@ def main():
             if at is not None:
                 x, y = at
                 zoom.trace("tap at %d,%d of %dx%d (%s)" % (x, y, w, rows, how))
-                if zoom.on_mark(x, y, w) or (short and y == 1):
+                if how != "buttons" and (zoom.on_mark(x, y, w) or (short and y == 1)):
                     zoom.toggle(); continue
                 if short:
                     cells, cw = hit
                     k = cells.get((y, (x - 1) // (cw + 1)))
                     if k is None and y > 1:
                         zoom.toggle(); continue      # "+N more", or between cards
-                elif how == "tiles":
+                elif how in ("tiles", "buttons"):
                     k = next((t for top, bot, l, r, t in hit if top <= y <= bot and l <= x <= r), None)
+                    if k == "ZOOM":
+                        zoom.toggle(); continue      # "+N more": zoomed, they fit
                 else:
                     k = hit.get(y)
             if how == "tiles" and k in ("WUP", "WDN", "\x1b[A", "\x1b[B"):
@@ -489,7 +593,7 @@ def main():
                 tui.keys_help("CARDS", [("1-9 a-z", "a card's key opens it (a tap too)"),
                                         ("+", "the gallery: add cards"), ("-", "then a card's key: take it away")])
             elif k == "+":
-                grew = short and not zoom.zoomed()
+                grew = (short or how == "buttons") and not zoom.zoomed()
                 if grew:
                     zoom.toggle()                    # the gallery needs the whole tab
                 new = gallery(names, enter="update the tab" if tab else "show them")

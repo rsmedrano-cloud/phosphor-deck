@@ -31,7 +31,7 @@ ACTION = {"name": None, "run": None}
 TAB = {"name": None, "split": ("rows", "cols"), "panes": None}
 PANE = {"cmd": None, "args": None, "ssh": None, "reconnect": BOOL, "size": None,
         "cwd": None, "needs_size": BOOL, "alt": BOOL, "split": ("rows", "cols"),
-        "panes": None, "dash": None}
+        "panes": None, "dash": None, "style": ("cards", "buttons")}
 TABLES = {
     "deck": DECK,
     "keys": {"edit": None, "new_tab": None, "note": None, "ask": None, "mic": None, "zoom": None, "leave": None,

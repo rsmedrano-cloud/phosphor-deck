@@ -144,13 +144,16 @@ def spec_of(pane, ctx):
         spec["ssh"] = fold_ssh(cmd[-1], ctx)
         spec["reconnect"] = "--reconnect" in flags
     elif (cmd[0].endswith("/phosphor") or exe == "phosphor") and cmd[1:2] == ["dash"]:
-        rest, names = cmd[2:], []         # a dashboard: its cards, not the --tab gen gave it
+        rest, names, style = cmd[2:], [], None   # a dashboard: its cards, not the --tab gen gave it
         while rest:
             if rest[0] == "--tab":
                 rest = rest[2:]
+            elif rest[0] == "--buttons":
+                style = "buttons"; rest = rest[1:]
             else:
                 names.append(rest.pop(0))
         spec["dash"] = names
+        if style: spec["style"] = style
     elif cmd[0].endswith("/phosphor") or exe == "phosphor":
         spec["cmd"] = "phosphor " + " ".join(cmd[1:2])
         rest = fold(cmd[2:], ctx) if cmd[2:] else []
