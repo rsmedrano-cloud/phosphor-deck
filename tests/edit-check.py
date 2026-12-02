@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Alt-r in a real zellij: the tab as a map (#125). A whole edit (select,
 resize, split, swap, close, save) with keys only, and again with taps only
-(a phone's EDIT key sends the same Alt-r); put back; cancel; cards.
+(a phone's EDIT key sends the same Alt-r); put back; cancel; cards; an assistant's proposal (#131).
 
     python3 tests/edit-check.py
 
@@ -209,7 +209,42 @@ def main():
         # 8. closing a kept tab's last program offers to forget it
         forget(z)
 
+        # 9. an assistant's proposal (#131): the next Alt-r opens with it, s saves it
+        z.action("go-to-tab-name", "SYS"); z.pump(1)
+        propose(z, prof)
+
 tap = zjprobe.tap
+
+def propose(z, prof):
+    """propose_tab through phosphor mcp's own code, then the map: s saves it;
+    another one, Esc twice drops it. Either way it's shown once."""
+    key = lambda k: (ready(z), z.keys(k, 0.6))
+    file = os.path.join(z.home, ".cache/phosphor/proposals/SYS.json")
+    def offer(n):
+        got = json.loads(z.py("import json, mcp\nprint(json.dumps(mcp.call('propose_tab', {'tab': 'SYS', 'ops': "
+                              "[{'op': 'put', 'pane': '1', 'spec': {'cmd': 'sleep', 'args': ['%s']}}]})))" % n))
+        return not got.get("isError") and os.path.exists(file)
+    need("propose_tab keeps a proposal, the profile untouched", offer(604) and '"604"' not in open(prof).read())
+    z.keys(ALT_E, 1)
+    need("Alt-r opens with the proposal, says whose and what changes",
+         z.wait(lambda: shows(z, "EDIT SYS", "proposed by an assistant", "1 sleep 604"), 10))
+    need("the live tab hasn't moved for it", '"604"' not in z.dumped())
+    key(b"s")
+    need("s saves the proposal into the profile", z.wait(lambda: '"604"' in open(prof).read(), 10))
+    need("the tab reloads with it, the proposal is gone", z.wait(lambda: '"604"' in z.dumped(), 15)
+         and not os.path.exists(file))
+    settled(z)
+    saved = open(prof).read()
+    offer(605)
+    z.keys(ALT_E, 1); z.wait(lambda: shows(z, "proposed by", "1 sleep 605"), 10)
+    key(ESC); z.wait(lambda: shows(z, "Esc again"), 5); key(ESC)
+    need("Esc twice: the profile as it was, the proposal dropped",
+         z.wait(lambda: not os.path.exists(file), 10) and open(prof).read() == saved)
+    z.keys(ALT_E, 1)
+    need("the next Alt-r is the tab again", z.wait(lambda: shows(z, "EDIT SYS", "1 sleep 604"), 10)
+         and not shows(z, "proposed by"))
+    key(ESC)
+    z.wait(lambda: not shows(z, "EDIT SYS"), 10)
 
 def shows(z, *texts):
     """The focused pane shows all of these now (dump-screen). Never z.text():

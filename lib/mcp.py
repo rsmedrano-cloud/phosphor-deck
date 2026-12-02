@@ -10,6 +10,10 @@ Its tools only read what's already on this machine: glance, fleet (from the
 deck's own cache, no ssh), notes, workspaces, the deck's log, and what it
 can do: the manual, the commands and the profile (secrets hidden). None of
 them sends, restarts or writes anything, so there's no tool to ask for that.
+
+One writes, and only a proposal (#131): propose_tab keeps a change to a
+tab (tabmap's resize, split, close, put) in the cache, and the next Alt-r on
+that tab opens with it. The profile and the live tab are the user's s.
 """
 import io, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -75,6 +79,54 @@ def t_logs(a):
 def t_home(a):
     import home
     return home.snapshot()
+
+def _profile_tab(a, own=False):
+    """(the tab's name, its profile entry) for a tool's tab argument."""
+    import deckconf
+    prof, path = deckconf.load()
+    if prof is None:
+        raise ValueError("the profile can't be read: %s" % (deckconf.ERR or path))
+    name = (a.get("tab") or "").strip()
+    tabs = deckconf.effective_tabs(prof)
+    t = next((t for t in tabs if t.get("name") == name), None)
+    if t is None:
+        raise ValueError("no tab %r in the profile: %s" % (name, ", ".join(str(t.get("name")) for t in tabs)))
+    if own and not any(x.get("name") == name and deckconf.is_real_tab(x) for x in prof.get("tabs", [])):
+        src = deckconf.tabs_d_names().get(name, "tabs.d")
+        raise ValueError("%s comes from %s, not the profile: Alt-r can't save it, so there's nothing to "
+                         "propose; suggest an edit of that file instead" % (name, src.replace(os.path.expanduser("~"), "~", 1)))
+    return name, t
+
+def _mapped(a, own=False):
+    import tabmap
+    name, t = _profile_tab(a, own)
+    specs, split = tabmap.shape(t)
+    r = tabmap.apply_ops(tabmap.root(specs, split), a.get("ops") or [])
+    return name, t, r
+
+def t_tab_map(a):
+    import tabmap
+    name, t, r = _mapped(a)
+    out = {"tab": name, **scrub(tabmap.outline(r))}
+    if a.get("ops"):
+        out["changes"] = tabmap.changes(tabmap.shape(t), tabmap.unroot(r, t.get("split")))
+        out["note"] = "a preview: nothing was written. propose_tab with the same ops puts it in front of the user."
+    return out
+
+def t_propose_tab(a):
+    import tabmap
+    if not a.get("ops"):
+        raise ValueError("ops: at least one change (resize, split, close, put)")
+    name, t, r = _mapped(a, own=True)
+    base = tabmap.shape(t)
+    changes = tabmap.changes(base, tabmap.unroot(r, t.get("split")))
+    if not changes:
+        raise ValueError("those changes leave %s as it is: nothing to propose" % name)
+    tabmap.propose(name, r, base, CLIENT.get("name"))
+    return {"tab": name, "changes": changes, **scrub(tabmap.outline(r)),
+            "proposed": "kept for the user, nothing else written: tell them to press Alt-r (EDIT on the bar) "
+                        "in %s. The map opens with this proposal; s saves it into the profile and reloads "
+                        "the tab, Esc twice or d drops it. A new proposal for %s replaces this one." % (name, name)}
 
 MAX_TEXT = 8000          # one manual section, one tab entry: an answer's worth, not the manual
 
@@ -173,8 +225,24 @@ def t_profile(a):
     return {"path": "~/.config/phosphor/deck.toml", "tabs": names, "sections": outline,
             "how": "edit the profile, then phosphor apply (reloads only the tabs that changed, asks before a restart); the manual's profile page has every key"}
 
+CLIENT = {}                # the assistant's name, from initialize: who a proposal says it's from
+
 def _obj(props=None):
     return {"type": "object", "properties": props or {}, "additionalProperties": False}
+
+SPEC = {"type": "object", "description": "what runs in the pane",
+        "properties": {"cmd": {"type": "string"}, "args": {"type": "array", "items": {"type": "string"}},
+                       "ssh": {"type": "string"}, "dash": {"type": "array", "items": {"type": "string"}},
+                       "cwd": {"type": "string"},
+                       "size": {"description": "split only: \"40%\" or lines", "type": ["string", "integer"]}},
+        "additionalProperties": False}
+OPS = {"type": "array", "description": "changes in order", "items": {
+    "type": "object", "required": ["op", "pane"], "additionalProperties": False,
+    "properties": {"op": {"type": "string", "enum": ["resize", "split", "close", "put"]},
+                   "pane": {"type": "string", "description": "its number on the map at this point, e.g. \"2\""},
+                   "by": {"type": "integer", "description": "resize: steps, 1 bigger, -1 smaller"},
+                   "way": {"type": "string", "enum": ["rows", "cols"], "description": "split: rows below, cols beside"},
+                   "spec": SPEC}}}
 
 TOOLS = {
     "glance": (t_glance, "The deck at a glance: a status light (green/amber/red/unknown), fleet "
@@ -216,12 +284,25 @@ TOOLS = {
                 "that tab's entry as written, anything secret-looking hidden. To change the deck, "
                 "propose the profile lines for the user to edit.",
                 _obj({"tab": {"type": "string", "description": "a tab's name, e.g. SYS"}})),
+    "tab_map": (t_tab_map, "A profile tab as Alt-r's map has it: its panes in the order of their numbers "
+                "(1-9, then letters), what runs in each, its size, and the map drawn as text. ops: "
+                "what those changes would make, nothing written (see propose_tab).",
+                _obj({"tab": {"type": "string", "description": "a tab's name, e.g. SYS"}, "ops": OPS})),
+    "propose_tab": (t_propose_tab, "Propose a change to a tab, as the user would make it in Alt-r's map. "
+                    "Writes only the proposal: the next Alt-r in that tab opens with it, and only the "
+                    "user's s saves it into the profile. ops apply in order, each naming a pane by the "
+                    "number it has at that point (tab_map shows them); one that can't apply fails the "
+                    "lot, nothing kept. A pane spec is cmd (\"\" for a shell) with args, ssh, or dash "
+                    "(card names); cwd optional.",
+                    _obj({"tab": {"type": "string", "description": "a tab in the profile itself, e.g. SYS"},
+                          "ops": OPS}), False),
 }
 
 def tool_list():
-    return [{"name": n, "description": d, "inputSchema": s,
-             "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}}
-            for n, (_, d, s) in TOOLS.items()]
+    return [{"name": n, "description": t[1], "inputSchema": t[2],
+             "annotations": {"readOnlyHint": t[3] if len(t) > 3 else True,
+                             "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}}
+            for n, t in TOOLS.items()]
 
 def call(name, args):
     """A tools/call result. A tool that fails is a result with isError, so
@@ -254,13 +335,18 @@ def handle(msg):
     if not isinstance(p, dict):
         return err(-32602, "params must be an object")
     if method == "initialize":
+        who = (p.get("clientInfo") or {}).get("name") if isinstance(p.get("clientInfo"), dict) else None
+        if isinstance(who, str) and who.strip():
+            CLIENT["name"] = re.sub(r"[^\w .@-]", "", who)[:40] or None
         want = p.get("protocolVersion")
         return ok({"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
                    "capabilities": {"tools": {"listChanged": False}},
                    "serverInfo": {"name": "phosphor", "version": version()},
                    "instructions": "Phosphor Deck, read-only: glance, fleet, notes, workspaces, logs, "
                                    "and the manual, commands and profile for what it can do. "
-                                   "Nothing here can send, restart or write."})
+                                   "Nothing here can send, restart or write; the one exception, "
+                                   "propose_tab, only keeps a proposal the user saves or drops in "
+                                   "Alt-r's map."})
     if method == "ping":
         return ok({})
     if method == "tools/list":

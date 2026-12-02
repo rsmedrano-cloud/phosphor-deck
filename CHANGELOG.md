@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.8.30 — an assistant proposes a tab change
+
+### Added
+
+- **An assistant can propose a tab change (#131).** `phosphor mcp` has two new tools: `tab_map` shows a tab as Alt-r's map has it, and `propose_tab` saves a proposed change (resize, split, close or put a pane) without changing your profile or the live tab. The next Alt-r in that tab opens with the proposal and says who proposed it; you keep editing, then s saves it, d puts the tab back, or Esc twice leaves it. A new proposal for the same tab replaces the old one.
+
 ## 2.8.29 — issues in the deck, done notes from the issue
 
 ### Added

@@ -54,7 +54,8 @@ for the details; this is the tour.
   `--select NAME` (`phosphor screens --select pts/3`). `phosphor mcp` hands the same to any
   assistant that speaks MCP (`claude mcp add phosphor -- phosphor mcp`):
   glance, fleet, notes, workspaces, home, the deck's log, and the manual, commands and profile
-  (so it can tell you what Phosphor can do, secrets hidden), read-only, over stdio.
+  (so it can tell you what Phosphor can do, secrets hidden), and tab maps; read-only over stdio,
+  except `propose_tab`, which only leaves a proposal for you to review in Alt-r.
 - **Panels of your own.** A Python file in `~/.config/phosphor/panels.d`
   with a class on phosphor's `ListPanel` ("my restic backups" in about 20
   lines) is a panel like the deck's: keys, taps, a y/n before an action, a

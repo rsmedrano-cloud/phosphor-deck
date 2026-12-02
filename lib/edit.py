@@ -17,8 +17,10 @@ a tap each, never a shortcut you have to know:
     Esc / q                       leave, nothing changed
 
 The changes are made to the map (lib/tabmap.py), not the live tab: nothing
-moves until s. Saving and putting back replace this very tab, so a small
-helper finishes them after this screen closes.
+moves until s. An assistant's proposal for the tab (phosphor mcp's
+propose_tab, #131) is where the map starts; it's shown once. Saving and
+putting back replace this very tab, so a small helper finishes them after
+this screen closes.
 """
 import json, os, signal, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -124,29 +126,7 @@ def tab_now(name, covered=None):
     return [], None
 
 # ── what changed ──────────────────────────────────────────────
-def flat(specs):
-    r = tabmap.root(specs)
-    return [tabmap.node(r, p) for p in tabmap.leaves(r)]
-
-label = tabmap.label
-
-def changes(before, after):
-    """Lines saying what's different, in words."""
-    (b, bs), (a, as_) = before, after
-    lb, la = flat(b), flat(a)
-    out = []
-    if (bs or "rows") != (as_ or "rows"):
-        out.append("split: %s → %s" % (bs or "rows", as_ or "rows"))
-    if len(lb) != len(la):
-        out.append("panes: %d → %d" % (len(lb), len(la)))
-    for x, y in zip(lb, la):
-        if label(x) != label(y):
-            out.append("%s → %s" % (label(x), label(y)))
-        elif x.get("size") != y.get("size") and len(lb) == len(la):
-            out.append("%s: %s → %s" % (label(y), x.get("size", "auto"), y.get("size", "auto")))
-    if not out and json.dumps(b, sort_keys=True) != json.dumps(a, sort_keys=True):
-        out.append("layout changed")
-    return out
+flat, label, changes = tabmap.flat, tabmap.label, tabmap.changes
 
 def in_profile(name):
     """A real entry, not just a tabs.d stub placing it somewhere (deckconf.pinned_tabs_d)."""
@@ -378,13 +358,17 @@ def mapscreen(tab_id, pos, name, covered, where):
     if not specs:
         print("  couldn't read this tab's panes"); time.sleep(2); return
     r = tabmap.root(specs, split0)
+    mine, src = origin(name)
+    prop, stale = proposed(name) if mine else (None, False)
+    if prop:                                   # an assistant's proposal (#131): the map starts from it
+        r = tabmap.root(prop["panes"], prop.get("split"))
+        SHOWN[name] = prop
     real, centre = where
     placed = tabmap.rects(r, real[0], real[1], real)
     def far(p):
         x, y, w, h = placed[p]
         return abs(x + w / 2 - centre[0]) + abs(y + h / 2 - centre[1])
     sel = min(tabmap.leaves(r), key=far)       # the pane Alt-r was pressed on
-    mine, src = origin(name)
     known = mine or bool(src)
     note, armed, first = "", None, True
     while True:
@@ -409,6 +393,9 @@ def mapscreen(tab_id, pos, name, covered, where):
             status = note
         elif src:
             status = AMB + " comes from " + src.replace(os.path.expanduser("~"), "~", 1) + ": edit that file" + RST
+        elif prop and diff:
+            status = AMB + " proposed by " + prop.get("by", "an assistant") + (
+                " for an older " + name if stale else "") + ": " + FG + " · ".join(diff) + RST
         elif diff:
             status = FG + " " + " · ".join(diff) + RST
         else:
@@ -506,6 +493,24 @@ def mapscreen(tab_id, pos, name, covered, where):
                 later("restore", str(tab_id), str(pos), name)
             return
 
+SHOWN = {}                 # {tab: the proposal the map opened with}: it goes once the map ends
+
+def proposed(name):
+    """The tab's proposal (#131), and whether the profile's tab changed since
+    it was made."""
+    prop = tabmap.proposal(name)
+    if not prop:
+        return None, False
+    prof, _ = deckconf.load()
+    t = next((t for t in deckconf.effective_tabs(prof or {}) if t.get("name") == name), None)
+    return prop, t is None or list(tabmap.shape(t)) != prop.get("base")
+
+def drop_shown(name):
+    """The proposal was in front of the user: saved, put back or left, it's
+    done. One written while the map was open stays for the next Alt-r."""
+    if name in SHOWN and tabmap.proposal(name) == SHOWN.pop(name):
+        tabmap.drop(name)
+
 def keeping(tab_id):
     """What a reload of this tab would lose (a shell, an editor), this
     screen left out."""
@@ -544,6 +549,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        drop_shown(name)
         sys.stdout.write("\x1b[?1006l\x1b[?1000l\x1b[?1049l\x1b[?25h"); sys.stdout.flush()
         if wide:
             zj("toggle-fullscreen")

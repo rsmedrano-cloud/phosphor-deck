@@ -6,7 +6,8 @@
 Drives `phosphor mcp` over a pipe in a throwaway HOME (demo profile, a fleet
 cache, a notebook, a deck.log): the handshake, every tool's answer, errors
 as results, and stdout carrying nothing but protocol lines. Also checks that
-no tool's files change, and that every tool says it's read-only.
+no tool's files change, and that every tool but propose_tab says it's
+read-only; propose_tab writes only its proposal (#131).
 """
 import hashlib, io, json, os, subprocess, sys, tempfile, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -73,6 +74,10 @@ msgs = [
     {"jsonrpc": "2.0", "id": 19, "method": "tools/call", "params": {"name": "profile", "arguments": {}}},
     {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "profile", "arguments": {"tab": "SYS"}}},
     {"jsonrpc": "2.0", "id": 21, "method": "tools/call", "params": {"name": "manual", "arguments": {"topic": "nosuch"}}},
+    {"jsonrpc": "2.0", "id": 22, "method": "tools/call", "params": {"name": "tab_map", "arguments": {"tab": "SYS"}}},
+    {"jsonrpc": "2.0", "id": 23, "method": "tools/call", "params": {"name": "tab_map", "arguments": {"tab": "SYS",
+        "ops": [{"op": "split", "pane": "2", "way": "cols", "spec": {"ssh": "nebula"}}, {"op": "close", "pane": "1"}]}}},
+    {"jsonrpc": "2.0", "id": 24, "method": "tools/call", "params": {"name": "tab_map", "arguments": {"tab": "NOPE"}}},
     {"jsonrpc": "2.0", "id": 11, "method": "resources/list"},
     {"jsonrpc": "2.0", "id": 12, "method": "ping"},
 ]
@@ -88,7 +93,7 @@ for l in lines:
     except ValueError:
         fails.append("stdout carries a non-protocol line: %r" % l[:120]); continue
     replies[m.get("id")] = m
-need("one reply per request, none for the notification (%d)" % len(lines), len(lines) == 22)
+need("one reply per request, none for the notification (%d)" % len(lines), len(lines) == 25)
 need("no escape codes", "\x1b" not in r.stdout)
 
 def result(i):
@@ -101,11 +106,11 @@ need("initialize: echoes a known protocol version", init.get("protocolVersion") 
 need("initialize: tools capability and its name", "tools" in init.get("capabilities", {})
      and init.get("serverInfo", {}).get("name") == "phosphor")
 tools = {t["name"]: t for t in result(2).get("tools", [])}
-need("tools/list: the nine tools (%s)" % sorted(tools), set(tools) == {"glance", "fleet", "notes", "workspaces", "logs", "home",
-                                                                       "manual", "commands", "profile"})
-need("every tool says it's read-only", all(t.get("annotations", {}).get("readOnlyHint") is True
-                                           and t.get("annotations", {}).get("destructiveHint") is False
-                                           for t in tools.values()))
+need("tools/list: the eleven tools (%s)" % sorted(tools), set(tools) == {"glance", "fleet", "notes", "workspaces", "logs", "home",
+                                                                         "manual", "commands", "profile", "tab_map", "propose_tab"})
+need("every tool but propose_tab says it's read-only", all(t.get("annotations", {}).get("readOnlyHint") is (n != "propose_tab")
+                                                           and t.get("annotations", {}).get("destructiveHint") is False
+                                                           for n, t in tools.items()))
 need("every tool has an object input schema", all(t.get("inputSchema", {}).get("type") == "object" for t in tools.values()))
 need("glance: a status light", data(3).get("status") in ("green", "amber", "red", "unknown"))
 need("glance: text content is the same JSON", json.loads(result(3)["content"][0]["text"]) == data(3)
@@ -150,7 +155,49 @@ need("an unknown tool is a protocol error", (replies.get(10) or {}).get("error",
 need("an unknown method is -32601", (replies.get(11) or {}).get("error", {}).get("code") == -32601)
 need("ping", result(12) == {} and "error" not in (replies.get(12) or {"error": 1}))
 need("a broken line is a parse error", (replies.get(None) or {}).get("error", {}).get("code") == -32700)
+m = data(22)
+need("tab_map: the panes by number, what runs, the map as text (%r)" % m.get("panes"),
+     [(p["pane"], p["label"]) for p in m.get("panes", [])] == [("1", "cards: send, receive"), ("2", "curl -H Authorization: Bearer <hidden>")]
+     and any("1 cards: send" in l for l in m.get("map", [])) and "\x1b" not in json.dumps(m))
+m = data(23)
+need("tab_map with ops: a preview, what changes, nothing written (%r)" % m.get("changes"),
+     [p["label"] for p in m.get("panes", [])][1:] == ["ssh nebula"] and "panes: 2 → 2" not in m.get("changes", [])
+     and any("ssh nebula" in c for c in m.get("changes", [])) and "nothing was written" in m.get("note", ""))
+need("tab_map: a tab that isn't there says which are", result(24).get("isError") is True
+     and "SYS" in result(24)["content"][0]["text"])
 need("nothing in HOME changed", snapshot() == before)
+
+# propose_tab: only the proposal is written, with the real values (saving it
+# must not write <hidden>), the client's name, and the profile entry it's from
+os.makedirs(os.path.join(home, ".config/phosphor/tabs.d"))
+open(os.path.join(home, ".config/phosphor/tabs.d/bubble.toml"), "w").write('[[tabs]]\nname = "BUBBLE"\npanes = [ { cmd = "" } ]\n')
+before = snapshot()
+call = lambda i, args: {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": "propose_tab", "arguments": args}}
+msgs = [msgs[0],
+        call(2, {"tab": "SYS", "ops": [{"op": "resize", "pane": "1", "by": -1}, {"op": "split", "pane": "2", "way": "rows",
+                                       "spec": {"cmd": "btop", "size": "30%"}}]}),
+        call(3, {"tab": "SYS", "ops": [{"op": "put", "pane": "1", "spec": {"cmd": "sh", "env": {"X": "1"}}}]}),
+        call(4, {"tab": "SYS", "ops": [{"op": "close", "pane": "7"}]}),
+        call(5, {"tab": "BUBBLE", "ops": [{"op": "split", "pane": "1"}]}),
+        call(6, {"tab": "SYS", "ops": []})]
+r = subprocess.run([sys.executable, os.path.join(ROOT, "phosphor"), "mcp"], input="\n".join(json.dumps(m) for m in msgs) + "\n",
+                   env=env, capture_output=True, text=True, timeout=60)
+replies = {m.get("id"): m for m in map(json.loads, r.stdout.splitlines())}
+pfile = os.path.join(home, ".cache/phosphor/proposals/SYS.json")
+prop = json.load(open(pfile)) if os.path.exists(pfile) else {}
+need("propose_tab: says what changes and how the user sees it (%r)" % data(2).get("changes"),
+     "Alt-r" in data(2).get("proposed", "") and data(2).get("changes") and "<hidden>" in json.dumps(data(2)))
+need("propose_tab: the proposal keeps the real values, says who and what it was made from",
+     prop.get("by") == "check" and "s3cretBEARERvalue" in json.dumps(prop["panes"]) and len(prop["panes"]) == 3
+     and prop.get("base") == [[{"dash": ["send", "receive"]}, {"cmd": "curl", "args": ["-H", "Authorization: Bearer s3cretBEARERvalue"]}], None]
+     if prop else False)
+need("propose_tab: a pane key the map can't show is refused", result(3).get("isError") is True and "env" in result(3)["content"][0]["text"])
+need("propose_tab: a pane that isn't there names the change", result(4).get("isError") is True and "change 1" in result(4)["content"][0]["text"])
+need("propose_tab: a tabs.d tab is refused, its file named", result(5).get("isError") is True and "bubble.toml" in result(5)["content"][0]["text"])
+need("propose_tab: no ops, no proposal", result(6).get("isError") is True)
+after = snapshot()
+need("propose_tab wrote nothing but its proposal (%r)" % sorted(set(after) ^ set(before)),
+     {p for p in set(after) | set(before) if after.get(p) != before.get(p)} == {pfile})
 
 # on a terminal it says what it is instead of waiting on a pipe nobody fills
 sys.path.insert(0, os.path.join(ROOT, "lib"))

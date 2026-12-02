@@ -39,6 +39,13 @@ cancel. The line under it says what changed, in words: `sleep 602: 45% → 50%`,
 - **Esc** with unsaved changes asks for a second Esc, then leaves the tab
   exactly as it was.
 
+When an assistant has proposed a change (`propose_tab` in `phosphor mcp`), the
+next Alt-r in that tab opens with the proposal, not the tab as it is. The
+status line says `proposed by NAME:` and what changes against the live tab; it
+says `for an older TAB` when the profile's tab changed since. You can keep
+editing it. **s** saves it like any edit, **d** puts the tab back, and **Esc**
+twice leaves it. Either way the proposal is shown once, then it's gone.
+
 Tabs are locked: no pane is added or closed by accident. Dragging a border
 still resizes a pane live, because zellij can't lock that. `phosphor restart`
 (or **d** in the edit screen) brings back the sizes your profile has.

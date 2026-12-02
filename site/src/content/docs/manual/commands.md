@@ -598,7 +598,8 @@ Nothing listens on a port. Register it once, in the assistant you use:
     claude mcp add phosphor -- phosphor mcp
 
 (or a `{"command": "phosphor", "args": ["mcp"]}` entry in another assistant's MCP config).
-Its tools only read what's already on the brain, and none of them sends, restarts or writes:
+Most of its tools only read what's already on the brain. None sends or restarts anything, and
+only one writes, and only a proposal: `propose_tab`.
 
 - `glance` — what `glance --json` says.
 - `fleet` — what `fleet --json` says, from the cache (no ssh); `host` narrows it to one.
@@ -618,6 +619,21 @@ Its tools only read what's already on the brain, and none of them sends, restart
 - `profile` — your profile's sections and their keys, never the values, and the tab names.
   `tab`: that tab's entry as written, with anything secret-looking hidden (tokens, passwords,
   bearer values, long opaque strings).
+- `tab_map` — one tab (from the profile or tabs.d) as Alt-r's map has it: `tab` (required), its
+  panes in the order of their numbers (1 to 9, then letters), what runs in each (`label`), its
+  size, its spec, and the map as plain text. Secret-looking values are hidden, as in `profile`.
+  With `ops`, a preview of those changes and `changes` in words. Nothing is written.
+- `propose_tab` — `tab` and `ops`: a list of changes, applied in order, each naming a pane by the
+  number it has at that point. `{"op":"resize","pane":"2","by":1}` (steps; -1 is smaller),
+  `{"op":"split","pane":"1","way":"rows"|"cols","spec":{...}}`, `{"op":"close","pane":"3"}`,
+  `{"op":"put","pane":"2","spec":{...}}`. A spec sets `cmd` (`""` for a shell) with `args`, or
+  `ssh`, or `dash` (card names), and `cwd`; `size` only on a split. A change the map can't make
+  (no such pane, past 90%, closing the only pane, any other key such as `env`) fails the whole
+  list and nothing is kept. Only tabs in the profile itself; a tabs.d tab is refused, naming its
+  file. The proposal goes to `~/.cache/phosphor/proposals/TAB.json`, with the assistant's name
+  (from the client) and the profile entry it was made from. It never changes the profile or the
+  live tab. A newer proposal for the same tab replaces the older one. The user reviews it in
+  Alt-r (see keys, "Editing a tab").
 
 ## Before you push a fork
 - `phosphor demo` — a throwaway session over made-up machines and a made-up notebook, for a

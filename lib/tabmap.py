@@ -12,8 +12,12 @@ only saving writes it into the profile and reloads the tab:
 
 A path is the tuple of indices down to a pane; leaves(root) lists them in
 the order panes get their numbers (1-9, then a-z).
+
+An assistant makes the same changes through `phosphor mcp` (#131):
+apply_ops() takes them as a list, propose() keeps the result as a proposal
+the next Alt-r on that tab opens with. Only the user's s saves it.
 """
-import copy, os, sys
+import copy, json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import FG, DIM, RST, AMB, BLOOM, RULE, vcut
 
@@ -295,3 +299,153 @@ def draw(r, sel, w, h, real=None):
             line += c
         out.append(line + RST)
     return out, placed
+
+
+# ── what changed ──────────────────────────────────────────────
+def flat(specs):
+    """Every pane of a tab, in the order of their numbers."""
+    r = root(specs)
+    return [node(r, p) for p in leaves(r)]
+
+def changes(before, after):
+    """Lines saying what's different, in words."""
+    (b, bs), (a, as_) = before, after
+    lb, la = flat(b), flat(a)
+    out = []
+    if (bs or "rows") != (as_ or "rows"):
+        out.append("split: %s → %s" % (bs or "rows", as_ or "rows"))
+    if len(lb) != len(la):
+        out.append("panes: %d → %d" % (len(lb), len(la)))
+    for x, y in zip(lb, la):
+        if label(x) != label(y):
+            out.append("%s → %s" % (label(x), label(y)))
+        elif x.get("size") != y.get("size") and len(lb) == len(la):
+            out.append("%s: %s → %s" % (label(y), x.get("size", "auto"), y.get("size", "auto")))
+    if not out and json.dumps(b, sort_keys=True) != json.dumps(a, sort_keys=True):
+        out.append("layout changed")
+    return out
+
+# ── a change an assistant proposes (#131) ─────────────────────
+FIELDS = {"cmd": str, "args": list, "ssh": str, "dash": list, "cwd": str}
+REAL = (100, 30)                          # a tab's size when nobody says: sizes in cells scale from it
+
+def shape(tab):
+    """A profile [[tabs]] entry as the map's tree: (specs, split)."""
+    return copy.deepcopy(tab.get("panes") or [{}]), tab.get("split")
+
+def clean(spec, sized=True):
+    """A pane an assistant may propose: what runs in it (cmd and args, an
+    ssh host, or cards) and where; anything else is refused, so nothing the
+    map doesn't show rides along into the profile."""
+    if not isinstance(spec, dict):
+        raise ValueError('a pane is an object, e.g. {"cmd": "btop"}')
+    allowed = set(FIELDS) | ({"size"} if sized else set())
+    bad = sorted(set(spec) - allowed)
+    if bad:
+        raise ValueError("a proposed pane can't set %s, only %s" % (", ".join(bad), ", ".join(sorted(allowed))))
+    for k, v in spec.items():
+        if k == "size":
+            if not (_pct(v) is not None and MIN <= _pct(v) <= MAX
+                    or isinstance(v, int) and not isinstance(v, bool) and 0 < v < 200):
+                raise ValueError("size is a percentage (\"%d%%\" to \"%d%%\") or lines" % (MIN, MAX))
+        elif not isinstance(v, FIELDS[k]) or isinstance(v, list) and not all(isinstance(x, str) for x in v):
+            raise ValueError("%s is %s" % (k, "a list of strings" if FIELDS[k] is list else "a string"))
+    if sum(k in spec for k in ("cmd", "ssh", "dash")) != 1:
+        raise ValueError('a pane runs exactly one of cmd ("" for a shell), ssh or dash')
+    return copy.deepcopy(spec)
+
+def apply_ops(r, ops, real=REAL):
+    """Changes made as the map's keys make them, in order; each names a pane
+    by the number the map shows at that point:
+
+        {"op": "resize", "pane": "2", "by": 1}        a step bigger (-1 smaller, 2 two steps)
+        {"op": "split", "pane": "1", "way": "rows", "spec": {...}}   a pane below ("cols": beside)
+        {"op": "close", "pane": "3"}
+        {"op": "put", "pane": "2", "spec": {...}}     another program in it
+
+    Changes r; the first one that can't apply raises ValueError saying which
+    and why, so a caller writes nothing."""
+    if not isinstance(ops, list):
+        raise ValueError("ops is a list of changes")
+    for n, o in enumerate(ops, 1):
+        what = o.get("op") if isinstance(o, dict) else o
+        try:
+            if not isinstance(o, dict):
+                raise ValueError('each change is an object, e.g. {"op": "close", "pane": "2"}')
+            order = leaves(r)
+            names = KEYS[:len(order)]
+            key = str(o.get("pane", ""))
+            if len(key) != 1 or key not in names:
+                raise ValueError("no pane %r: the tab's are %s" % (key, ", ".join(names)))
+            path = order[names.index(key)]
+            if what == "resize":
+                by = o.get("by")
+                if not isinstance(by, int) or isinstance(by, bool) or not 0 < abs(by) <= 9:
+                    raise ValueError("by is a number of steps, 1 to 9 bigger or -1 to -9 smaller")
+                for _ in range(abs(by)):
+                    why = resize(r, path, 1 if by > 0 else -1, real)
+                    if why:
+                        raise ValueError(why)
+            elif what == "split":
+                way = o.get("way", "rows")
+                if way not in ("rows", "cols"):
+                    raise ValueError('way is "rows" (below) or "cols" (beside)')
+                split(r, path, way, clean(o["spec"]) if o.get("spec") is not None else None)
+            elif what == "close":
+                got = close(r, path)
+                if isinstance(got, str):
+                    raise ValueError(got)
+            elif what == "put":
+                put(r, path, clean(o.get("spec"), sized=False))
+            else:
+                raise ValueError("op is resize, split, close or put")
+        except (ValueError, KeyError) as e:
+            raise ValueError("change %d (%s): %s" % (n, what, e.args[0] if e.args else e))
+    return r
+
+def outline(r, w=60, h=16, real=REAL):
+    """The tab as an assistant reads it: each pane's number, what runs in
+    it, its size and its spec, and the map drawn as plain text."""
+    panes = []
+    for n, p in enumerate(leaves(r)):
+        box = parent(r, p)[0] if p else r
+        spec = node(r, p)
+        panes.append({"pane": KEYS[n] if n < len(KEYS) else None, "label": label(spec),
+                      "size": size_text(spec, box.get("split", "rows") == "rows"),
+                      "spec": {k: v for k, v in spec.items() if k != "size"}})
+    drawn, _ = draw(r, None, w, h, real)
+    return {"split": r["split"], "panes": panes,
+            "map": [re.sub(r"\x1b\[[0-9;]*m", "", l).rstrip() for l in drawn]}
+
+def proposal_path(name):
+    import deckconf
+    return os.path.join(deckconf.cache_dir(), "proposals", re.sub(r"[^\w.-]", "_", name) + ".json")
+
+def propose(name, r, base, by):
+    """Keep r as a proposal for the tab: the next Alt-r on it opens with it.
+    base is the profile's entry it was made from (shape()), so the map can
+    say when the tab changed since. Replaces an earlier one."""
+    path = proposal_path(name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = {"tab": name, "split": r["split"], "panes": r["panes"], "base": list(base),
+            "by": by or "an assistant", "when": time.strftime("%Y-%m-%d %H:%M")}
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+    os.replace(tmp, path)
+    return path
+
+def proposal(name):
+    """The tab's proposal, or None."""
+    try:
+        with open(proposal_path(name)) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or d.get("tab") != name or not isinstance(d.get("panes"), list) or not d["panes"]:
+        return None
+    return d
+
+def drop(name):
+    try: os.remove(proposal_path(name))
+    except OSError: pass
