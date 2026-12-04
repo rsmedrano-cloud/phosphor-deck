@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.8.34 — EDIT: t, a row of cards as buttons
+
+### Added
+
+- **Buttons or cards from the deck itself (#116).** In EDIT (Alt-r), a pane of cards has **t**: as buttons, or as cards again. **s** saves it into the profile, so you never have to write `style = "buttons"` by hand.
+
 ## 2.8.33 — dash: buttons look like buttons
 
 ### Fixed

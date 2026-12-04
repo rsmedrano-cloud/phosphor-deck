@@ -194,6 +194,20 @@ def main():
         z.wait(lambda: "dash" in z.dumped() and not fs(), 15)
         settled(z)
 
+        # 3c. t: that row of cards as plain buttons, from the screen, no TOML by hand (#116)
+        z.keys(ALT_E, 1); z.wait(lambda: shows(z, "EDIT SYS"), 10)
+        for n in b"123456789":
+            if shows(z, "t as buttons"):
+                break
+            key(bytes([n]))
+        need("t is offered on the row of cards", z.wait(lambda: shows(z, "t as buttons"), 5))
+        key(b"t")
+        need("t: the map says buttons, and t turns them back", z.wait(lambda: shows(z, "buttons: ", "t as cards"), 5))
+        key(b"s")
+        need("s keeps style = \"buttons\" in the profile", z.wait(lambda: 'style = "buttons"' in open(prof).read(), 10))
+        need("the tab reloads with the row as buttons", z.wait(lambda: '"--buttons"' in z.dumped() and not fs(), 15))
+        settled(z)
+
         # 4. taps only
         touch(z, prof, idx)
 

@@ -56,6 +56,9 @@ and a button along the bottom, so a click or a tap works too:
 - **r** swaps the pane's program: the + menu, the store apps, or cards.
 - **c** on a row of cards changes its cards in the gallery. On any other pane
   it adds a row of cards under it.
+- **t** on a row of cards draws them as plain buttons (filled, one row when
+  they fit), or as cards again: the same as `style = "buttons"` in the
+  profile, saved with **s**.
 - **x** closes the pane. Its space goes to the pane before it. The only pane
   can't be closed.
 

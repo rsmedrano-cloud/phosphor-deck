@@ -188,7 +188,9 @@ to 5 lines tall, else one filled line. A dim `+` at the end
 opens the gallery, `-` takes a card away, and both keep the style. Buttons
 that don't fit show as `+N more`; a tap zooms the pane where they do. A tap
 or a key runs a button as its card does (asks first where the card does).
-`phosphor dash --buttons CARD...` draws the same in any terminal.
+`phosphor dash --buttons CARD...` draws the same in any terminal. You don't
+have to write it: in the deck, EDIT (Alt-r) on that pane, then **t** (as
+buttons, or as cards again) and **s** saves it.
 
 A deck `phosphor init` writes starts SYS with a row of them,
 `{ dash = [...], size = 5 }`: the version and the attached screens, then

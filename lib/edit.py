@@ -11,6 +11,7 @@ a tap each, never a shortcut you have to know:
     b / v                         a new pane below / beside it
     r                             another program in it (or cards)
     c                             its cards (on a row of cards), or a row under it
+    t                             a row of cards drawn as plain buttons, or as cards again
     x                             it goes
     s                             save into the profile (a .bak first), the tab reloads
     d                             put the tab back the way the profile has it
@@ -380,7 +381,9 @@ def mapscreen(tab_id, pos, name, covered, where):
             + [("Esc", "cancel" if diff else "leave", "quit")]
         tools = [("+", "bigger", "grow"), ("-", "smaller", "shrink"), ("b", "split below", "below"),
                  ("v", "split beside", "beside"), ("r", "program", "swap"),
-                 ("c", "its cards" if "dash" in spec else "cards under it", "cards"), ("x", "close", "close")]
+                 ("c", "its cards" if "dash" in spec else "cards under it", "cards")] \
+            + ([("t", "as cards" if spec.get("style") == "buttons" else "as buttons", "style")] if "dash" in spec else []) \
+            + [("x", "close", "close")]
         title = " EDIT " + name
         top, spots = flow(strip, W - len(title) - 2, 0, 0)
         if len(top) == 1:
@@ -434,7 +437,7 @@ def mapscreen(tab_id, pos, name, covered, where):
             if k in tabmap.KEYS[:len(order)]:
                 sel, note, armed = order[tabmap.KEYS.index(k)], "", None; continue
             act = {"+": "grow", "=": "grow", "-": "shrink", "_": "shrink", "b": "below", "v": "beside",
-                   "r": "swap", "c": "cards", "x": "close", "s": "save", "d": "back",
+                   "r": "swap", "c": "cards", "t": "style", "x": "close", "s": "save", "d": "back",
                    "\x1b": "quit", "q": "quit"}.get(k.lower() if len(k) == 1 else k)
         if not act:
             continue
@@ -452,6 +455,13 @@ def mapscreen(tab_id, pos, name, covered, where):
             x, y, w, h = tabmap.rects(r, real[0], real[1], real)[sel]
             got = choose((max(1, w - 2), max(1, h - 2)))
             if got: tabmap.put(r, sel, got)
+        elif act == "style":
+            if "dash" not in spec:
+                note = AMB + " t is for a pane of cards: c puts some under this one" + RST
+            elif spec.get("style") == "buttons":
+                spec.pop("style")                # cards are the default: nothing written for them
+            else:
+                spec["style"] = "buttons"
         elif act == "cards":
             import dash
             if "dash" in spec:
