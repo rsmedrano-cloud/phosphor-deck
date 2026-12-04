@@ -179,11 +179,12 @@ them: `name = "WATCH"` and `panes = [ { dash = ["usage", "ci", "web", "screens"]
 
 With `style = "buttons"` the same cards are plain buttons instead of boxes:
 `panes = [ { dash = ["update", "screen", "receive", "backup"], style = "buttons" } ]`.
-No title; each button shows its word in capitals and its key on the border,
-and a sensor's or toggle's value beside or under the word. The buttons share
-the pane's width, one row when they fit (four short names fit from about 60
-columns), more rows on a narrow screen like a phone. Where the pane has room
-each is a box 3 to 5 lines tall, else one reversed line. A `+` at the end
+No title, no card frame: each button is a filled rectangle with its word in
+capitals, its key at the left and a sensor's or toggle's value beside or
+under the word (amber when it wants a look). The buttons share the pane's
+width, one row when they fit (four short names fit from about 60 columns),
+more rows on a narrow screen like a phone. Where the pane has room each is 3
+to 5 lines tall, else one filled line. A dim `+` at the end
 opens the gallery, `-` takes a card away, and both keep the style. Buttons
 that don't fit show as `+N more`; a tap zooms the pane where they do. A tap
 or a key runs a button as its card does (asks first where the card does).

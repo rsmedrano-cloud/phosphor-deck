@@ -398,8 +398,12 @@ for w, h in ((60, 4), (60, 3), (124, 5), (200, 40)):
     lines, hit = dash.draw_buttons(FOUR, FakeLive(), w, h)
     flat = [plain(l) for l in lines]
     row1 = [t for t in hit if t[4] in range(4)]
-    check("buttons %dx%d: the four in one row, as boxes" % (w, h),
-          len(row1) == 4 and len({t[0] for t in row1}) == 1 and "╭─ 1" in flat[0] and any("RECEIVE" in l for l in flat))
+    check("buttons %dx%d: the four in one row, filled, not a card's frame" % (w, h),
+          len(row1) == 4 and len({t[0] for t in row1}) == 1 and flat[0].count("▄") >= 4 * 7
+          and "╭" not in "".join(flat) and any(" 1 " in l for l in flat) and any("RECEIVE" in l for l in flat))
+    word = next(l for l in lines if "RECEIVE" in plain(l))
+    check("buttons %dx%d: the word sits on the fill (reversed, no reset before it)" % (w, h),
+          "\x1b[7m" in word.split("RECEIVE")[0] and word.split("RECEIVE")[0].rfind("\x1b[0m") < word.split("RECEIVE")[0].rfind("\x1b[7m"))
     check("buttons %dx%d: + at the right end" % (w, h), any(t[4] == "+" and t[3] == w for t in hit))
     check("buttons %dx%d: nothing wider than the pane" % (w, h), all(vlen(l) <= w for l in lines) and len(lines) <= h)
 for w, h in ((30, 3), (40, 4), (20, 2), (20, 1), (60, 2)):
@@ -414,6 +418,8 @@ for w, h in ((30, 3), (40, 4), (20, 2), (20, 1), (60, 2)):
 lines, hit = dash.draw_buttons(FOUR, FakeLive(), 60, 4, removing=True)
 check("buttons: while taking one away, no + and the question at the foot",
       "+" not in [t[4] for t in hit] and "which one" in plain(lines[-1]))
+lines, hit = dash.draw_buttons(FOUR, FakeLive(), 34, 3)
+check("buttons 34x3: no key cut into a word", all(w in "".join(plain(l) for l in lines) for w in ("RECEIVE", "BACKUP")))
 lines, hit = dash.draw_buttons(["web", "ci"], FakeLive(), 60, 6)
 check("buttons: a toggle shows its value under its word", "on" in plain(lines[2]))
 lines, hit = dash.draw_buttons([], FakeLive(), 60, 4)

@@ -25,7 +25,8 @@ sit side by side under the title; the title's mark zooms (Alt-z), Esc
 gives the tab back.
 
 --buttons (style = "buttons" on a profile pane, #116) draws them as plain
-buttons instead: no title, the word on each, one row across the pane when
+buttons instead: no title, no frame, a filled rectangle with the word on
+each, one row across the pane when
 they fit (wrapping on a phone), a + button at the end; a tap runs it the
 same way a card's does.
 """
@@ -378,48 +379,54 @@ INV = "\x1b[7m"
 
 
 def button(key, name, live, cw, bh):
-    """One card as a plain button cw wide: a box bh (3 to BTN_H) tall, its
-    key on the border and its word in the middle (a sensor's or a toggle's
-    value beside it, or under it where there's room); bh 1 is one reversed
-    line. "+N" stands for the ones that didn't fit."""
-    if name.startswith("+"):
-        word, value, warn = name + " more", None, False
+    """One card as a plain button cw wide and bh tall: a filled rectangle
+    (from 3 rows, half-block edges above and below), its word in the middle,
+    its key at the left of the first row, a sensor's or a toggle's value
+    under the word, or beside it on one row; amber when it wants a look.
+    "+" is the add button, "+N" the ones that didn't fit."""
+    value, warn = None, False
+    if name == "+":
+        word = "+"
+    elif name.startswith("+"):
+        word = name + " more"
     else:
         word = name.upper()
-        value, warn = live.get(name) if (card.spec(name) or {}).get("state") else (None, False)
-    if bh < 3:
-        text = (key + " " if key else "") + word + (" · " + value if value else "")
-        if len(text) > cw - 2:
-            text = (key + " " if key else "") + word
-        text = vcut(text, max(1, cw - 2))
-        left = (cw - len(text)) // 2
-        return [(DIM if name.startswith("+") else INV + (AMB if warn else ""))
-                + " " * left + text + " " * (cw - left - len(text)) + RST]
-    iw, inner = cw - 2, bh - 2
-    ink = DIM if name.startswith("+") else (AMB if warn else FG) + BOLD
+        if (card.spec(name) or {}).get("state"):
+            value, warn = live.get(name)
+    color = DIM if name.startswith("+") else AMB if warn else FG
+    inner = bh - 2 if bh >= 3 else bh
+    tag = " %s " % key if key else ""
     lines = [word]
     if value and inner >= 2:
         lines.append(value)
-    elif value and len(word) + 3 + len(value) <= iw - 2:
+    elif value and len(word) + 3 + len(value) + 2 * len(tag) <= cw:
         lines = [word + " · " + value]
-    body = [""] * ((inner - len(lines)) // 2)
-    for j, l in enumerate(lines):
-        l = vcut(l, iw)
-        body.append(" " * ((iw - len(l)) // 2) + (ink if j == 0 else DIM) + l + RST)
-    body += [""] * (inner - len(body))
-    return ui.card(key, "!" if warn else "", body, cw, AMB)
+    top = (inner - len(lines)) // 2
+    texts = [""] * top + lines
+    texts += [""] * (inner - len(texts))
+    out = []
+    fit = lambda t, n: t if len(t) <= n else t[:max(0, n - 1)] + "…"   # plain text: no reset inside the fill
+    for r, t in enumerate(texts[:inner]):
+        here = tag if r == 0 else ""
+        if here and t and (cw - len(t)) // 2 < len(here):   # no room for the key beside it: before the word
+            t, here = key + " " + t, ""
+        t = fit(t, max(1, cw - 2))
+        left = (cw - len(t)) // 2
+        fill = " " * left + t + " " * (cw - left - len(t))
+        if here:
+            fill = here + fill[len(here):]
+        out.append(color + INV + (BOLD if r == top else "") + fill + RST)
+    if bh < 3:
+        return out
+    return [color + "▄" * cw + RST] + out + [color + "▀" * cw + RST]
 
 
 PLUS_W = 5                 # the + at the end of the buttons: narrow, so it never pushes one to a new row
 
 
 def plus(bh):
-    """The add button, PLUS_W wide and bh tall."""
-    if bh < 3:
-        return [DIM + "  +  " + RST]
-    mid = (bh - 2 - 1) // 2
-    return ([DIM + "╭───╮" + RST] + [DIM + ("│ + │" if r == mid else "│   │") + RST for r in range(bh - 2)]
-            + [DIM + "╰───╯" + RST])
+    """The add button, PLUS_W wide and bh tall: a button too, dim."""
+    return button("", "+", None, PLUS_W, bh) if bh else []
 
 
 def draw_buttons(names, live, w, rows, msg=None, removing=False):

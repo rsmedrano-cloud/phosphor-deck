@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.8.33 — dash: buttons look like buttons
+
+### Fixed
+
+- **A dashboard's buttons look like buttons (#116).** With `style = "buttons"` each card is now a filled rectangle with its word in the middle, not a card's frame with the word inside, so the row no longer reads as a dashboard of cards.
+
 ## 2.8.32 — dash: a row of plain buttons
 
 ### Added
