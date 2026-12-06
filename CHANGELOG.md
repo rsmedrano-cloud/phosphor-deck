@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.8.35 — dash: buttons in the deck's own look
+
+### Changed
+
+- **Buttons in the deck's own look (#116).** A row of buttons no longer draws filled blocks, which stood out from everything else: each button has the cards' thin frame, with no title on its border and its word inside.
+
 ## 2.8.34 — EDIT: t, a row of cards as buttons
 
 ### Added

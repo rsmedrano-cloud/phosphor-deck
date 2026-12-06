@@ -25,10 +25,9 @@ sit side by side under the title; the title's mark zooms (Alt-z), Esc
 gives the tab back.
 
 --buttons (style = "buttons" on a profile pane, #116) draws them as plain
-buttons instead: no title, no frame, a filled rectangle with the word on
-each, one row across the pane when
-they fit (wrapping on a phone), a + button at the end; a tap runs it the
-same way a card's does.
+buttons instead: no title, each the cards' thin frame with no title on it
+and its word inside, one row across the pane when they fit (wrapping on a
+phone), a + button at the end; a tap runs it the same way a card's does.
 """
 import json, os, re, shutil, subprocess, sys, textwrap, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -375,15 +374,16 @@ def draw_tiles(names, live, w, rows, msg=None, removing=False, first=0):
 
 
 BTN_H = 5                  # a button box never taller: a zoomed pane gets bigger targets, not towers
-INV = "\x1b[7m"
 
 
 def button(key, name, live, cw, bh):
-    """One card as a plain button cw wide and bh tall: a filled rectangle
-    (from 3 rows, half-block edges above and below), its word in the middle,
-    its key at the left of the first row, a sensor's or a toggle's value
-    under the word, or beside it on one row; amber when it wants a look.
-    "+" is the add button, "+N" the ones that didn't fit."""
+    """One card as a plain button cw wide and bh tall: the cards' own thin
+    frame (rounded, dim) with no title on it, so it reads as a button and
+    not a card; its word in the middle in the cards' title ink, its key dim
+    at the left, a sensor's or a toggle's value dim under the word, or
+    beside it on one row; the word amber when it wants a look. Under 3
+    rows, one line between the frame's sides. "+" is the add button, "+N"
+    the ones that didn't fit."""
     value, warn = None, False
     if name == "+":
         word = "+"
@@ -393,32 +393,34 @@ def button(key, name, live, cw, bh):
         word = name.upper()
         if (card.spec(name) or {}).get("state"):
             value, warn = live.get(name)
-    color = DIM if name.startswith("+") else AMB if warn else FG
-    inner = bh - 2 if bh >= 3 else bh
-    tag = " %s " % key if key else ""
+    ink = DIM if name.startswith("+") else AMB if warn else BLOOM
+    iw = cw - 2
+    inner = bh - 2 if bh >= 3 else 1
     lines = [word]
     if value and inner >= 2:
         lines.append(value)
-    elif value and len(word) + 3 + len(value) + 2 * len(tag) <= cw:
+    elif value and len(word) + 3 + len(value) + 2 * (len(key) + 1) <= iw:
         lines = [word + " · " + value]
     top = (inner - len(lines)) // 2
     texts = [""] * top + lines
     texts += [""] * (inner - len(texts))
+    fit = lambda t, n: t if len(t) <= n else t[:max(0, n - 1)] + "…"
     out = []
-    fit = lambda t, n: t if len(t) <= n else t[:max(0, n - 1)] + "…"   # plain text: no reset inside the fill
     for r, t in enumerate(texts[:inner]):
-        here = tag if r == 0 else ""
-        if here and t and (cw - len(t)) // 2 < len(here):   # no room for the key beside it: before the word
-            t, here = key + " " + t, ""
-        t = fit(t, max(1, cw - 2))
-        left = (cw - len(t)) // 2
-        fill = " " * left + t + " " * (cw - left - len(t))
+        here = key if r == top and key else ""
+        lead = ""                                       # the key just before the word, dim
+        if here and (iw - len(t)) // 2 < len(here) + 2:   # no room for " 1 " beside it: before the word
+            lead, here = key + " ", ""
+        t = fit(t, max(1, iw - len(lead)))
+        left = (iw - len(lead) - len(t)) // 2
+        body = " " * left + (DIM + lead + RST if lead else "") + (ink if r == top else DIM) + t + RST \
+            + " " * (iw - left - len(lead) - len(t))
         if here:
-            fill = here + fill[len(here):]
-        out.append(color + INV + (BOLD if r == top else "") + fill + RST)
+            body = " " + DIM + here + RST + body[len(here) + 1:]
+        out.append(RULE + "│" + RST + body + RULE + "│" + RST)
     if bh < 3:
         return out
-    return [color + "▄" * cw + RST] + out + [color + "▀" * cw + RST]
+    return [RULE + "╭" + "─" * iw + "╮" + RST] + out + [RULE + "╰" + "─" * iw + "╯" + RST]
 
 
 PLUS_W = 5                 # the + at the end of the buttons: narrow, so it never pushes one to a new row

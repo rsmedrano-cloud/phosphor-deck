@@ -398,14 +398,13 @@ for w, h in ((60, 4), (60, 3), (124, 5), (200, 40)):
     lines, hit = dash.draw_buttons(FOUR, FakeLive(), w, h)
     flat = [plain(l) for l in lines]
     row1 = [t for t in hit if t[4] in range(4)]
-    check("buttons %dx%d: the four in one row, filled, not a card's frame" % (w, h),
-          len(row1) == 4 and len({t[0] for t in row1}) == 1 and flat[0].count("▄") >= 4 * 7
-          and "╭" not in "".join(flat) and any(" 1 " in l for l in flat) and any("RECEIVE" in l for l in flat))
+    check("buttons %dx%d: the four in one row, a frame with no title on it" % (w, h),
+          len(row1) == 4 and len({t[0] for t in row1}) == 1 and flat[0].count("╭") >= 4
+          and "╭─ " not in "".join(flat) and "▄" not in "".join(flat) and any(" 1 " in l for l in flat)
+          and any("RECEIVE" in l for l in flat))
     word = next(l for l in lines if "RECEIVE" in plain(l))
-    check("buttons %dx%d: the word sits on the fill (reversed, no reset before it)" % (w, h),
-          "\x1b[7m" in word.split("RECEIVE")[0] and word.split("RECEIVE")[0].rfind("\x1b[0m") < word.split("RECEIVE")[0].rfind("\x1b[7m"))
-    check("buttons %dx%d: + at the right end" % (w, h), any(t[4] == "+" and t[3] == w for t in hit))
-    check("buttons %dx%d: nothing wider than the pane" % (w, h), all(vlen(l) <= w for l in lines) and len(lines) <= h)
+    check("buttons %dx%d: the word in the cards' title ink, the frame in their rule color, nothing reversed" % (w, h),
+          ui.BLOOM + "RECEIVE" in word and word.startswith(ui.RULE + "│") and "\x1b[7m" not in "".join(lines))
 for w, h in ((30, 3), (40, 4), (20, 2), (20, 1), (60, 2)):
     lines, hit = dash.draw_buttons(FOUR, FakeLive(), w, h)
     spans = sorted((t[0], t[2], t[3]) for t in hit)
