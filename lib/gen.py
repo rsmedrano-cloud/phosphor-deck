@@ -87,9 +87,11 @@ def pane_kdl(spec, ctx, ind):
     if "dash" in spec:
         # a dashboard of cards (phosphor dash): --tab lets it keep its changes
         tab = getattr(ctx, "tab", None)
+        buttons = spec.get("style") == "buttons"
+        # a row of buttons has frames of its own: no zellij frame, no DASH title over them
         return run_pane(pad, sz, [PHOSPHOR, "dash"] + [str(n) for n in spec["dash"] or []]
-                        + (["--buttons"] if spec.get("style") == "buttons" else [])
-                        + (["--tab", tab] if tab else []), extra, name="DASH")
+                        + (["--buttons"] if buttons else [])
+                        + (["--tab", tab] if tab else []), extra, name="DASH", borderless=buttons)
 
     if "ssh" in spec:
         tgt = ctx.expand(spec["ssh"])
@@ -121,7 +123,7 @@ def pane_kdl(spec, ctx, ind):
 def kdl_str(x):
     return '"' + str(x).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
-def run_pane(pad, sz, argv, extra, name=None, reconnect=False, wait=False, alt=False):
+def run_pane(pad, sz, argv, extra, name=None, reconnect=False, wait=False, alt=False, borderless=False):
     """A pane whose program runs through `phosphor run`: when it ends, the
     pane asks (Enter opens it again, x closes the tab) instead of vanishing.
 
@@ -138,6 +140,7 @@ def run_pane(pad, sz, argv, extra, name=None, reconnect=False, wait=False, alt=F
     body = ["%s    close_on_exit true" % pad,
             "%s    args %s" % (pad, " ".join(kdl_str(x) for x in ["run"] + opts + ["--"] + argv))] + extra
     nm = (' name=%s' % kdl_str(name)) if name else ""
+    nm += " borderless=true" if borderless else ""     # no zellij frame, no title on it: a row of buttons (#116)
     return '%spane%s%s command="%s" {\n%s\n%s}' % (pad, sz, nm, PHOSPHOR, "\n".join(body), pad)
 
 def floating_tour(ind):

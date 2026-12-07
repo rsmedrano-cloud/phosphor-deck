@@ -179,8 +179,10 @@ them: `name = "WATCH"` and `panes = [ { dash = ["usage", "ci", "web", "screens"]
 
 With `style = "buttons"` the same cards are plain buttons instead of boxes:
 `panes = [ { dash = ["update", "screen", "receive", "backup"], style = "buttons" } ]`.
-No title: each button has the cards' thin frame with nothing on its border,
-its word in capitals inside, its key dim at the left and a sensor's or
+No title, not even the pane's own frame (a buttons pane is borderless, like
+the key bar, so it gets those two rows too): each button has the cards' thin
+frame with nothing on its border, its word in capitals inside, its key dim
+at the left and a sensor's or
 toggle's value beside or under the word (amber when it wants a look). The
 buttons share the pane's width, one row when they fit (four short names fit
 from about 60 columns), more rows on a narrow screen like a phone. Where the

@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.8.36 — dash: no DASH title over a row of buttons
+
+### Changed
+
+- **No DASH title over a row of buttons (#116).** A `style = "buttons"` pane has no frame of its own (like the key bar): the buttons bring theirs, and the pane gets the two rows back. `phosphor apply` reloads that tab.
+
 ## 2.8.35 — dash: buttons in the deck's own look
 
 ### Changed

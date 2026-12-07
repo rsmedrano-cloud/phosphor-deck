@@ -371,6 +371,10 @@ except IndexError as e:
 # style = "buttons" (#116): plain buttons in a row, the same cards and taps
 kdl = gen.tab_kdl({"name": "SYS", "panes": [{"dash": ["update", "screen"], "style": "buttons"}]}, ctx, "test")
 check("gen: a buttons pane runs phosphor dash --buttons", re.search(r'"dash" "update" "screen" "--buttons" "--tab" "SYS"', kdl))
+dash_line = lambda k: next(l for l in k.splitlines() if 'name="DASH"' in l)
+check("gen: a buttons pane has no zellij frame (no DASH title over the buttons)", "borderless=true" in dash_line(kdl))
+check("gen: a pane of cards keeps its frame",
+      "borderless" not in dash_line(gen.tab_kdl({"name": "W", "panes": [{"dash": ["ci"]}]}, ctx, "test")))
 lay = keep.parse('layout {\n    tab name="SYS" {\n%s\n    }\n}\n'
                  % gen.pane_kdl({"dash": ["update", "screen"], "style": "buttons"}, ctx, 8))
 _, specs, _ = keep.tab_specs(lay, "SYS", kctx)
