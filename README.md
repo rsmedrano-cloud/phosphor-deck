@@ -11,8 +11,9 @@ the phone and you're where you left off: same tabs, same scrollback, the
 half-typed message still in the box.
 
 The only thing you carry is one command. No launcher, no apps to open and
-close, no browser dashboards: a handful of tabs, arranged once, with the
-tools you actually use. Everything is text, every tool a static binary.
+close: a handful of tabs, arranged once, with the tools you actually use.
+A browser can show the same tabs read-only, on your tailnet
+(`phosphor web on`). Everything is text, every tool a static binary.
 
 ```
               ╔═══════════════════════════════════╗

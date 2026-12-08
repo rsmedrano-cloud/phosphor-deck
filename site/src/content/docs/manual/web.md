@@ -17,32 +17,74 @@ Optional, off by default, and only inside your tailnet — never the internet.
 Or `w` in the DECK tab: when it's on, `t` makes a new login token right there,
 `r` revokes one (pick it from the list, then confirm) and `o` turns it off; when
 it's off, turning it on needs a `y` (the deck restarts, after you've copied the
-token). On a machine that only looks at the deck, `phosphor web ...` runs on the brain over ssh: that's where the web server
+token). On a machine that only looks at the deck, `phosphor web ...` runs on the brain over ssh: that's where the face
 and its tokens live.
 
-`on` restarts the deck so the browser can share its session: with a tty (you,
-or the DECK tab) it pauses for Enter first, so you can copy the token. Without
-one -- a script, a cron, a policy tool driving phosphor -- it publishes and
-prints the token but does **not** restart on its own; `--yes` is the explicit
-opt-in for an unattended restart.
+## The face
 
-zellij's own web client listens on 127.0.0.1:8082 and asks for a login token;
-`tailscale serve` publishes it over HTTPS at `https://<brain>.<tailnet>.ts.net:8443`
+What you open at `https://<brain>.<tailnet>.ts.net:8443` is the deck's tabs,
+drawn for a browser. It is read-only: you look, you don't press keys that run
+things.
+
+- **A wide screen** (a laptop, a desktop) gets a rail on the left: the deck's
+  tabs, each with its name, what runs in it, a light and its last line. Above
+  the rail: a clock and readouts (FLEET, CI, SVC, USAGE, SCREENS, WEB). Under
+  the tabs, "wants a look": fleet problems, warnings from the cards, unread
+  mentions. The selected tab fills the rest. It opens on the tab `land` names.
+- **A phone** shows the tab list first. Tap a tab to open it full screen; "‹ TABS"
+  (or the browser's Back) goes back.
+- **How a tab is drawn.** A tab with a deck card (fleet, services, ci, panel,
+  dash, glance, screens, usage...) is drawn from the card's own data: fleet hosts
+  with CPU bars, services, CI, screens, usage, the web state. A tab running
+  `phosphor notes` shows the notebook. Any other tab shows what its pane shows,
+  as text with its colors. A tab with several panes has a button for each pane.
+- **"⌨ TYPE IN IT"** shows on a pane that keeps something: a shell, an
+  assistant, a program the face doesn't know. It opens zellij's own live terminal
+  (below). That terminal shows the whole deck, and you pick the tab there. Phase
+  one can't open it on that tab yet.
+- The face never runs a pane's program a second time. It reads what zellij
+  already draws, so what you see is what the deck shows.
+
+**Looks.** The face uses the deck's theme (`theme` in `[screens.web]`, or the
+deck's own). It uses VT323 when the device has it installed, and the system's
+monospace otherwise; no font is fetched from the internet. Scanlines and a
+vignette sit over the screen; there's no flicker or brightness animation. The
+"CRT" switch in the rail's header turns those off for that browser. `crt = false`
+in the profile turns them off for everyone who opens the face.
+
+**Install it.** On a phone, the browser's "Add to home screen" (or "Install app")
+makes the face an app that opens full screen.
+
+**Limits in phase one:** read-only. No MIC, no ASK, no taps that run something,
+and no editing tabs.
+
+## The live terminal
+
+zellij's own web client is behind the face. It listens on 127.0.0.1:8082 and
+asks for a login token. The face passes everything that isn't the face to it,
+websockets included, at the same address: `https://<brain>.<tailnet>.ts.net:8443/SESSION`
+(for example `/deck`) opens the live terminal for that session. It's the real
+deck, with keys: the same thing as "⌨ TYPE IN IT", and it's read-write.
+
+`tailscale serve` publishes the face over HTTPS at `https://<brain>.<tailnet>.ts.net:8443`
 to your tailscale devices only, on its own port so whatever you serve on 443
 is untouched. `serve` is the tailnet; `funnel` would be the internet, and the
 deck never uses it (`tailscale funnel status` shows "tailnet only" for each).
 Two locks: the tailnet and the token. Give each device its own token: `phosphor web token` makes one, and `phosphor web revoke NAME` (or `r` in the DECK tab) logs out every browser that token let in, at once. zellij can't name a token when it's made, so they're called token_1, token_2... with their creation date; `phosphor web tokens` lists them, names and dates only, never the secrets.
 
-**Logging in:** in the login box, tick "Remember me". Without it zellij keeps the
-browser's login for 5 minutes only, and the first reconnect after that (every deck
-restart or update) asks for a token again. With it, the browser stays in for
-zellij's four weeks, through restarts and updates. After those four weeks it asks
-for a token again.
+**Logging in:** the face's login box takes the same token, and it always keeps
+the browser logged in: "Remember me" is ticked for you. The browser stays in for
+zellij's four weeks, through restarts and updates. After those four weeks it
+asks for a token again. The live terminal's own login box at `/SESSION` still
+has the tick box: tick "Remember me" there too. Without it zellij keeps that
+browser's login for 5 minutes only.
+
+Without a valid login the page shows only the login box. The deck's data is never sent to a browser that isn't logged in.
 
 **Colors:** `phosphor gen` writes the deck's palette into zellij's config.kdl
 (between the PHOSPHOR WEB markers, only where the deck keeps its keys; a
-`web_client` of your own is left alone), so the page and the terminal in it
-follow `theme`. The web server reads it when it starts: after changing the
+`web_client` of your own is left alone), so the live terminal follows `theme`.
+The web server reads it when it starts: after changing the
 color, `phosphor web off` and `on`. The login box (SECURITY TOKEN REQUIRED)
 keeps zellij's own colors: zellij 0.45 builds them into the page.
 
@@ -56,8 +98,23 @@ same as a `web_client` of your own.
 
 **Keys in a browser:** the browser keeps some for itself (Alt-1..9 and
 Alt-arrows switch its tabs and pages, Ctrl-w and Ctrl-t never reach a page).
-Tabs, panes, the + menu and Alt-r's screens all work by click, so there the
-mouse is the way; `phosphor shortcuts` moves a deck key the browser takes.
+In the live terminal, tabs, panes, the + menu and Alt-r's screens all work by
+click, so there the mouse is the way; `phosphor shortcuts` moves a deck key the
+browser takes.
+
+## Turning it on
+
+`on` restarts the deck so the browser can share its session: with a tty (you,
+or the DECK tab) it pauses for Enter first, so you can copy the token. Without
+one -- a script, a cron, a policy tool driving phosphor -- it publishes and
+prints the token but does **not** restart on its own; `--yes` is the explicit
+opt-in for an unattended restart. A deck that's already on doesn't restart:
+`on` only brings the face up and points the address at it.
+
+`phosphor web on` starts the face's server (the user unit `phosphor-web.service`,
+on 127.0.0.1:8083). `off` stops it. `phosphor restart` and `update` restart it
+with the deck. A deck that turned web on before the face existed says so in
+`phosphor web status`: run `phosphor web on` once to bring the face up.
 
 **From a phone:** the phone's Tailscale app must be connected, and the address
 must be the whole thing, `https://` included — the short name (`homelab`) or a
@@ -66,9 +123,8 @@ instead of typing it. The token lands on the clipboard of every screen looking
 at the deck, so on the phone it's just paste.
 
 **Without tailscale** (headscale, or `mesh = "none"`) it runs for this
-machine only: `phosphor web on` starts the web client on 127.0.0.1 with a
-login token, and you open http://127.0.0.1:8082 in a browser here — no tunnel
-needed. From another machine it takes an ssh server on the brain:
-`ssh -L 8082:127.0.0.1:8082 you@brain`, then http://localhost:8082 there. The
+machine only: the face is at http://127.0.0.1:8083 here, no tunnel needed. From
+another machine it takes an ssh server on the brain:
+`ssh -L 8083:127.0.0.1:8083 you@brain`, then http://localhost:8083 there. The
 DECK tab shows it as "web local". Across the tailnet it needs tailscale with
 HTTPS certificates enabled.

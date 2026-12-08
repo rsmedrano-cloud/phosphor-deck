@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark light">
+<title>Phosphor</title>
+<link rel="manifest" href="/face/manifest.webmanifest">
+<link rel="icon" href="/face/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/face/face.css">
+<link rel="stylesheet" href="/face/look.css">
+<script src="/face/face.js" defer></script>
+</head>
+<body data-session="{{SESSION}}">
+<div id="tube">
+  <div id="screen">
+    <nav id="rail" aria-label="The deck's tabs">
+      <header class="head">
+        <h1>PHOSPHOR</h1>
+        <button type="button" id="crt-switch" class="quiet" aria-pressed="true" title="The CRT layer: scanlines and vignette">CRT</button>
+        <span id="clock"></span>
+      </header>
+      <div id="readouts" class="readouts"></div>
+      <span class="label">TABS</span>
+      <div id="tabs"></div>
+      <span class="label warn" id="alerts-head" hidden></span>
+      <div id="alerts"></div>
+      <p id="link" class="mute small"></p>
+    </nav>
+    <main id="main" aria-live="off">
+      <div id="strip">
+        <a id="back" href="#">‹ TABS</a>
+        <h2 id="tab-name"></h2>
+        <span id="tab-where" class="mute"></span>
+      </div>
+      <div id="view"></div>
+    </main>
+    <form id="login" hidden>
+      <h1>PHOSPHOR</h1>
+      <p>The deck, read-only, inside your tailnet. Log in with a token from the deck:
+        <b>phosphor web token</b>, or the DECK tab, <b>w</b>, then <b>t</b>.</p>
+      <label for="token">Login token</label>
+      <input id="token" name="token" type="password" autocomplete="current-password" spellcheck="false" required>
+      <button type="submit">LOG IN</button>
+      <p class="mute small">This browser stays in for four weeks, through restarts and updates.
+        One token per device: revoking it (DECK tab, w, r) locks out only that device.</p>
+      <p id="login-why" class="warn" role="alert"></p>
+    </form>
+  </div>
+  <div id="crt" aria-hidden="true"></div>
+</div>
+</body>
+</html>

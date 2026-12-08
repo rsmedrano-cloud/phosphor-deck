@@ -1,0 +1,520 @@
+"""phosphor web serve - the web face: the deck's tabs in a browser (#145).
+
+`phosphor web on` runs it (the user unit phosphor-web.service) on
+127.0.0.1:8083 and points `tailscale serve` at it: tailnet only, never
+funnel. It draws the deck at web quality and changes nothing in it.
+
+    /                      the face (share/web), a page that holds no data
+    /face/*                its script, style, manifest and icon
+    /face/api/state        the deck as JSON: tabs, SYS's cards, the notebook
+    /face/api/events       the same, pushed again when it changes (SSE)
+    /face/api/pane/ID      what one pane shows, line by line (SSE)
+    anything else          zellij's web client, proxied unchanged (websockets
+                           too): the live terminal at /SESSION, its login
+
+There is no second login: the face's form posts to zellij's /command/login
+with Remember me on, and the API answers a browser whose zellij cookie
+zellij's /session-list accepts. Same tokens, same four weeks through
+restarts, and `phosphor web revoke NAME` locks that device out of both.
+
+A pane is shown by `zellij subscribe`, which reads what zellij already
+draws: the face never starts a copy of a pane's program. A tab is drawn by
+its kind (apply.py's rule): one with a deck card tool natively from the
+cards' --json, `phosphor notes` as the notebook, anything else as its
+panes' text, with a door to the live terminal for a pane that keeps
+something (a shell, an assistant).
+
+    phosphor web serve [--port N] [--upstream N] [--session NAME]
+"""
+import http.client, json, os, re, select, socket, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui import REPO, PALETTES, ALIASES
+import deckconf, proc
+
+PORT = 8083                       # the face; tailscale serve points here
+UPSTREAM = 8082                   # zellij's web client (lib/web.py's LOCAL)
+UNIT = "phosphor-web.service"
+WEB = os.path.join(REPO, "share", "web")
+FILES = {"/": "index.html", "/face/face.js": "face.js", "/face/face.css": "face.css",
+         "/face/manifest.webmanifest": "manifest.webmanifest", "/face/icon.svg": "icon.svg"}
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".webmanifest": "application/manifest+json",
+         ".svg": "image/svg+xml"}
+CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+       "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te",
+       "trailer", "transfer-encoding", "upgrade", "content-length"}
+GATE_TTL = 30                     # seconds a cookie zellij accepted is believed
+TICK = 3                          # seconds between looks at the deck
+LAST_EVERY = 10                   # seconds between each tab's last line
+IDLE = 60                         # no browser for this long: stop looking
+MAX_PANES = 8                     # pane streams at once
+# deck tools drawn natively: those with a card, and the dashboards built of them
+DASH = {"panel", "dash", "home", "glance", "adjutant"}
+CARDS = ("fleet", "services", "ci", "screens", "usage", "web")
+MARKS = re.compile(r"(\s+(✎|●\d*))+\s*$")
+
+
+def unit(prof=None):
+    """The user service that keeps the face up; gen writes it with web = true."""
+    import shlex
+    return """[Unit]
+Description=Phosphor web face - the deck's tabs in a browser (tailnet only, zellij's login)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%s %s web serve --port %d
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+""" % (shlex.quote(sys.executable), shlex.quote(os.path.join(REPO, "phosphor")), PORT)
+
+
+def look(prof):
+    """[screens.web]: which tabs, the one to land on, the theme, the CRT layer."""
+    w = ((prof or {}).get("screens") or {}).get("web") or {}
+    w = w if isinstance(w, dict) else {}
+    name = w.get("theme") or ((prof or {}).get("deck") or {}).get("theme") or "p31"
+    name = ALIASES.get(name, name)
+    name = name if name in PALETTES else "p31"
+    crt = w.get("crt", True) is not False and name != "paper"
+    return {"theme": name, "palette": {k: "#%02x%02x%02x" % v for k, v in PALETTES[name].items()},
+            "crt": crt, "tabs": [t for t in (w.get("tabs") or []) if isinstance(t, str)],
+            "land": w.get("land") if isinstance(w.get("land"), str) else None}
+
+
+# ── the login: zellij's own ────────────────────────────────────
+class Gate:
+    def __init__(self, upstream, ttl=GATE_TTL):
+        self.upstream, self.ttl, self.seen, self.lock = upstream, ttl, {}, threading.Lock()
+
+    def ok(self, cookie):
+        m = re.search(r"(?:^|;\s*)session_token=([^;\s]+)", cookie or "")
+        if not m:
+            return False
+        tok, now = m.group(1), time.time()
+        with self.lock:
+            hit = self.seen.get(tok)
+        if hit and now - hit[1] < self.ttl:
+            return hit[0]
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", self.upstream, timeout=5)
+            c.request("GET", "/session-list", headers={"Cookie": "session_token=" + tok})
+            r = c.getresponse(); r.read(); c.close()
+            ok = r.status == 200
+        except OSError:
+            return False                         # zellij isn't answering: no way to tell, nothing kept
+        with self.lock:
+            if len(self.seen) > 256:
+                self.seen.clear()
+            self.seen[tok] = (ok, now)
+        return ok
+
+
+# ── what the deck shows ────────────────────────────────────────
+def bare(name):
+    """A tab's name without the marks the deck adds (" ✎", " ●3")."""
+    return MARKS.sub("", name or "").strip()
+
+def state_of(x):
+    """ok / warn / bad / idle, from the words a command uses."""
+    s = str(x or "").lower()
+    if re.search(r"\b(down|fail\w*|error\w*|dead|crit\w*|bad|stale|missing|broken)\b", s):
+        return "bad"
+    if re.search(r"\b(warn\w*|pending|reboot|updates?|degraded|retry\w*|unknown)\b", s):
+        return "warn"
+    if re.search(r"\b(up|ok|active|success\w*|pass\w*|green|running|online|attached|on)\b", s):
+        return "ok"
+    return "idle"
+
+def rows_of(name, v, n=8):
+    """A card's state as at most n rows: {name, note, st} (card.item's words)."""
+    import card
+    if isinstance(v, list):
+        items = [card.item(x) for x in v]
+    elif isinstance(v, dict) and v and all(isinstance(x, dict) for x in v.values()):
+        items = [card.item(x, k) for k, x in v.items()]
+    else:
+        return []
+    out = []
+    for (what, how), x in zip(items, list(v.values()) if isinstance(v, dict) else v):
+        if not what:
+            continue
+        r = {"name": what, "note": how, "st": state_of(how)}
+        if name == "fleet" and isinstance(x, dict):
+            if isinstance(x.get("cpu"), (int, float)):
+                r["pct"] = int(x["cpu"])
+            m = x.get("memory") or {}
+            bits = []
+            if m.get("total_mb"):
+                bits.append("mem %d%%" % (100 * m.get("used_mb", 0) // m["total_mb"]))
+            if x.get("uptime"):
+                bits.append("up " + str(x["uptime"]))
+            r["note"] = " · ".join(bits) if x.get("ok", True) and bits else (how or "down")
+            r["st"] = "ok" if x.get("ok", True) else "bad"
+        out.append(r)
+    return out[:n]
+
+
+class Deck:
+    """The deck as the face sees it, looked at every TICK seconds while a
+    browser is there; `version` goes up when it changed."""
+
+    def __init__(self, session, prof=None):
+        self.session, self.prof = session, prof
+        self.state, self.version = {"tabs": []}, 0
+        self.cond = threading.Condition()
+        self.seen = time.time()
+        self.argv, self.last, self.last_t = {}, {}, {}
+        self.glance = (0, None)
+        self.live = None
+        self.thread = None
+
+    def touch(self):
+        """A browser asked: keep looking (and start, the first time)."""
+        self.seen = time.time()
+        if not self.thread:
+            self.thread = threading.Thread(target=self.loop, daemon=True)
+            self.thread.start()
+
+    def loop(self):
+        while True:
+            if time.time() - self.seen < IDLE:
+                try:
+                    self.refresh()
+                except Exception as e:          # one bad look never ends the face
+                    import dlog
+                    dlog.event("WEB", "face-refresh-failed", str(e)[:80])
+            time.sleep(TICK)
+
+    def wait(self, version, timeout):
+        with self.cond:
+            self.cond.wait_for(lambda: self.version != version, timeout)
+            return self.version, self.state
+
+    def kind_of(self, pane):
+        """(program, tool, holds) of a pane: its command line asked once."""
+        import apply
+        # asked again now and then: a deck the watchdog brought back numbers its panes anew
+        pid, now = pane["id"], time.time()
+        key = (pid, pane.get("tab_id"), pane.get("terminal_command"))
+        hit = self.argv.get(key)
+        if not hit or now - hit[0] > 60:
+            cmd = (pane.get("terminal_command") or "").split()
+            argv = cmd or __import__("hotswap").argv_of(self.session, pid) or []
+            prog, tool = apply.program(argv)
+            hit = self.argv[key] = (now, (prog, tool, apply.holds(argv) if argv else "shell"))
+        return hit[1]
+
+    def last_line(self, pane_id):
+        now = time.time()
+        if now - self.last_t.get(pane_id, 0) >= LAST_EVERY:
+            text = proc.screen(self.session, "terminal_%d" % pane_id) or ""
+            lines = [re.sub(r"\s+", " ", l).strip() for l in text.splitlines()]
+            lines = [l for l in lines if l]
+            self.last[pane_id], self.last_t[pane_id] = (lines[-1][:160] if lines else ""), now
+        return self.last.get(pane_id, "")
+
+    def cards(self):
+        import card
+        if self.live is None:
+            self.live = card.Live(list(CARDS), every=15)
+        out = {}
+        for n in CARDS:
+            v, short, why = self.live.got.get(n, (None, None, None))
+            out[n] = {"short": short, "why": why, "rows": rows_of(n, v)}
+        return out
+
+    def refresh(self):
+        prof = self.prof if self.prof is not None else deckconf.load()[0]
+        lk = look(prof)
+        tabs = proc.listing(self.session, "list-tabs", "-j", wait=2)
+        panes = [p for p in proc.listing(self.session, "list-panes", "-a", "-j", wait=2)
+                 if not p.get("is_plugin")]
+        if not tabs:
+            new = dict(self.state, up=False)
+        else:
+            import glance, notes
+            if time.time() - self.glance[0] > 10 or self.glance[1] is None:
+                try:
+                    self.glance = (time.time(), glance.payload())
+                except Exception:
+                    self.glance = (time.time(), {"status": "unknown", "fleet": {"problems": []}, "mentions": 0, "todos": 0})
+            g = self.glance[1]
+            cards = self.cards()
+            out = []
+            want = lk["tabs"]
+            for t in sorted(tabs, key=lambda t: t.get("position", 0)):
+                name = bare(t.get("name"))
+                if want and name not in want:
+                    continue
+                mine = [p for p in panes if p.get("tab_id") == t.get("tab_id")]
+                mine.sort(key=lambda p: -(p.get("pane_rows", 0) * p.get("pane_columns", 0)))
+                kinds = [self.kind_of(p) for p in mine]
+                tools = [k[1] for k in kinds if k[0] == "phosphor" and k[1]]
+                progs = [k[1] if k[0] == "phosphor" else k[0] for k in kinds if k[0]]
+                if any(x in DASH or x in CARDS for x in tools):
+                    kind = "deck"
+                elif "notes" in tools:
+                    kind = "notes"
+                elif any(k[2] for k in kinds):
+                    kind = "live"
+                else:
+                    kind = "view"
+                light = "idle"
+                if any(p.get("exited") and p.get("exit_status") not in (0, None) for p in mine):
+                    light = "bad"
+                elif t.get("has_bell_notification") or "●" in (t.get("name") or ""):
+                    light = "warn"
+                if kind == "deck":
+                    light = {"red": "bad", "amber": "warn", "green": "ok"}.get(g.get("status"), light)
+                    w = g.get("worst")
+                    last = ("%s: %s" % (w["host"], w["detail"])) if w else "all well"
+                elif kind == "notes":
+                    es = notes.entries()
+                    last = ("%s · %s" % (es[0]["kind"], es[0]["title"] or es[0]["body"][:120])) if es else "an empty notebook"
+                else:
+                    last = self.last_line(mine[0]["id"]) if mine else ""
+                out.append({"id": t.get("tab_id"), "name": name, "kind": kind, "light": light,
+                            "what": " · ".join(dict.fromkeys(progs)) or "—", "last": last,
+                            "panes": [{"id": p["id"], "prog": (k[1] if k[0] == "phosphor" else k[0]) or "shell",
+                                       "keeps": k[2], "rows": p.get("pane_content_rows"),
+                                       "cols": p.get("pane_content_columns")}
+                                      for p, k in zip(mine, kinds)]})
+            if want:
+                out.sort(key=lambda t: want.index(t["name"]))
+            alerts = [{"st": "bad" if p.get("down") else "warn", "who": p["host"], "what": p["detail"]}
+                      for p in (g.get("fleet") or {}).get("problems", [])]
+            alerts += [{"st": "warn", "who": n, "what": c["why"]} for n, c in cards.items() if c["why"]]
+            if g.get("mentions"):
+                alerts.append({"st": "warn", "who": "mentions", "what": "%d unread" % g["mentions"]})
+            es = notes.entries()[:40]
+            new = {"up": True, "session": self.session, "look": lk, "status": g.get("status"),
+                   "tabs": out, "cards": cards, "alerts": alerts,
+                   "fleet": {"ok": (g.get("fleet") or {}).get("ok", 0), "total": (g.get("fleet") or {}).get("total", 0)},
+                   "notes": [{"kind": e["kind"], "when": e["when"], "by": e["by"], "tab": e["tab"],
+                              "title": e["title"], "body": e["body"][:2000]} for e in es],
+                   "todos": g.get("todos", 0), "mentions": g.get("mentions", 0)}
+        with self.cond:
+            if new != self.state:
+                self.state, self.version = new, self.version + 1
+                self.cond.notify_all()
+
+    def pane_ok(self, pane_id):
+        """Only a pane of a tab the face shows can be streamed."""
+        return any(p["id"] == pane_id for t in self.state.get("tabs", []) for p in t["panes"])
+
+
+# ── the server ─────────────────────────────────────────────────
+def handler_for(deck, gate, upstream, session):
+    streams = threading.BoundedSemaphore(MAX_PANES)
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        server_version = "phosphor-face"
+
+        def log_message(self, *a):
+            pass
+
+        def send(self, code, body, ctype="application/json", extra=()):
+            if isinstance(body, str):
+                body = body.encode()
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for k, v in extra:
+                self.send_header(k, v)
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def route(self):
+            path = self.path.split("?", 1)[0]
+            if self.headers.get("Upgrade", "").lower() == "websocket":
+                return self.tunnel()
+            if path in FILES and self.command in ("GET", "HEAD"):
+                return self.static(FILES[path])
+            if path == "/face/look.css":            # the theme, before the login too: nothing in it to hide
+                lk = look(deckconf.load()[0])
+                css = ":root{%s}\n" % "".join("--%s:%s;" % kv for kv in sorted(lk["palette"].items()))
+                return self.send(200, css, "text/css; charset=utf-8")
+            if path.startswith("/face/api/"):
+                if self.command != "GET":
+                    return self.send(405, '{"error":"read-only"}')
+                if not gate.ok(self.headers.get("Cookie")):
+                    return self.send(401, '{"error":"log in"}')
+                deck.touch()
+                if path == "/face/api/state":
+                    if deck.version == 0:
+                        deck.wait(0, 8)
+                    return self.send(200, json.dumps(deck.state))
+                if path == "/face/api/events":
+                    return self.events()
+                m = re.match(r"^/face/api/pane/(\d+)$", path)
+                if m:
+                    return self.pane(int(m.group(1)))
+                return self.send(404, '{"error":"no such thing"}')
+            if path.startswith("/face/"):
+                return self.send(404, "not here", "text/plain")
+            return self.proxy()
+
+        do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = do_OPTIONS = lambda self: self.route()
+
+        def static(self, name):
+            try:
+                body = open(os.path.join(WEB, name), "rb").read()
+            except OSError:
+                return self.send(404, "missing", "text/plain")
+            if name == "index.html":
+                body = body.replace(b"{{SESSION}}", re.sub(r"[^\w.-]", "", session).encode())
+            self.send(200, body, TYPES[os.path.splitext(name)[1]],
+                      [("Content-Security-Policy", CSP), ("Referrer-Policy", "no-referrer")])
+
+        def sse_head(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+        def events(self):
+            self.sse_head()
+            v = -1
+            try:
+                while True:
+                    deck.touch()
+                    nv, st = deck.wait(v, 15)
+                    if nv != v:
+                        v = nv
+                        self.wfile.write(b"event: state\ndata: " + json.dumps(st).encode() + b"\n\n")
+                    else:
+                        self.wfile.write(b": still here\n\n")
+                    self.wfile.flush()
+            except OSError:
+                return
+
+        def pane(self, pid):
+            if deck.version == 0:
+                deck.wait(0, 8)
+            if not deck.pane_ok(pid):
+                return self.send(404, '{"error":"no such pane"}')
+            if not streams.acquire(blocking=False):
+                return self.send(503, '{"error":"too many panes open"}')
+            sub = None
+            try:
+                zj = proc.zellij() or "zellij"
+                sub = subprocess.Popen([zj, "--session", session, "subscribe", "-p", "terminal_%d" % pid,
+                                        "-f", "json", "--ansi"],
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       stdin=subprocess.DEVNULL, start_new_session=True)
+                self.sse_head()
+                fd = sub.stdout.fileno()
+                buf = b""
+                while True:
+                    r, _, _ = select.select([fd], [], [], 15)
+                    if not r:
+                        self.wfile.write(b": still here\n\n"); self.wfile.flush()
+                        continue
+                    chunk = os.read(fd, 65536)
+                    if not chunk:
+                        self.wfile.write(b"event: gone\ndata: {}\n\n"); self.wfile.flush()
+                        return
+                    buf += chunk
+                    while b"\n" in buf:
+                        line, buf = buf.split(b"\n", 1)
+                        if line.strip():
+                            self.wfile.write(b"data: " + line.strip() + b"\n\n")
+                    self.wfile.flush()
+            except OSError:
+                return
+            finally:
+                streams.release()
+                if sub and sub.poll() is None:
+                    sub.kill()
+                    sub.wait()
+
+        def proxy(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n) if n else None
+            hdrs = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
+            try:
+                c = http.client.HTTPConnection("127.0.0.1", upstream, timeout=30)
+                c.request(self.command, self.path, body, hdrs)
+                r = c.getresponse()
+                data = r.read()
+                c.close()
+            except OSError:
+                return self.send(502, "zellij's web server isn't answering: phosphor web status",
+                                 "text/plain; charset=utf-8")
+            self.send_response(r.status, r.reason)
+            for k, v in r.getheaders():
+                if k.lower() not in HOP:
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(data)
+
+        def tunnel(self):
+            """A websocket: the request as it came, then bytes both ways."""
+            try:
+                up = socket.create_connection(("127.0.0.1", upstream), timeout=10)
+            except OSError:
+                return self.send(502, "zellij's web server isn't answering", "text/plain")
+            head = "%s %s HTTP/1.1\r\n" % (self.command, self.path)
+            head += "".join("%s: %s\r\n" % (k, v) for k, v in self.headers.items()) + "\r\n"
+            self.close_connection = True
+            me = self.connection
+            try:
+                # a browser sends nothing more before the 101, so nothing waits in rfile
+                up.sendall(head.encode("latin-1"))
+                up.settimeout(None); me.settimeout(None)
+                while True:
+                    r, _, _ = select.select([me, up], [], [], 300)
+                    if not r:
+                        continue
+                    for s in r:
+                        data = s.recv(65536)
+                        if not data:
+                            return
+                        (up if s is me else me).sendall(data)
+            except OSError:
+                return
+            finally:
+                up.close()
+
+    return H
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def serve(port=PORT, upstream=UPSTREAM, session=None, prof=None):
+    for k in ("ZELLIJ", "ZELLIJ_SESSION_NAME", "ZELLIJ_PANE_ID"):
+        os.environ.pop(k, None)              # its zellij is the deck's, never a pane's own
+    if prof is None:
+        prof = deckconf.load()[0]
+    session = session or ((prof or {}).get("deck") or {}).get("session", "deck")
+    deck = Deck(session)
+    httpd = Server(("127.0.0.1", port), handler_for(deck, Gate(upstream), upstream, session))
+    print("phosphor web face on http://127.0.0.1:%d (session %s, zellij web on %d)" % (port, session, upstream),
+          flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(serve() or 0)

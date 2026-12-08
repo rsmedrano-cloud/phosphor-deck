@@ -1,0 +1,336 @@
+// The deck's face in a browser (lib/webface.py, #145). Read-only: it draws
+// /face/api/state, follows /face/api/events, and shows a pane's text from
+// /face/api/pane/ID. Typing happens in the live terminal, zellij's own web
+// client at /SESSION, behind the same login.
+"use strict";
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const session = document.body.dataset.session || "deck";
+  let state = null, events = null, pane = null, paneId = null, paneTab = null;
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function dot(st) { const d = el("span", "dot " + (st || "idle")); d.setAttribute("aria-hidden", "true"); return d; }
+  function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+  // ── the look: the deck's theme, the CRT layer ────────────────
+  function applyLook(look) {
+    const r = document.documentElement.style;
+    for (const [k, v] of Object.entries(look.palette || {})) r.setProperty("--" + k, v);
+    document.body.classList.toggle("paper", look.theme === "paper");
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && look.palette) meta.content = look.palette.bg;
+    const own = localStorage.getItem("phosphor-crt");
+    const crt = own === null ? look.crt : own === "on";
+    document.body.classList.toggle("flat", !crt || look.theme === "paper");
+    $("crt-switch").setAttribute("aria-pressed", String(!document.body.classList.contains("flat")));
+  }
+  $("crt-switch").addEventListener("click", () => {
+    const on = document.body.classList.contains("flat");
+    localStorage.setItem("phosphor-crt", on ? "on" : "off");
+    if (state) applyLook(state.look);
+  });
+  if (!document.fonts || !document.fonts.check("16px PhosphorVT")) {
+    document.fonts && document.fonts.ready.then(() => {
+      document.body.classList.toggle("nofont", !document.fonts.check("16px PhosphorVT"));
+    });
+  }
+
+  function tick() {
+    const d = new Date(), two = (n) => String(n).padStart(2, "0");
+    $("clock").textContent = two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
+  }
+  setInterval(tick, 1000); tick();
+
+  // ── which tab: the address says (#NAME), so Back works on a phone ──
+  function wanted() { return decodeURIComponent(location.hash.slice(1)); }
+  function narrow() { return window.matchMedia("(max-width: 759px)").matches; }
+  function current() {
+    if (!state || !state.tabs.length) return null;
+    const w = wanted();
+    const t = state.tabs.find((t) => t.name === w);
+    if (t) return t;
+    if (narrow()) return null;
+    return state.tabs.find((t) => t.name === (state.look || {}).land) || state.tabs[0];
+  }
+
+  // ── the rail ─────────────────────────────────────────────────
+  function readouts() {
+    const c = state.cards || {}, out = [];
+    const f = state.fleet || {};
+    if (f.total) out.push(["FLEET", f.ok + "/" + f.total, f.ok < f.total ? "warn" : "ok"]);
+    for (const [k, label] of [["ci", "CI"], ["services", "SVC"], ["usage", "USAGE"], ["screens", "SCREENS"], ["web", "WEB"]]) {
+      if (c[k] && c[k].short != null) out.push([label, c[k].short, c[k].why ? "warn" : "ok"]);
+    }
+    const box = clear($("readouts"));
+    for (const [k, v, st] of out) {
+      const s = el("span");
+      s.append(el("span", "mute", k + " "), el("span", st === "warn" ? "warn" : "", v));
+      box.append(s);
+    }
+  }
+  function rail(cur) {
+    const box = clear($("tabs"));
+    state.tabs.forEach((t, i) => {
+      const a = el("a", "tab");
+      a.href = "#" + encodeURIComponent(t.name);
+      if (cur && t.name === cur.name) a.setAttribute("aria-current", "page");
+      const top = el("span", "top");
+      top.append(el("span", "key", String(i + 1)), el("span", "name", t.name), el("span", "what", t.what), dot(t.light));
+      const more = el("span", "more", "›"); more.setAttribute("aria-hidden", "true"); top.append(more);
+      a.append(top, el("span", "last", t.last || " "));
+      box.append(a);
+    });
+    const al = state.alerts || [];
+    $("alerts-head").hidden = !al.length;
+    $("alerts-head").textContent = "WANTS A LOOK · " + al.length;
+    const ab = clear($("alerts"));
+    for (const a of al) {
+      const r = el("div", "alert");
+      r.append(el("span", a.st, a.st === "bad" ? "✗" : "!"), el("span", "", a.who), el("span", "what", a.what));
+      ab.append(r);
+    }
+    $("link").textContent = state.up ? "" : "the deck isn't running: it comes back on its own within a minute";
+  }
+
+  // ── a tab drawn natively: SYS from the cards ────────────────
+  function deckView(v) {
+    const c = state.cards || {};
+    const fleet = (c.fleet || {}).rows || [];
+    if (fleet.length) {
+      const s = el("section"); s.setAttribute("aria-label", "Fleet");
+      const h = el("h3", "", "FLEET");
+      const bad = fleet.filter((r) => r.st !== "ok").length;
+      h.append(el("span", "sum " + (bad ? "warn" : "mute"), fleet.length + " hosts" + (bad ? " · " + bad + " want a look" : "")));
+      s.append(h);
+      for (const r of fleet) {
+        const row = el("div", "host " + r.st);
+        const who = el("span", "who"); who.append(dot(r.st), el("span", "", r.name));
+        const bar = el("span", "bar"); bar.setAttribute("aria-hidden", "true");
+        const fill = el("i"); fill.style.width = (r.pct || 0) + "%"; bar.append(fill);
+        row.append(who, el("span", "mute", "cpu"), bar, el("span", "pct", r.pct != null ? r.pct + "%" : "—"), el("span", "note", r.note || ""));
+        s.append(row);
+      }
+      v.append(s);
+    }
+    const lists = el("div", "lists");
+    for (const [k, title] of [["services", "SERVICES"], ["ci", "CI"], ["screens", "SCREENS"], ["usage", "USAGE"], ["web", "WEB"]]) {
+      const card = c[k];
+      if (!card || (card.short == null && !card.rows.length)) continue;
+      const s = el("section"); s.setAttribute("aria-label", title);
+      const h = el("h3", "", title);
+      h.append(el("span", "sum " + (card.why ? "warn" : "mute"), card.short || ""));
+      s.append(h);
+      for (const r of card.rows) {
+        const row = el("div", "row " + r.st);
+        row.append(dot(r.st), el("span", "name", r.name), el("span", "note", r.note || ""));
+        s.append(row);
+      }
+      if (card.why) s.append(el("p", "why small", card.why));
+      lists.append(s);
+    }
+    v.append(lists);
+    if (!fleet.length && !lists.children.length) v.append(el("p", "empty", "reading the deck's cards…"));
+  }
+
+  function notesView(v) {
+    if (!state.notes.length) { v.append(el("p", "empty", "an empty notebook: phosphor note \"…\"")); return; }
+    for (const n of state.notes) {
+      const a = el("article", "note");
+      const m = el("div", "meta");
+      m.append(el("span", "kind-" + n.kind, (n.kind || "").toUpperCase()), el("span", "", n.when));
+      if (n.tab) m.append(el("span", "", "from " + n.tab));
+      if (n.by) m.append(el("span", "", n.by));
+      a.append(m);
+      if (n.title) a.append(el("p", "", n.title));
+      if (n.body) a.append(el("p", "mute", n.body));
+      v.append(a);
+    }
+  }
+
+  // ── a pane, read-only: zellij's own lines, ANSI colors kept ─
+  const BASIC = ["bg", "bad", "ph", "warn", "mute", "mute", "mute", "fg"];
+  function color(n) {
+    if (state && state.look.theme === "ega") {
+      const ega = ["#000", "#a00", "#0a0", "#a50", "#00a", "#a0a", "#0aa", "#aaa", "#555", "#f55", "#5f5", "#ff5", "#55f", "#f5f", "#5ff", "#fff"];
+      return ega[n];
+    }
+    if (n === 8) return "var(--dim)";
+    return "var(--" + BASIC[n % 8] + ")";
+  }
+  function c256(n) {
+    if (n < 16) return color(n);
+    if (n >= 232) { const g = 8 + (n - 232) * 10; return "rgb(" + g + "," + g + "," + g + ")"; }
+    n -= 16; const s = [0, 95, 135, 175, 215, 255];
+    return "rgb(" + s[Math.floor(n / 36)] + "," + s[Math.floor(n / 6) % 6] + "," + s[n % 6] + ")";
+  }
+  function sgr(codes, st) {
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i];
+      if (c === 0) { st.fg = st.bg = null; st.b = st.d = st.i = st.u = st.r = false; }
+      else if (c === 1) st.b = true; else if (c === 2) st.d = true; else if (c === 3) st.i = true;
+      else if (c === 4) st.u = true; else if (c === 7) st.r = true;
+      else if (c === 22) st.b = st.d = false; else if (c === 23) st.i = false; else if (c === 24) st.u = false;
+      else if (c === 27) st.r = false;
+      else if (c >= 30 && c <= 37) st.fg = color(c - 30); else if (c === 39) st.fg = null;
+      else if (c >= 40 && c <= 47) st.bg = color(c - 40); else if (c === 49) st.bg = null;
+      else if (c >= 90 && c <= 97) st.fg = color(c - 82); else if (c >= 100 && c <= 107) st.bg = color(c - 92);
+      else if (c === 38 || c === 48) {
+        let v = null;
+        if (codes[i + 1] === 5) { v = c256(codes[i + 2]); i += 2; }
+        else if (codes[i + 1] === 2) { v = "rgb(" + codes[i + 2] + "," + codes[i + 3] + "," + codes[i + 4] + ")"; i += 4; }
+        if (c === 38) st.fg = v; else st.bg = v;
+      }
+    }
+  }
+  function line(text) {
+    const out = el("div"), st = {};
+    const re = /\x1b\[([0-9;]*)m|\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g;
+    let last = 0, m;
+    const put = (s) => {
+      if (!s) return;
+      const sp = el("span", [st.b && "b", st.d && "d", st.i && "i", st.u && "u"].filter(Boolean).join(" "), s);
+      const fg = st.r ? (st.bg || "var(--bg)") : st.fg, bg = st.r ? (st.fg || "var(--fg)") : st.bg;
+      if (fg) sp.style.color = fg;
+      if (bg) sp.style.background = bg;
+      out.append(sp);
+    };
+    while ((m = re.exec(text))) {
+      put(text.slice(last, m.index));
+      if (m[1] !== undefined) sgr(m[1] === "" ? [0] : m[1].split(";").map(Number), st);
+      last = re.lastIndex;
+    }
+    put(text.slice(last));
+    if (!out.firstChild) out.textContent = " ";
+    return out;
+  }
+  function fit(term, cols) {
+    const probe = el("span", "", "MMMMMMMMMM");
+    probe.style.font = "100px " + getComputedStyle(term).fontFamily;
+    probe.style.position = "absolute"; probe.style.visibility = "hidden";
+    document.body.append(probe);
+    const per = probe.getBoundingClientRect().width / 1000;
+    probe.remove();
+    const size = Math.max(12, Math.min(22, (term.clientWidth - 4) / (Math.max(cols, 40) * per)));
+    term.style.fontSize = size.toFixed(1) + "px";
+  }
+  function stopPane() { if (pane) { pane.close(); pane = null; } paneId = null; }
+  function paneView(v, t) {
+    const panes = t.panes || [];
+    if (!panes.length) { v.append(el("p", "empty", "no pane in this tab")); return; }
+    if (!panes.some((p) => p.id === paneId) || paneTab !== t.name) { stopPane(); }
+    const want = paneId != null ? paneId : panes[0].id;
+    if (panes.length > 1) {
+      const bar = el("div", "panes"); bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "Panes");
+      for (const p of panes) {
+        const b = el("button", "", p.prog + (p.keeps ? " ✎" : ""));
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(p.id === want));
+        b.addEventListener("click", () => { stopPane(); paneId = p.id; render(); });
+        bar.append(b);
+      }
+      v.append(bar);
+    }
+    const term = el("pre", "term"); term.setAttribute("aria-label", "What the pane shows, read-only");
+    term.append(el("div", "mute", "reading the pane…"));
+    v.append(term);
+    const p = panes.find((p) => p.id === want) || panes[0];
+    if (t.kind === "live" || p.keeps) {
+      const d = el("div", "door");
+      const a = el("a", "", "⌨  TYPE IN IT"); a.href = "/" + encodeURIComponent(session);
+      d.append(a, el("span", "mute small", "the live terminal: the whole deck, where you pick " + t.name));
+      v.append(d);
+    }
+    if (paneId === p.id && pane) { if (pane.last) draw(term, pane.last, p); pane.term = term; return; }
+    paneId = p.id; paneTab = t.name;
+    pane = new EventSource("/face/api/pane/" + p.id);
+    pane.term = term;
+    pane.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      if (!m.viewport) return;
+      pane.last = m.viewport;
+      draw(pane.term, m.viewport, p);
+    };
+    pane.addEventListener("gone", () => { clear(pane.term).append(el("div", "mute", "the pane closed")); stopPane(); });
+    pane.onerror = () => { if (pane && pane.readyState === 2) clear(pane.term).append(el("div", "mute", "lost the pane: it comes back with the tab")); };
+  }
+  function draw(term, lines, p) {
+    let end = lines.length;
+    while (end > 0 && !lines[end - 1].replace(/\x1b\[[0-9;]*m/g, "").trim()) end--;
+    const frag = document.createDocumentFragment();
+    let wide = 0;
+    for (const l of lines.slice(0, Math.max(end, 1))) {
+      frag.append(line(l));
+      wide = Math.max(wide, l.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trimEnd().length);
+    }
+    clear(term).append(frag);
+    fit(term, Math.min(wide, p.cols || wide));   // what it shows, not the pane's width: wider scrolls
+  }
+
+  // ── drawing it all ───────────────────────────────────────────
+  function render() {
+    if (!state) return;
+    applyLook(state.look || {});
+    const cur = current();
+    document.body.classList.toggle("open", !!(cur && wanted()));
+    readouts();
+    rail(cur);
+    const v = clear($("view"));
+    if (!cur) { stopPane(); $("tab-name").textContent = ""; $("tab-where").textContent = ""; return; }
+    $("tab-name").textContent = cur.name;
+    $("tab-where").textContent = {deck: "drawn from the deck's cards", notes: "the deck's notebook",
+                                  live: cur.what + " · read-only here", view: cur.what}[cur.kind] || cur.what;
+    document.title = cur.name + " · Phosphor";
+    if (cur.kind === "deck") { stopPane(); deckView(v); }
+    else if (cur.kind === "notes") { stopPane(); notesView(v); }
+    else paneView(v, cur);
+  }
+  window.addEventListener("hashchange", render);
+  window.addEventListener("resize", () => { if (pane && pane.last && pane.term) render(); });
+
+  // ── logging in: zellij's own login, Remember me on ──────────
+  function out(why) {
+    if (events) { events.close(); events = null; }
+    stopPane();
+    document.body.classList.add("out");
+    $("login").hidden = false;
+    $("login-why").textContent = why || "";
+    $("token").focus();
+  }
+  $("login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("login-why").textContent = "";
+    try {
+      const r = await fetch("/command/login", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({auth_token: $("token").value.trim(), remember_me: true}), credentials: "same-origin"});
+      if (!r.ok) throw new Error(r.status === 401 ? "that token isn't one the deck knows" : "the deck said " + r.status);
+      $("token").value = "";
+      start();
+    } catch (err) {
+      $("login-why").textContent = err.message.includes("token") || err.message.includes("deck") ? err.message : "the deck isn't answering";
+    }
+  });
+
+  async function start() {
+    let r;
+    try { r = await fetch("/face/api/state", {credentials: "same-origin"}); }
+    catch (_) { setTimeout(start, 5000); return; }
+    if (r.status === 401) { out(); return; }
+    if (!r.ok) { setTimeout(start, 5000); return; }
+    state = await r.json();
+    document.body.classList.remove("out");
+    $("login").hidden = true;
+    render();
+    if (events) events.close();
+    events = new EventSource("/face/api/events");
+    events.addEventListener("state", (e) => { state = JSON.parse(e.data); render(); });
+    events.onerror = () => {
+      if (events && events.readyState === 2) { events = null; setTimeout(start, 3000); }
+    };
+  }
+  start();
+})();

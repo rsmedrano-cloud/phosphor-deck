@@ -6,6 +6,17 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.3 — the web face: the deck's tabs in a browser
+
+- **The web face: the deck's tabs in a browser, read-only (#145).** `phosphor web on` now publishes the face at the same address (https://NAME:8443, tailnet only). On a wide screen: a rail of your tabs with a light and each one's last line, a "wants a look" list (fleet problems, warnings, unread mentions), and the chosen tab filling the rest. On a phone the tab list comes first; a tab opens full screen, and "‹ TABS" or Back returns.
+- **Each tab is drawn for the browser.** Fleet, services, CI, screens and usage come as live panels; a notebook shows its notes; any other tab shows what its pane shows, in its colors. A pane that keeps something (a shell, an assistant) also gets "⌨ TYPE IN IT", which opens zellij's own live terminal for the whole deck.
+- **One login for the face and the live terminal.** The face takes the same token and keeps the browser logged in for four weeks, through restarts and updates. `phosphor web revoke NAME` locks that device out at once. Without a login the page shows only the login box.
+- **Installable on a phone.** "Add to home screen" (or "Install app") opens the face full screen.
+- **Looks:** the deck's theme, VT323 when the device has it, scanlines and a vignette (a "CRT" switch turns them off in that browser).
+- **New `[screens.web]` in the profile** sets the face's tabs, the tab a wide screen opens on, its theme and `crt`. Changes show within a few seconds, with no restart.
+- **`phosphor web status` shows the face** on its own line, and `--json` gains `face` and `face_published`. A deck that turned web on before this version is told to run `phosphor web on` again. `web on` on a deck that's already on doesn't restart it.
+- Limits for now: read-only. No mic, no ask, no buttons that run something, and no editing tabs. The live terminal opens the whole deck, not the tab you were on.
+
 ## 2.9.2 — a browser stays logged in through restarts
 
 - **A browser stays logged in through deck restarts and updates.** The login box has a "Remember me" tick, and `phosphor web on` and `token` now say to tick it. Without it zellij forgets the browser's login after 5 minutes, so the first reconnect after a restart or update asked for a token again. With it, the browser stays in for zellij's four weeks; after that it logs in again (#144).

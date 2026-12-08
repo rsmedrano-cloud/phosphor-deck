@@ -443,7 +443,7 @@
   you're actually holding onto this machine -- an AI assistant running in a pane here can then
   read it directly. Run bare on a terminal, the QR gets a screen of its own and, once the file
   lands, `y` opens it in yazi. See clipboard.
-- `phosphor web on|off|status [--json]|token|tokens [--json]|revoke NAME` — browser access, tailnet only. `on` and `token` say to tick "Remember me" in the login box; `tokens` lists the login tokens (names and dates, never the secrets), `revoke NAME` logs out every browser that token let in.
+- `phosphor web on|off|status [--json]|token|tokens [--json]|revoke NAME` — the deck in a browser, tailnet only: the face (the tabs, read-only) at the same address, with the live terminal behind it. `on` publishes the face and starts its server, `off` stops it; `on` and `token` say to tick "Remember me" in zellij's login box for the live terminal. `tokens` lists the login tokens (names and dates, never the secrets), `revoke NAME` logs out every browser that token let in. `serve [--port N]` is what the `phosphor-web.service` unit runs; nobody runs it by hand.
 - `phosphor path PATH` — `~/fleet/x/y` → `host:/y`.
 - `phosphor tail HOST [SERVICE]` — stream a fleet host's logs: `journalctl -f` with no `SERVICE`,
   `journalctl -f -u SERVICE` for a bare name or `systemd/NAME`, `docker logs -f` or `podman logs
@@ -562,8 +562,9 @@ reading them every few seconds never gets them rate-limited.
 - `phosphor dash CARD... --json` — one object per card: `name`, `kind`, `state` (the command's
   own value), `value` (as the card shows it) and `why`.
 - `phosphor web status --json` — `on` (the address published or the server up), `published`,
-  `server`, `profile` (its `web =`), `url` while published, and `why` when the profile and what
-  runs disagree.
+  `server`, `face` (the face's server is up), `face_published` (the address points at the face),
+  `profile` (its `web =`), `url` while published, and `why` when the profile and what
+  runs disagree (an address that still opens zellij directly says so: `phosphor web on` starts the face).
 - `phosphor push status --json` — `enabled`, `server`, `topic` and `token` (whether there is one,
   never which: the topic is all a stranger needs on a public server), `clip`, `open_web`, and `why`
   when it's on with no topic.

@@ -571,6 +571,26 @@ which kind it is.
 `phosphor gen` writes each kind's layout; `phosphor doctor` says which
 kinds have a session up, and warns about a tab name that doesn't exist.
 
+### [screens.web]
+
+`[screens.web]` is the browser face's look (see web). `web` is a reserved
+kind: it never gets a zellij session of its own. Its keys:
+
+| key | default | what |
+|---|---|---|
+| tabs | every tab | which tabs, by name, in this order |
+| land | the first | the tab a wide screen opens on |
+| theme | the deck's | p31, p3, p4, ega, paper |
+| crt | true | scanlines and a vignette; false turns them off; paper has none |
+
+    [screens.web]
+    tabs  = ["SYS", "CHAT", "NOTES"]
+    theme = "p3"
+    crt   = false
+
+Changes show within a few seconds, no restart. `graphs` and `skip` don't
+apply to it.
+
 ## apps.toml
 
 Programs of your own, next to the profile (`~/.config/phosphor/apps.toml`,

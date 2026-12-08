@@ -13,6 +13,11 @@ funnel (that would be the internet). Two locks: the tailnet and the token.
     phosphor web token       a new login token (shown once, revocable)
     phosphor web tokens [--json]   the login tokens there are (names, not secrets)
     phosphor web revoke NAME       revoke one: every browser it let in is out
+    phosphor web serve       the face itself (phosphor-web.service runs it)
+
+The address opens the face (#145): the deck's tabs drawn for a browser,
+read-only, with zellij's web client behind it at /SESSION for typing.
+Both use zellij's login; lib/webface.py has the rest.
 
 In the login box tick "Remember me": that browser then stays in for zellij's
 four weeks, through restarts and updates. Without it zellij keeps the login
@@ -31,6 +36,7 @@ from ui import *
 import deckconf, mesh, proc
 
 LOCAL = "http://127.0.0.1:8082"      # zellij web's default, localhost only
+FACE = "http://127.0.0.1:8083"       # the face (lib/webface.py): tailscale serve points here
 
 def zj(*a):
     env = {k: v for k, v in os.environ.items() if not k.startswith("ZELLIJ")}
@@ -76,9 +82,41 @@ def live(prof):
         srv = "online" in (zj("web", "--status").stdout or "")
     except (OSError, subprocess.SubprocessError):
         srv = False
+    mine = [v for h, v in web.items() if h.endswith(":%d" % port(prof))]
+    to = [(x or {}).get("Proxy", "") for v in mine for x in ((v or {}).get("Handlers") or {}).values()]
     return {"flag": bool(((prof or {}).get("deck") or {}).get("web", False)),
-            "published": any(h.endswith(":%d" % port(prof)) for h in web),
-            "server": srv}
+            "published": bool(mine), "face_published": any(t.rstrip("/") == FACE for t in to),
+            "server": srv, "face": face_up()}
+
+def face_up():
+    """The face answers on its port."""
+    import socket
+    try:
+        socket.create_connection(("127.0.0.1", int(FACE.rsplit(":", 1)[1])), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+def systemctl(*a):
+    try:
+        return subprocess.run(["systemctl", "--user"] + list(a), capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as e:
+        return subprocess.CompletedProcess(a, 1, "", str(e))
+
+def face_on():
+    """The face's unit (gen wrote it) enabled and started on this code."""
+    import webface
+    systemctl("daemon-reload")
+    systemctl("enable", "--now", webface.UNIT)
+    r = systemctl("restart", webface.UNIT)
+    for _ in range(20):
+        if face_up():
+            break
+        time.sleep(0.25)
+    ok = face_up()
+    print(row(OK if ok else BAD, "the face", "127.0.0.1:8083" if ok else (r.stderr.strip()[:60] or "didn't start"),
+              note="the deck's tabs, read-only" if ok else "journalctl --user -u " + webface.UNIT))
+    return ok
 
 def show_url(prof):
     """The address, and a QR of it: typing it on a phone is where people get lost
@@ -159,7 +197,7 @@ def revoke(name):
     return 0 if ok else 1
 
 def publish(prof):
-    r = ts("serve", "--bg", "--https=%d" % port(prof), LOCAL)
+    r = ts("serve", "--bg", "--https=%d" % port(prof), FACE)
     ok = r.returncode == 0
     print(row(OK if ok else BAD, "tailscale serve", url(prof) if ok else (r.stderr.strip()[:60] or "failed"),
               note="tailnet only, not the internet" if ok else ""))
@@ -169,14 +207,19 @@ def local_help(why):
     """Without the tailnet the web client still serves this machine: nothing to
     tunnel here, and other machines need an ssh server on this one."""
     me = "%s@%s" % (os.environ.get("USER") or "you", os.uname().nodename)
-    print("  " + FG + "Open " + PH + LOCAL + RST + FG + " in a browser on this machine." + RST)
-    print("  " + DIM + "From another machine: ssh -L 8082:127.0.0.1:8082 " + me +
-          " (needs an ssh server here), then http://localhost:8082 there." + RST)
+    print("  " + FG + "Open " + PH + FACE + RST + FG + " in a browser on this machine." + RST)
+    print("  " + DIM + "From another machine: ssh -L 8083:127.0.0.1:8083 " + me +
+          " (needs an ssh server here), then http://localhost:8083 there." + RST)
     print("  " + DIM + "Across your tailnet it isn't offered: " + why + RST)
 
 def on(restart=True, yes=False):
     prof, _ = deckconf.load()
     tail, why = usable(prof)
+    # already on: the session is shared already; this only brings the face
+    # up and points the address at it (an update from before #145)
+    if restart:
+        was = live(prof)
+        restart = not (was["flag"] and was["server"])
     set_flag(True)
     subprocess.run([sys.executable, os.path.join(REPO, "phosphor"), "gen"],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -185,14 +228,16 @@ def on(restart=True, yes=False):
     if not tail:
         print(row(OK, "browser access", "this machine only", note="127.0.0.1, with a login token"))
     zj("web", "--start", "--daemonize")
+    face_on()
     token()
     print()
     if tail:
         show_url(prof)
     else:
         local_help(why)
-    print("  " + FG + "Paste the token there, tick Remember me, and pick the session \"" +
-          ((prof or {}).get("deck") or {}).get("session", "deck") + "\"." + RST)
+    print("  " + FG + "Paste the token there: that browser stays in (4 weeks, through restarts)." + RST)
+    if not restart:
+        print("  " + DIM + "The deck's session is shared already: no restart." + RST)
     if restart:
         print("  " + DIM + "The deck restarts so its session can be shared in the browser." + RST)
         if sys.stdin.isatty():
@@ -213,7 +258,9 @@ def off():
     prof, _ = deckconf.load()
     import dlog
     # every step on its own: one that fails must not leave the others undone
+    import webface
     steps = [("tailscale serve off", lambda: ts("serve", "--https=%d" % port(prof), "off")),
+             ("stop the face", lambda: systemctl("disable", "--now", webface.UNIT)),
              ("zellij web --stop", lambda: zj("web", "--stop")),
              ("clear the profile flag", lambda: set_flag(False)),
              ("phosphor gen", lambda: subprocess.run([sys.executable, os.path.join(REPO, "phosphor"), "gen"],
@@ -226,9 +273,10 @@ def off():
     st = live(deckconf.load()[0])
     print(row(BAD if st["published"] else OK, "tailnet address", "still published" if st["published"] else "unpublished"))
     print(row(BAD if st["server"] else OK, "web server", "still running" if st["server"] else "stopped"))
+    print(row(BAD if st["face"] else OK, "the face", "still running" if st["face"] else "stopped"))
     print(row(BAD if st["flag"] else OK, "profile", "web = %s" % ("true" if st["flag"] else "false"),
               note="the watchdog won't start it again" if not st["flag"] else ""))
-    return 1 if (st["published"] or st["server"] or st["flag"]) else 0
+    return 1 if (st["published"] or st["server"] or st["face"] or st["flag"]) else 0
 
 def state(prof):
     """status --json: on is what runs (the tailnet address or the server),
@@ -239,7 +287,10 @@ def state(prof):
     if st["flag"] != running:
         why = ("the profile says web = true, but nothing runs" if st["flag"] else
                "it runs, but the profile says web = false") + ": phosphor web on, or off, puts them straight"
-    return {"on": running, "published": st["published"], "server": st["server"], "profile": st["flag"],
+    elif running and not (st["face"] and (st["face_published"] or not st["published"])):
+        why = "the face isn't up or published: phosphor web on starts it"
+    return {"on": running, "published": st["published"], "server": st["server"], "face": st["face"],
+            "face_published": st["face_published"], "profile": st["flag"],
             "url": url(prof) if st["published"] else None, "why": why}
 
 def status(as_json=False):
@@ -250,7 +301,12 @@ def status(as_json=False):
     dot = DIM + "·" + RST
     print(row(OK if st["published"] else dot, "tailnet address",
               url(prof) if st["published"] else "not published", note="tailnet only, not the internet"))
-    print(row(OK if st["server"] else dot, "web server", "running on 127.0.0.1" if st["server"] else "stopped"))
+    print(row(OK if st["server"] else dot, "web server", "running on 127.0.0.1" if st["server"] else "stopped",
+              note="zellij's: the live terminal"))
+    print(row(OK if st["face"] else dot, "the face", "running on 127.0.0.1:8083" if st["face"] else "stopped",
+              note="the deck's tabs, read-only"))
+    if st["published"] and not st["face_published"]:
+        print(row(WARN, "address", "opens zellij directly, not the face", note="phosphor web on points it at the face"))
     print(row(OK if st["flag"] else dot, "profile", "web = %s" % ("true" if st["flag"] else "false")))
     running = st["published"] or st["server"]
     if st["flag"] != running:
@@ -304,8 +360,18 @@ def main():
         return list_tokens(as_json)
     if cmd == "revoke":
         return revoke(args[1] if len(args) > 1 else "")
+    if cmd == "serve":
+        import webface
+        def opt(name, default):
+            return args[args.index(name) + 1] if name in args[:-1] else default
+        try:
+            port_, up = int(opt("--port", webface.PORT)), int(opt("--upstream", webface.UPSTREAM))
+        except ValueError:
+            print("usage: phosphor web serve [--port N] [--upstream N] [--session NAME]", file=sys.stderr)
+            return 2
+        return webface.serve(port_, up, opt("--session", None))
     if cmd not in ("off", "token"):
-        print("usage: phosphor web [on|off|status|token|tokens|revoke NAME] [--yes] [--json]", file=sys.stderr)
+        print("usage: phosphor web [on|off|status|token|tokens|revoke NAME|serve] [--yes] [--json]", file=sys.stderr)
         return 2
     return {"off": off, "token": token}[cmd]()
 

@@ -211,9 +211,11 @@ def updown(cmd):
     R("systemctl", "--user", "enable", "%s.service" % sess, "%s.timer" % sess)
     udir = os.path.expanduser("~/.config/systemd/user")
     mounts = [u for u in (os.listdir(udir) if os.path.isdir(udir) else [])
-              if u.startswith(("fleet-", "tunnel-", "phosphor-glance")) and u.endswith(".service")]
+              if u.startswith(("fleet-", "tunnel-", "phosphor-glance", "phosphor-web")) and u.endswith(".service")]
     if mounts:
         R("systemctl", "--user", "enable", "--now", *mounts)
+    if "phosphor-web.service" in mounts:      # the face runs the code the deck now runs
+        R("systemctl", "--user", "try-restart", "phosphor-web.service")
     R("systemctl", "--user", "start", "%s.service" % sess)
     # A loaded or slow machine can take a while to lay the deck out:
     # wait for its tabs, not just for the session's name, up to a minute.

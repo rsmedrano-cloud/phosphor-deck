@@ -370,6 +370,9 @@ def units(ctx):
     import solaros
     if solaros.serve_mode(ctx.prof):
         out[solaros.UNIT] = solaros.unit(ctx.prof)
+    if ctx.deck.get("web", False):                # browser access: the face (#145)
+        import webface
+        out[webface.UNIT] = webface.unit(ctx.prof)
     for h in ctx.remotes():
         out["fleet-%s.service" % h["name"]] = UNIT % {
             "name": h["name"], "path": h["mount"],

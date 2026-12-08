@@ -26,6 +26,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import deckconf
 
 NAME = re.compile(r"^[a-z][a-z0-9]{0,15}$")
+# [screens.web] is the browser face's look (lib/webface.py): tabs, land,
+# theme, crt. It reads the deck's own session, so it never gets one.
+FACE = "web"
 # what the screen's panes are told, through the session's own environment
 ENV = ("PHOSPHOR_SCREEN", "PHOSPHOR_THEME", "PHOSPHOR_GRAPHS")
 
@@ -39,7 +42,7 @@ def kinds(prof):
     raw = (prof or {}).get("screens") or {}
     if not isinstance(raw, dict):
         return {}
-    return {k: v for k, v in raw.items() if NAME.match(str(k)) and isinstance(v, dict)}
+    return {k: v for k, v in raw.items() if NAME.match(str(k)) and isinstance(v, dict) and k != FACE}
 
 
 def problems(prof):
@@ -63,6 +66,8 @@ def problems(prof):
             out.append((k, "land = %s isn't one of its tabs" % v["land"]))
         if v.get("graphs") not in (None, "braille", "blocks"):
             out.append((k, "graphs is braille or blocks"))
+        if k == FACE and v.get("crt") not in (None, True, False):
+            out.append((k, "crt is true or false"))
         if v.get("skip") is not None and not (isinstance(v["skip"], list)
                                               and all(isinstance(c, str) for c in v["skip"])):
             out.append((k, 'skip is a list of commands: ["phosphor adjutant"]'))
