@@ -184,6 +184,28 @@ def getkey(timeout=None, text=False, mouse=False, typeahead=False):
         _ahead = s[n:]
     return k
 
+def cursor_row():
+    """Where the cursor is now (1-based), asking the terminal; None if it doesn't say.
+    Anything else that came meanwhile waits for getkey(typeahead=True)."""
+    fd = sys.stdin.fileno()
+    try:
+        old = termios.tcgetattr(fd)
+    except (termios.error, OSError, ValueError):
+        return None
+    try:
+        tty.setraw(fd)
+        sys.stdout.write("\x1b[6n"); sys.stdout.flush()
+        data = b""
+        while select.select([fd], [], [], 0.5)[0]:
+            data += os.read(fd, 32)
+            if b"R" in data: break
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    m = re.search(rb"\x1b\[(\d+);\d+R", data)
+    global _ahead          # a key that came while waiting for the answer isn't lost
+    _ahead += (data[:m.start()] + data[m.end():] if m else data).decode("utf-8", "ignore")
+    return int(m.group(1)) if m else None
+
 _ahead = ""        # what came after the key getkey(typeahead=True) returned
 
 def _first_key(s, text, mouse):

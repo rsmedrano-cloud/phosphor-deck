@@ -11,6 +11,14 @@ funnel (that would be the internet). Two locks: the tailnet and the token.
     phosphor web status      what's running and where
     phosphor web status --json   the same, for scripts and the deck's card
     phosphor web token       a new login token (shown once, revocable)
+    phosphor web tokens [--json]   the login tokens there are (names, not secrets)
+    phosphor web revoke NAME       revoke one: every browser it let in is out
+
+In the login box tick "Remember me": that browser then stays in for zellij's
+four weeks, through restarts and updates. Without it zellij keeps the login
+for 5 minutes only, and the first reconnect after that (any deck restart)
+asks for a token again (#144). One token per device, so revoking one locks
+out only that device.
 
 `on` restarts the deck so the browser can share its session: with a tty it
 pauses for Enter, so you can copy the token first; without one (a script, a
@@ -109,8 +117,46 @@ def token():
         import clip
         if clip.send(words[-1].encode()) == 0:
             print("  " + DIM + "it's on the clipboard of every screen looking at the deck: paste it" + RST)
-    print("  " + DIM + "revoke one: zellij web --revoke-token NAME · list: zellij web --list-tokens" + RST)
+    print("  " + FG + "In the login box tick " + PH + "Remember me" + RST + FG +
+          ": that browser stays in through restarts (4 weeks)." + RST)
+    print("  " + DIM + "one token per device; revoke one: DECK tab, w, then r (or phosphor web revoke NAME)" + RST)
     return r.returncode
+
+def tokens():
+    """[{name, created, read_only}] from zellij's list: names, never secrets."""
+    r = zj("web", "--list-tokens")
+    out = []
+    for l in (r.stdout or "").splitlines():
+        m = re.match(r"\s*(\S+): created at (.+?)\s*(\[READ-ONLY\])?\s*$", l)
+        if m:
+            out.append({"name": m.group(1), "created": m.group(2), "read_only": bool(m.group(3))})
+    return out
+
+def list_tokens(as_json=False):
+    ts_ = tokens()
+    if as_json:
+        return emit({"tokens": ts_})
+    if not ts_:
+        print(row(DIM + "·" + RST, "login tokens", "none: phosphor web token makes one"))
+        return 0
+    for t in ts_:
+        print(row(OK, t["name"], "since " + t["created"], note="read-only" if t["read_only"] else ""))
+    print("  " + DIM + "revoke one: phosphor web revoke NAME (its browsers are out at once)" + RST)
+    return 0
+
+def revoke(name):
+    if not name:
+        print("usage: phosphor web revoke NAME   (phosphor web tokens lists them)", file=sys.stderr)
+        return 2
+    if name not in [t["name"] for t in tokens()]:
+        print(row(BAD, "revoke", "no login token called " + name, note="phosphor web tokens lists them"))
+        return 1
+    r = zj("web", "--revoke-token", name)
+    ok = r.returncode == 0
+    print(row(OK if ok else BAD, "revoke " + name,
+              "revoked: every browser it let in has to log in again" if ok else
+              ((r.stderr or r.stdout).strip()[:60] or "failed")))
+    return 0 if ok else 1
 
 def publish(prof):
     r = ts("serve", "--bg", "--https=%d" % port(prof), LOCAL)
@@ -145,7 +191,7 @@ def on(restart=True, yes=False):
         show_url(prof)
     else:
         local_help(why)
-    print("  " + FG + "Paste the token there and pick the session \"" +
+    print("  " + FG + "Paste the token there, tick Remember me, and pick the session \"" +
           ((prof or {}).get("deck") or {}).get("session", "deck") + "\"." + RST)
     if restart:
         print("  " + DIM + "The deck restarts so its session can be shared in the browser." + RST)
@@ -215,6 +261,7 @@ def status(as_json=False):
         print()
         show_url(prof)
         print("  " + DIM + "no token at hand? DECK tab, w, then t (or phosphor web token)" + RST)
+        print("  " + DIM + "tick Remember me when you log in: it then survives restarts" + RST)
     elif st["server"] and st["flag"]:
         print()
         local_help(why if not tail else "phosphor web off, then on, publishes it there")
@@ -253,8 +300,12 @@ def main():
         return on(yes=yes)
     if cmd == "status":
         return status(as_json)
+    if cmd == "tokens":
+        return list_tokens(as_json)
+    if cmd == "revoke":
+        return revoke(args[1] if len(args) > 1 else "")
     if cmd not in ("off", "token"):
-        print("usage: phosphor web [on|off|status|token] [--yes] [--json]", file=sys.stderr)
+        print("usage: phosphor web [on|off|status|token|tokens|revoke NAME] [--yes] [--json]", file=sys.stderr)
         return 2
     return {"off": off, "token": token}[cmd]()
 

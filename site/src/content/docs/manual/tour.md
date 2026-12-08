@@ -441,7 +441,7 @@ more depth on every one of these.
 | `phosphor clip` | a file or a pipe onto your device's clipboard; `--save` the other way |
 | `phosphor send` | one real file, as a one-time link and QR; any size, gone once it's downloaded |
 | `phosphor receive` | the other way: a one-time upload link, into `~/received` |
-| `phosphor web` | on / off / status / token: the deck in a browser, tailnet only |
+| `phosphor web` | on / off / status / token / tokens / revoke: the deck in a browser, tailnet only |
 | `phosphor path` | turns `~/fleet/x/y` into `host:/y` |
 | `phosphor tail HOST [SVC]` | stream a fleet host's journalctl/docker/podman logs, reconnecting on its own |
 | `phosphor triage [HOST]` | a diagnostic snapshot of a host, piped straight to phosphor ask; no HOST: picks from what's flagged (or any host) |

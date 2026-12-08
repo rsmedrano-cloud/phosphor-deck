@@ -121,11 +121,13 @@ try:
     # every action goes back the same way: the ones that end on their own
     # output wait on back() (q, Esc, Enter), never on an "Enter to go back"
     # input(); the rest open a TUI that takes q itself.
-    import init, tunnels
-    real_yes, real_tunnels, real_back = init.yes, tunnels.interactive, panel.back
+    import init, tunnels, form
+    real_yes, real_tunnels, real_back, real_choice = init.yes, tunnels.interactive, panel.back, form.choice
     prompts, backs = [], []
     builtins.input = lambda *a, **kw: prompts.append(a[0] if a else "") or ""
     init.yes = lambda *a, **kw: True
+    # a key-or-tap menu (form.choice): a lone yes says yes, like init.yes; any other menu, q
+    form.choice = lambda opts, *a, **kw: "y" if [k for k, _ in opts] == ["y"] else None
     tunnels.interactive = lambda: None
     panel.back = lambda *a, **kw: backs.append(1)
     panel.getkey = lambda timeout=None: "q"
@@ -147,6 +149,7 @@ try:
               not backs and ran and ran[-1][-2:] == ["web", "status"])
     finally:
         init.yes, tunnels.interactive, panel.back = real_yes, real_tunnels, real_back
+        form.choice = real_choice
         newtab.review_folder = real_rf
         panel.getkey = __import__("ui").getkey
 finally:

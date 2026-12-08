@@ -14,7 +14,7 @@ the pane says so, with the same Enter to open it again.
 """
 import os, shutil, signal, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui import FG, DIM, AMB, RED, RST, getkey
+from ui import FG, DIM, AMB, RED, RST, getkey, cursor_row
 import dlog, hung
 
 def sane():
@@ -68,26 +68,6 @@ def show_log(name):
     else:
         sys.stdout.write("  " + DIM + "(nothing logged for %s yet)" % name + RST + "\n")
     sys.stdout.write("\n"); sys.stdout.flush()
-
-def cursor_row():
-    """Where the cursor is now (1-based), asking the terminal; None if it doesn't say."""
-    import termios, tty, select, re
-    fd = sys.stdin.fileno()
-    try:
-        old = termios.tcgetattr(fd)
-    except termios.error:
-        return None
-    try:
-        tty.setraw(fd)
-        sys.stdout.write("\x1b[6n"); sys.stdout.flush()
-        data = b""
-        while select.select([fd], [], [], 0.5)[0]:
-            data += os.read(fd, 32)
-            if b"R" in data: break
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old)
-    m = re.search(rb"\x1b\[(\d+);\d+R", data)
-    return int(m.group(1)) if m else None
 
 def closing(name):
     """The tab this pane is the last of, if the profile brings it back."""

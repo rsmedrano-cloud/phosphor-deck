@@ -6,11 +6,13 @@ Optional, off by default, and only inside your tailnet — never the internet.
     phosphor web off         # unpublish and stop the web server, checking each step
     phosphor web status      # what really runs, not just what the profile says
     phosphor web token       # a new login token (shown once)
+    phosphor web tokens      # the login tokens there are (names and dates, never the secrets)
+    phosphor web revoke NAME # revoke one: every browser it let in is out at once
 
-Or `w` in the DECK tab: when it's on, `t` makes a new login token right there
-and `o` turns it off; when it's off, turning it on needs a `y` (the deck
-restarts, after you've copied the token). On a machine that only looks at the
-deck, `phosphor web ...` runs on the brain over ssh: that's where the web server
+Or `w` in the DECK tab: when it's on, `t` makes a new login token right there,
+`r` revokes one (pick it from the list, then confirm) and `o` turns it off; when
+it's off, turning it on needs a `y` (the deck restarts, after you've copied the
+token). On a machine that only looks at the deck, `phosphor web ...` runs on the brain over ssh: that's where the web server
 and its tokens live.
 
 `on` restarts the deck so the browser can share its session: with a tty (you,
@@ -24,7 +26,13 @@ zellij's own web client listens on 127.0.0.1:8082 and asks for a login token;
 to your tailscale devices only, on its own port so whatever you serve on 443
 is untouched. `serve` is the tailnet; `funnel` would be the internet, and the
 deck never uses it (`tailscale funnel status` shows "tailnet only" for each).
-Two locks: the tailnet and the token (revoke with `zellij web --revoke-token NAME`).
+Two locks: the tailnet and the token. Give each device its own token: `phosphor web token` makes one, and `phosphor web revoke NAME` (or `r` in the DECK tab) logs out every browser that token let in, at once. zellij can't name a token when it's made, so they're called token_1, token_2... with their creation date; `phosphor web tokens` lists them, names and dates only, never the secrets.
+
+**Logging in:** in the login box, tick "Remember me". Without it zellij keeps the
+browser's login for 5 minutes only, and the first reconnect after that (every deck
+restart or update) asks for a token again. With it, the browser stays in for
+zellij's four weeks, through restarts and updates. After those four weeks it asks
+for a token again.
 
 **Colors:** `phosphor gen` writes the deck's palette into zellij's config.kdl
 (between the PHOSPHOR WEB markers, only where the deck keeps its keys; a

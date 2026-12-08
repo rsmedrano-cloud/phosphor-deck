@@ -297,6 +297,20 @@ def pause():
     keys (q, Esc, Enter) as the TUIs the other actions open."""
     back()
 
+def revoke_token():
+    """The login tokens there are, one key or tap each; then one more to be sure."""
+    import form, web
+    P = lambda *a: subprocess.run([sys.executable, PHOSPHOR] + list(a))
+    toks = web.tokens()[:9]
+    if not toks:
+        print("  " + DIM + "no login tokens: t makes one" + RST); return
+    P("web", "tokens")
+    a = form.choice([(str(i + 1), t["name"]) for i, t in enumerate(toks)])
+    if a is None: return
+    name = toks[int(a) - 1]["name"]
+    if form.choice([("y", "revoke " + name + ": every browser it let in is out")]) == "y":
+        P("web", "revoke", name)
+
 def act(k, st):
     from init import yes
     sys.stdout.write("\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[2J\x1b[H"); sys.stdout.flush()
@@ -311,24 +325,21 @@ def act(k, st):
         elif k == "N":
             P("note", "--here")
         elif k == "w":
+            import form
             P("web", "status")
             print()
             if st["web"] or st.get("web_mismatch"):
-                # every choice spelled out: anything else (q, Enter) changes nothing
-                sys.stdout.write("  " + AMB + "t" + RST + " a new login token · " + AMB + "o" + RST
-                                 + " turn it off · " + DIM + "q · Enter: back " + RST); sys.stdout.flush()
-                try:
-                    a = (getkey() or "").lower()
-                except (termios.error, OSError, ValueError):
-                    a = ""
-                print()
+                # every choice spelled out, a key or a tap: anything else (q, Enter) changes nothing
+                a = form.choice([("t", "a new login token"), ("r", "revoke one"), ("o", "turn it off")])
                 if a == "t":
                     P("web", "token")
+                elif a == "r":
+                    revoke_token()
                 elif a == "o":
                     P("web", "off")
                 else:
                     return
-            elif yes("turn it on? your tailnet's devices only, with a login token (the deck restarts)", False):
+            elif form.choice([("y", "turn it on: your tailnet's devices only, with a login token (the deck restarts)")]) == "y":
                 P("web", "on")
             pause()
         elif k == "E":

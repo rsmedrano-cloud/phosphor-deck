@@ -7,6 +7,7 @@ command never gets here.
 """
 import os, shutil, subprocess, sys
 from ui import *
+import ui
 import deckconf, edit
 
 
@@ -148,20 +149,43 @@ def tilde(p):
 
 def choice(opts, prompt="q · Enter: back"):
     """Under something just printed: one key of opts [(key, label)] or of
-    back's keys. The key, or None for back. Without a terminal, None."""
-    sys.stdout.write("\n  " + " · ".join(AMB + k + RST + FG + " " + l + RST for k, l in opts)
+    back's keys. The key, or None for back. Without a terminal, None.
+    A tap or a click on an option answers too, and on the prompt goes
+    back: nothing in the deck is only a key (#144)."""
+    sys.stdout.write("\n"); sys.stdout.flush()
+    row = cursor_row()                     # where the line starts, to place a tap
+    sep, spans, at = " · ", [], 3          # at: the 1-based column after "  "
+    for k, l in opts:
+        n = len(k) + 1 + len(l)
+        spans.append((at, at + n - 1, k)); at += n + len(sep)
+    at += len("   ") - len(sep)
+    spans.append((at, at + len(prompt) - 1, None))
+    sys.stdout.write("  " + sep.join(AMB + k + RST + FG + " " + l + RST for k, l in opts)
                      + DIM + "   " + prompt + " " + RST)
+    if row: sys.stdout.write("\x1b[?1000h\x1b[?1006h")
     sys.stdout.flush()
     keys = [k for k, _ in opts]
-    while True:
-        try:
-            k = getkey()
-        except (OSError, ValueError, __import__("termios").error):
-            return None
-        if k in keys:
-            print(); return k
-        if k is None or k in BACK_KEYS:
-            print(); return None
+    cols = shutil.get_terminal_size((80, 24)).columns
+    try:
+        while True:
+            try:
+                k = getkey(typeahead=bool(ui._ahead))   # what came while cursor_row waited
+            except (OSError, ValueError, __import__("termios").error):
+                return None
+            if isinstance(k, tuple):           # ("MOUSE", button, x, y, pressed)
+                _, b, x, y, down = k
+                if not (row and down and b == 0): continue
+                pos = (y - row) * cols + x     # a long line wraps onto the rows below
+                hit = [key for a, z, key in spans if a <= pos <= z]
+                if hit:
+                    print(); return hit[0]
+                continue
+            if k in keys:
+                print(); return k
+            if k is None or k in BACK_KEYS:
+                print(); return None
+    finally:
+        if row: sys.stdout.write("\x1b[?1006l\x1b[?1000l"); sys.stdout.flush()
 
 
 # less's own prompt says nothing; this says the keys (keys.md, "Esc and q").

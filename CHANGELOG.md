@@ -6,6 +6,14 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.2 — a browser stays logged in through restarts
+
+- **A browser stays logged in through deck restarts and updates.** The login box has a "Remember me" tick, and `phosphor web on` and `token` now say to tick it. Without it zellij forgets the browser's login after 5 minutes, so the first reconnect after a restart or update asked for a token again. With it, the browser stays in for zellij's four weeks; after that it logs in again (#144).
+- **One token per device.** zellij calls them token_1, token_2... with their creation date (it can't name one when it's made). Revoking one logs out only the browsers it let in.
+- **New: `phosphor web tokens [--json]` lists the login tokens** (names and dates, never the secrets), and **`phosphor web revoke NAME`** revokes one at once.
+- **In the DECK tab, `w` (with web on) offers `t` a new login token, `r` to revoke one** (pick it from the list, then confirm), or `o` to turn it off.
+- **Every in-deck menu answers a tap or a click**, not only its key: the web, voice and tts menus, push, and ask's offers. A tap on "q · Enter: back" goes back (#144).
+
 ## 2.9.1 — New keys and zellij's theme without a restart
 
 - `phosphor apply` no longer asks for a restart when only your keys

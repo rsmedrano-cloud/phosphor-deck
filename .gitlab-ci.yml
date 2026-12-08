@@ -58,6 +58,7 @@ zellij:
     - python3 tests/zoom-check.py
     - python3 tests/apply-check.py
     - python3 tests/reload-check.py
+    - python3 tests/web-login-check.py
     - python3 tests/zjprobe-check.py
 
 # zellij-latest: the same checks against zellij's newest release. An early
