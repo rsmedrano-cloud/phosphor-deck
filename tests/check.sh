@@ -112,6 +112,7 @@ check "build: the pickers' first-time hint (--live in CI: the whole path)" pytho
 check "zoom: a tap on a title, a summary in a short pane" python3 tests/zoom-check.py
 check "every zellij listing and screen read through one checked reader" python3 tests/listing-check.py
 check "apply: a changed tab reloads alone, a restart only for the engine" python3 tests/apply-check.py
+check "zellij rereads config.kdl and its theme: new keys need no restart" python3 tests/reload-check.py
 check "the probe asks its zellij nothing before the session runs" python3 tests/zjprobe-check.py
 check "Esc steps back, q closes, ? lists the keys, on every screen" python3 tests/exit-keys-check.py
 check "did you know: the DECK tab's tip line" python3 tests/tips-check.py

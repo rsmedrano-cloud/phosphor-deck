@@ -9,9 +9,9 @@ Live, in a throwaway zellij (tests/zjprobe.py, its own HOME and socket):
 - a tab holding a shell: without a terminal it's left as it is and pending;
   --yes reloads it.
 - a tab added and one taken out: opened at its place, closed.
-- [keys] changed: nothing reloaded, the restart is named (config.kdl), and
-  it's left pending: never a real restart here (it would reach the live
-  deck's service through systemctl).
+- [keys] changed: nothing reloaded and no restart, none left pending:
+  zellij rereads its config.kdl by itself (#142). Never a real restart here
+  (it would reach the live deck's service through systemctl).
 """
 import json, os, re, shlex, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,8 +63,17 @@ def pure():
          apply.target_order(T("X", "A", "P", "B", "SH"), ["SH", "B", "A"]) == [0, 4, 3, 1, 2])
     p = apply.plan(LAYOUT, LAYOUT.replace("BAR", "BAR2"), [], prof)
     need("plan: the bars every tab shares changed: a restart", any("bars" in r for r in p["restart"]), p)
+    # #142: zellij rereads config.kdl and its theme by itself (tests/reload-check.py)
+    import shortcuts
+    keys = "x\n" + shortcuts.BEGIN + "\n    bind %s\n" + shortcuts.END + "\ny\n"
+    p = apply.plan(LAYOUT, LAYOUT, [gen.ZCONF], prof, conf=(keys % '"Alt r"', keys % '"Alt y"'))
+    need("plan: only the keys in config.kdl changed: no restart", not any(p.values()), p)
+    p = apply.plan(LAYOUT, LAYOUT, [gen.ZCONF], prof, conf=(keys % '"Alt r"', keys % '"Alt r"' + "pane_frames false\n"))
+    need("plan: the rest of config.kdl changed: a restart naming it", any("config.kdl" in r for r in p["restart"]), p)
     p = apply.plan(LAYOUT, LAYOUT, [gen.ZCONF], prof)
-    need("plan: config.kdl ([keys]) changed: a restart naming it", any("config.kdl" in r for r in p["restart"]), p)
+    need("plan: config.kdl changed, nothing to compare: a restart", any("config.kdl" in r for r in p["restart"]), p)
+    p = apply.plan(LAYOUT, LAYOUT, [gen.ZTHEME], prof)
+    need("plan: zellij's theme changed: no restart", not any(p.values()), p)
     p = apply.plan(LAYOUT, LAYOUT, [os.path.join(U, "fleet-db-box.service"), os.path.join(U, "applyck.service")], prof)
     need("plan: a mount's unit is (re)started, the deck's own unit restarts it",
          p["units"] == ["fleet-db-box.service"] and any("service" in r for r in p["restart"]), p)
@@ -552,17 +561,16 @@ def live():
         edit_profile(z, '[[hosts]]', '[keys]\nedit = "Alt y"\n\n[[hosts]]')
         rc, out = phosphor(z, "apply")
         after = pids(z)
-        need("keys: the restart is named, config.kdl", "restart" in out and "config.kdl" in out, out)
-        need("keys: nothing reloaded without it", after == before, (before, after))
-        need("keys: the restart is left pending", "config.kdl (keys, theme)" in ((pending(z) or {}).get("restart") or []),
-             pending(z))
+        # #142: zellij rereads its config.kdl, so a new key needs no restart
+        need("keys: no restart", "restart" not in out, out)
+        need("keys: nothing reloaded", after == before, (before, after))
+        need("keys: nothing left pending", not ((pending(z) or {}).get("restart")), pending(z))
         rc, out = phosphor(z, "apply", "--dry-run", "--json")
         try:
             got = json.loads(out.strip().splitlines()[-1])
         except (ValueError, IndexError):
             got = {}
-        need("keys: --json says it, from what was left pending",
-             got.get("ok") and any("config.kdl" in r for r in got.get("plan", {}).get("restart", [])), out)
+        need("keys: --json says no restart", got.get("ok") and not got.get("plan", {}).get("restart"), out)
 
 def main():
     pure()

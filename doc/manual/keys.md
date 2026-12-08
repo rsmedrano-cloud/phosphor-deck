@@ -69,7 +69,9 @@ reaches that screen: free it first.
 They're kept in `[keys]` in your profile (see profile), so an update never
 resets them. `phosphor gen` writes them into zellij's config.kdl between two
 marker lines and touches nothing else there: binds of your own can go
-anywhere outside the markers. A config.kdl of your own without the markers
+anywhere outside the markers. zellij rereads config.kdl while the deck runs,
+so a key changed by hand in `[keys]` works after `phosphor apply`, with no
+restart, on every screen. A config.kdl of your own without the markers
 is left alone; `phosphor shortcuts --kdl` prints the block to paste inside
 its `keybinds { }`.
 

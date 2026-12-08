@@ -73,9 +73,10 @@ sidebar:
   tab you were on. A changed order of the tabs is moved into the live deck the same way: every pane keeps
   what runs in it. A tab added to the profile opens at its place; a tab taken out of it closes (tabs
   you opened with `+` are never touched). Fleet mounts, tunnels and SolarOS units that changed are
-  reloaded and started on their own. A restart is needed only when the engine changed (config.kdl: the
-  keys and the theme; yazi's and btop's colors and keys; the bars every tab shares; the deck's own
-  systemd unit; how the session starts). apply names it and asks first, default no. A tab
+  reloaded and started on their own. New keys (`[keys]`) and zellij's theme need nothing: zellij
+  rereads its config.kdl and theme by itself, in every screen. A restart is needed only when the engine
+  changed (the rest of config.kdl: zellij's options, the browser's colors; yazi's and btop's colors and
+  keys; the bars every tab shares; the deck's own systemd unit; how the session starts). apply names it and asks first, default no. A tab
   with a shell, an editor, an ssh session or an assistant in it is reloaded only after you say `y`;
   apply names those panes ("SH holds SHELL (bash)"). A screen kind's own session (`[screens.KIND]`,
   like `deck-phone`) gets the same: changed tabs reload, new tabs open, removed ones close, and the

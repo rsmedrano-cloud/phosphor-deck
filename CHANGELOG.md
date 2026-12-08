@@ -6,6 +6,13 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.1 — New keys and zellij's theme without a restart
+
+- `phosphor apply` no longer asks for a restart when only your keys
+  (`[keys]`) or zellij's theme changed: zellij rereads them by itself, on
+  every screen, including one that attaches later. A test now checks that
+  zellij still does (#142).
+
 ## 2.9.0 — Stable catches up: the key bar, live apply, Alt-r's map
 
 On stable, this takes in everything since 2.8.0 (2.8.1 to 2.8.36 below), above all:

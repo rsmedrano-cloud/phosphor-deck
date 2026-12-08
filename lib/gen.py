@@ -650,27 +650,42 @@ SHIPPED_CONFIGS = {
     "0e2a3c3e8d8664a87a9e31b7f4bc031890ea25732771e135550e3ce13b131547",   # 2.7.2, before Alt-q
 }
 
-def zellij_config(dry, changed, prof=None, theme="p31"):
-    """config.kdl belongs to the user. Installed when there's none, replaced
-    only while it is exactly what an earlier version installed, and otherwise
-    only the part between the PHOSPHOR KEYS markers is rewritten, from [keys]."""
+def zellij_config_text(prof=None, theme="p31"):
+    """(what config.kdl should hold, how): "new" (there's none), "shipped" (a
+    copy an earlier version installed, replaced whole), or else the keys
+    block and the web block rewritten in the user's own file: (text, (keys,
+    web)) with shortcuts.put's and put_web's answers. Writes nothing, so
+    apply can tell before gen whether only the keys change (#142)."""
     import hashlib, shortcuts
     new = open(share("zellij-config.kdl")).read()
     if not os.path.exists(ZCONF):
-        write(ZCONF, put_web(shortcuts.put(new, prof)[0], theme)[0], dry, changed)
-        return
+        return put_web(shortcuts.put(new, prof)[0], theme)[0], "new"
     txt = open(ZCONF).read()
     # without the keys block and the web block, is the rest a copy we shipped?
     plain = put_web(shortcuts.strip(txt), None)[0]
     if plain != shortcuts.strip(new) and hashlib.sha256(plain.encode()).hexdigest() in SHIPPED_CONFIGS:
-        if not dry: open(ZCONF + ".bak", "w").write(txt)
-        write(ZCONF, put_web(shortcuts.put(new, prof)[0], theme)[0], dry, changed)
-        print(row(OK, "config.kdl", ("would update" if dry else "updated") + ": the one Phosphor installed",
-                  note="" if dry else "backup: config.kdl.bak"))
-        return
+        return put_web(shortcuts.put(new, prof)[0], theme)[0], "shipped"
     out, what = shortcuts.put(txt, prof)
     # the web block only goes where the deck already keeps its keys
     web = put_web(out, theme) if what != "no markers" else (out, "no markers")
+    return web[0], (what, web[1])
+
+def zellij_config(dry, changed, prof=None, theme="p31"):
+    """config.kdl belongs to the user. Installed when there's none, replaced
+    only while it is exactly what an earlier version installed, and otherwise
+    only the part between the PHOSPHOR KEYS markers is rewritten, from [keys]."""
+    text, how = zellij_config_text(prof, theme)
+    if how == "new":
+        write(ZCONF, text, dry, changed)
+        return
+    txt = open(ZCONF).read()
+    if how == "shipped":
+        if not dry: open(ZCONF + ".bak", "w").write(txt)
+        write(ZCONF, text, dry, changed)
+        print(row(OK, "config.kdl", ("would update" if dry else "updated") + ": the one Phosphor installed",
+                  note="" if dry else "backup: config.kdl.bak"))
+        return
+    what, web = how[0], (text, how[1])
     if what == "updated" or web[1] == "updated":
         write(ZCONF, web[0], dry, changed)
         print(row(OK, "config.kdl", ("would write" if dry else "wrote") + " "

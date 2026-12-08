@@ -10,9 +10,13 @@ from what gen just wrote, and does only that:
   is closed (a tab you opened with + is never in the profile: left alone).
 - tabs in a new order are moved into it (#127), each keeping its panes; a
   tab you opened with + stays right after the tab it followed.
-- what zellij or the deck's service read only when they start (config.kdl:
-  keys and theme; the bars every tab shares; the deck's own unit: PATH,
-  editor, shell; how the session starts) needs a restart: apply says which.
+- the deck's keys ([keys], the block gen keeps in config.kdl) and zellij's
+  theme: zellij rereads them by itself, in every client (#142,
+  tests/reload-check.py). Nothing to do.
+- what zellij or the deck's service read only when they start (the rest of
+  config.kdl: zellij's options, the browser's colors; the bars every tab
+  shares; the deck's own unit: PATH, editor, shell; how the session starts)
+  needs a restart: apply says which.
 - fleet mounts, tunnels and SolarOS are units of their own: reloaded and
   (re)started, the deck isn't.
 - the attach command, ~/fleet's links, rclone.conf: nothing to do now.
@@ -80,12 +84,13 @@ def compare(old_layout, new_layout):
             "order": new if [n for n in old if n in new] != [n for n in new if n in old] else [],
             "restart": [] if skeleton(old_layout) == skeleton(new_layout) else ["the bars every tab shares"]}
 
-def plan(old_layout, new_layout, changed, prof, screens=None):
+def plan(old_layout, new_layout, changed, prof, screens=None, conf=None):
     """What the running deck needs, from the files gen changed and the
     session layout before and after. screens: {kind: (its session layout
     before, after)}; each kind's session gets the same in "kinds" (#126),
-    and one that needs a restart is named in "screens"."""
-    import gen, kinds
+    and one that needs a restart is named in "screens". conf: config.kdl
+    (before, after gen); without it a changed one is a restart."""
+    import gen, kinds, shortcuts
     sess = sname(prof)
     p = {"reload": [], "add": [], "remove": [], "order": [], "restart": [], "units": [], "screens": [], "kinds": {}}
     new = tabs_of(new_layout)
@@ -116,9 +121,11 @@ def plan(old_layout, new_layout, changed, prof, screens=None):
             else:
                 p["units"].append(b)
         elif path == gen.ZCONF:
-            p["restart"].append("config.kdl (keys, theme)")
+            # the keys block alone: zellij rereads config.kdl by itself (#142)
+            if not (conf and conf[0] is not None and shortcuts.strip(conf[0]) == shortcuts.strip(conf[1])):
+                p["restart"].append("config.kdl (zellij's options, the browser's colors)")
         elif path == gen.ZTHEME:
-            p["restart"].append("the theme")
+            pass                                      # zellij recolors by itself (#142)
         elif path in (gen.YAZI_THEME_PATH, gen.YAZI_KEYMAP_PATH, gen.BTOP_THEME_PATH, gen.BTOP_CONF_PATH):
             p["restart"].append("yazi and btop's colors and keys")
         elif b == "%s-up.sh" % sess:
@@ -447,6 +454,7 @@ def run(argv):
             return None
     old = was(os.path.join(gen.ZDIR, sess + ".kdl"))
     kold = {k: was(kinds.layout(prof, k)) for k in kinds.kinds(prof)}   # each kind's, before gen (#126)
+    conf = (was(gen.ZCONF), gen.zellij_config_text(prof, gen.theme_name(prof))[0])   # #142
     changed = []
     out = sys.stdout
     if as_json:
@@ -464,7 +472,7 @@ def run(argv):
                 out.write(json.dumps({"ok": True, "screen": True}) + "\n")
             return 0
         new = gen.deck_kdl(prof, ctx, path)
-        p = plan(old, new, changed, prof, {k: (o, gen.kind_kdl(prof, k, path)) for k, o in kold.items()})
+        p = plan(old, new, changed, prof, {k: (o, gen.kind_kdl(prof, k, path)) for k, o in kold.items()}, conf)
         # its theme or graphs: in its session's environment, only a restart changes it
         p["screens"] = sorted(set(p["screens"]) | {kinds.session(prof, k) for k in kold if kinds.restyled(prof, k)})
         res = act(sess, prof, p, dry, yes_all)
