@@ -37,7 +37,7 @@ case "$1" in
   list-sessions) [ -f "$st" ] && echo "%(s)s" ;;
   kill-session)  [ -f "$HOME/zj-sticky" ] || rm -f "$st" ;;
   delete-session) : ;;
-  -s) echo "    tab name=\"SYS\"" ;;
+  -s|--session) echo "    tab name=\"SYS\"" ;;
 esac
 ''' % {"s": SESS}
 SYSTEMCTL = r'''#!/bin/sh
@@ -85,6 +85,7 @@ rc, out, started, reaped, marker = run("clean")
 check("clean: the old pane is reaped", reaped, out)
 check("clean: the new deck starts", started, out)
 check("clean: exit 0", rc == 0, out)
+check("clean: the new deck's tabs are counted", "session up: 1 tabs" in out, out)
 
 for case, why in (("busy", "is still deactivating"), ("sticky", "still lists the session")):
     rc, out, started, reaped, marker = run(case)

@@ -69,7 +69,10 @@ def main():
     for what, ok in [("backslashes and quotes kept", tabs and tabs[0]["panes"] == odd),
                      ("a single-quoted name replaced, not added", [t["name"] for t in tabs] == ["SYS", "WORK"]),
                      ("the next tab's comment kept", "# WORK: keep the editor here\n[[tabs]]"
-                      in keep.put(profile.replace("'SYS'", '"SYS"'), "SYS", keep.block("SYS", odd)))]:
+                      in keep.put(profile.replace("'SYS'", '"SYS"'), "SYS", keep.block("SYS", odd))),
+                     ("an indented name replaced, not added",
+                      keep.put(profile.replace("name = 'SYS'", "  name = 'SYS'"), "SYS",
+                               keep.block("SYS", odd)).count("[[tabs]]") == 2)]:
         print("  %s  %s" % ("ok  " if ok else "FAIL", what))
         bad += not ok
     print("\n%s" % ("PASS: a live tab reads back into the profile" if not bad else "FAIL: %d" % bad))

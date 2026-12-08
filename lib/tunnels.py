@@ -70,8 +70,13 @@ RestartSec=10
 WantedBy=default.target
 """
 
+def systemd_quote(s):
+    """One ExecStart= word, whatever it holds: a space, a quote, a % (a
+    systemd specifier otherwise)."""
+    return '"%s"' % s.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+
 def unit(t):
-    cfg = (" -F %s" % os.path.expanduser(t["config"])) if t.get("config") else ""
+    cfg = (" -F %s" % systemd_quote(os.path.expanduser(t["config"]))) if t.get("config") else ""
     return UNIT % {"host": t["host"], "ssh": shutil.which("ssh") or "/usr/bin/ssh", "cfg": cfg}
 
 def listening(port):
@@ -105,11 +110,15 @@ def add_block(host):
 def remove_block(host):
     p = _profile(); lines = open(p).read().split("\n")
     for i, l in enumerate(lines):
-        if deckconf.header(l) == "[[tunnels]]" and i + 1 < len(lines) and \
-                re.match(r'\s*host\s*=\s*"%s"\s*$' % re.escape(host), lines[i + 1]):
-            j = i + 1
-            while j < len(lines) and lines[j].strip() and not lines[j].lstrip().startswith("["):
-                j += 1
+        if deckconf.header(l) != "[[tunnels]]":
+            continue
+        # the block runs to the next header; host = may be any line of it
+        j = i + 1
+        while j < len(lines) and not lines[j].lstrip().startswith("["):
+            j += 1
+        while j > i + 1 and (not lines[j - 1].strip() or lines[j - 1].lstrip().startswith("#")):
+            j -= 1         # a comment right above the next block belongs to it
+        if any(re.match(r'\s*host\s*=\s*(["\'])%s\1\s*(#.*)?$' % re.escape(host), x) for x in lines[i + 1:j]):
             s = i - 1 if i > 0 and not lines[i - 1].strip() else i
             new = "\n".join(lines[:s] + lines[j:])
             err = deckconf.write_profile(new, expect="\n".join(lines), p=p)

@@ -221,7 +221,8 @@ the same line again.
     rm -rf ~/.phosphor ~/phosphor-deck ~/.config/phosphor ~/.local/share/phosphor ~/.cache/phosphor ~/fleet
     rm -f ~/.config/systemd/user/deck.* ~/.config/systemd/user/fleet-*.service \
           ~/.config/systemd/user/tunnel-*.service ~/.config/systemd/user/phosphor-glance.service \
-          ~/.local/bin/phosphor ~/.local/bin/deck
+          ~/.local/bin/phosphor ~/.local/bin/deck \
+          ~/.local/bin/phosphor-fleet-poll ~/.local/bin/phosphor-run
 
 `~/.config/zellij` and the binaries in `~/.local/bin` only if you didn't have
 them before.

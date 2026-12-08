@@ -91,6 +91,50 @@ store.arch = lambda: "riscv64"
 code, said = quiet(tts.install_piper)
 need("piper on riscv64 fails and names the arch", code == 1 and "riscv64" in said)
 
+# 3. a release tarball extracts inside its folder, never out of it
+import tarfile
+def tarball(members):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        for name, kind, target in members:
+            ti = tarfile.TarInfo(name)
+            if kind == "sym":
+                ti.type, ti.linkname = tarfile.SYMTYPE, target
+                t.addfile(ti)
+            else:
+                data = b"#!/bin/sh\n"; ti.size = len(data); ti.mode = 0o755
+                t.addfile(ti, io.BytesIO(data))
+    buf.seek(0)
+    return buf
+def extracts(members):
+    with tempfile.TemporaryDirectory() as td:
+        out = os.path.join(td, "x"); os.makedirs(out)
+        try:
+            with tarfile.open(fileobj=tarball(members)) as t:
+                store.safe_extract(t, out)
+        except tarfile.TarError:
+            return None
+        return sorted(os.listdir(out)), os.listdir(td)
+data_filter = getattr(tarfile, "data_filter", None)
+for how in ("python's", "our own") if data_filter else ("our own",):
+    if how == "our own" and data_filter:
+        del tarfile.data_filter
+    try:
+        good = extracts([("app-1.0/app", "file", None), ("app-1.0/README", "file", None)])
+        need("%s: a plain release extracts" % how, good and good[0] == ["app-1.0"])
+        for what, m in (("a ../ path", [("../evil", "file", None)]),
+                        ("an absolute path", [("/tmp/evil-%d" % os.getpid(), "file", None)]),
+                        ("a link out", [("app", "sym", "/etc/passwd")]),
+                        ("a link up and out", [("app", "sym", "../../evil")])):
+            got = extracts(m)
+            # refused, or (Python's filter strips a leading /) landed inside
+            outside = os.path.exists("/tmp/evil-%d" % os.getpid())
+            if outside: os.remove("/tmp/evil-%d" % os.getpid())
+            need("%s: %s refused or kept inside" % (how, what),
+                 not outside and (got is None or (what == "an absolute path" and got[1] == ["x"])))
+    finally:
+        if data_filter: tarfile.data_filter = data_filter
+
 if fails:
     print("store-arch-check: %d failed" % len(fails))
     for f in fails: print("  FAIL", f)

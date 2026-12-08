@@ -85,6 +85,20 @@ try:
         finally:
             sys.argv = saved_argv
         check("main(): `web on --yes` restarts", restarted())
+
+        # an unknown subcommand is a usage error (2), not a status that exits 0
+        calls.clear()
+        try:
+            sys.argv = ["phosphor-web", "bogus-subcmd"]
+            err, sys.stderr = sys.stderr, io.StringIO()
+            try:
+                rc = web.main()
+            finally:
+                said, sys.stderr = sys.stderr.getvalue(), err
+        finally:
+            sys.argv = saved_argv
+        check("main(): an unknown subcommand exits 2 with the usage", rc == 2 and "usage: phosphor web" in said)
+        check("main(): an unknown subcommand runs nothing", not calls)
 finally:
     web.subprocess.run = real_run
 

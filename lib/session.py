@@ -229,9 +229,13 @@ def updown(cmd):
           % (tabs, R("systemctl", "--user", "is-active", "%s.timer" % sess).stdout.strip()))
     try: os.remove(RESTARTING)
     except OSError: pass
+    # A minute with no tab laid out is a deck that didn't come up (or a
+    # zellij too busy to say): not a success.
+    bad = not tabs
+    if bad:
+        print("    " + "no tab after a minute   <- phosphor doctor, phosphor logs")
     # Compare with what the layout actually launches (the new-tab menu
     # template aside): a missing pane and a duplicated one both matter.
-    bad = False
     try:
         lay = open(os.path.expanduser("~/.config/zellij/layouts/%s.kdl" % sess)).read()
         lay = _re.sub(r"(?s)new_tab_template \{.*?\n    \}\n", "", lay)

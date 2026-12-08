@@ -53,15 +53,28 @@ def pick_address(prof):
             return ip, "tailnet"
     return lan_ip(), "LAN"
 
+class OneShotServer(HTTPServer):
+    """A client that stalls or drops mid-request (its socket times out,
+    see SOCKET_TIMEOUT) is let go quietly: no traceback over the screen,
+    and the wait for the next request goes on."""
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], OSError):
+            return
+        super().handle_error(request, client_address)
+
+# A handler's socket gives up after this many seconds of silence, so one
+# slow or silent client can't hold handle_request() past --timeout.
+SOCKET_TIMEOUT = 5
+
 def listen(ip, handler):
     """An HTTPServer on ip only, the address the link names: not on every
     interface, a public one included. If that address can't be bound, every
     interface, and a WARN row saying so."""
     try:
-        return HTTPServer((ip, 0), handler)
+        return OneShotServer((ip, 0), handler)
     except OSError as e:
         print(row(WARN, "listening", "on every interface", note="can't bind %s: %s" % (ip, e.strerror or e)))
-        return HTTPServer(("0.0.0.0", 0), handler)
+        return OneShotServer(("0.0.0.0", 0), handler)
 
 def qr_lines(text):
     try:
@@ -74,6 +87,7 @@ def qr_lines(text):
 def handler_for(path, filename, data, ctype):
     class OneShot(BaseHTTPRequestHandler):
         served = False
+        timeout = SOCKET_TIMEOUT
         def do_GET(self):
             if self.path != path:
                 self.send_error(404)

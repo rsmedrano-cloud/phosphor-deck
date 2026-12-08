@@ -6,6 +6,27 @@ import json, os, platform, re, shutil, sys, tarfile, tempfile, urllib.request, z
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import FG, DIM, MUTE, PH, AMB, RED, RST, share, topbar
 import apps as mine
+
+
+def safe_extract(t, out):
+    """A release tarball's files under out, and nothing outside it: an
+    absolute path, a .. or a link pointing out refuses the whole archive.
+    Python's own "data" filter where it has one (3.11.4+, 3.12)."""
+    if hasattr(tarfile, "data_filter"):
+        t.extractall(out, filter="data")
+        return
+    root = os.path.realpath(out)
+    def inside(p):
+        return os.path.realpath(p) == root or os.path.realpath(p).startswith(root + os.sep)
+    for m in t.getmembers():
+        dst = os.path.join(out, m.name)
+        if os.path.isabs(m.name) or not inside(dst) or m.isdev():
+            raise tarfile.TarError("unsafe path in the archive: %s" % m.name)
+        if m.issym() and not inside(os.path.join(os.path.dirname(dst), m.linkname)):
+            raise tarfile.TarError("a link out of the archive: %s" % m.name)
+        if m.islnk() and not inside(os.path.join(out, m.linkname)):
+            raise tarfile.TarError("a link out of the archive: %s" % m.name)
+    t.extractall(out)
 import tui
 
 HOME    = os.path.expanduser("~")
@@ -126,7 +147,7 @@ def install(app, say):
         say(AMB + "extracting..." + RST)
         out = os.path.join(td, "x"); os.makedirs(out, exist_ok=True)
         if name.endswith((".tar.gz", ".tgz", ".tar.xz", ".tar.bz2")):
-            with tarfile.open(p) as t: t.extractall(out)
+            with tarfile.open(p) as t: safe_extract(t, out)
         elif name.endswith(".zip"):
             with zipfile.ZipFile(p) as z: z.extractall(out)
         else:

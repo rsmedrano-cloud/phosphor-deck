@@ -6,6 +6,30 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.0 — Stable catches up: the key bar, live apply, Alt-r's map
+
+On stable, this takes in everything since 2.8.0 (2.8.1 to 2.8.36 below), above all:
+
+- **A key bar in every tab** (HOME, MIC, ASK, NOTE, EDIT, ZOOM and the status light), and a screen opened in place says how to get back (2.8.1, 2.8.3).
+- **`phosphor apply` reloads only the tabs that changed**, in place, keeping your focus; tabs reorder live, and a phone's own deck gets the change too (2.8.15-2.8.20). A restart is asked for only when the engine changed.
+- **Alt-r shows the tab as a map** with its controls on screen, by key or by tap (2.8.17); an assistant can propose a tab change for you to accept (2.8.30).
+- **Talk to the deck**: MIC dictates into the focused pane, ASK knows it's looking at the deck (2.8.4, 2.8.5).
+- **`phosphor home`**, the grid prototype, beside what exists (2.8.2).
+- **A row of buttons** (`style = "buttons"`, or `t` in Alt-r) in place of a row of cards (2.8.32-2.8.36).
+- A busy deck no longer paints an empty pane, swallows a zoom or skips a reload; screens, glance and mirror keep the keys you type; the store installs on aarch64.
+
+### Fixed
+
+Fixes from the 2.8.36 audit (#141):
+
+- **`phosphor receive` and `send` can't be held open.** A phone that connects and goes quiet is let go after 5 seconds, so the link still closes at its `--timeout`; an upload whose size is missing, garbage or negative is refused instead of read without limit.
+- **`phosphor tunnel off HOST` finds the block wherever `host =` is in it**, not only on its first line; a `config` path with a space or a `%` no longer breaks the tunnel's unit.
+- **Saving a tab (Alt-r, `s`) replaces it even when its `name =` is indented**, instead of adding a second tab with the same name.
+- **`phosphor web` with an unknown word** prints its usage and exits 2, instead of showing the status and exiting 0.
+- **`phosphor up` (and `restart`) says when no tab came up** after a minute and exits non-zero, instead of "session up: 0 tabs" as a success.
+- **The store only extracts a download inside its own folder**: an archive with an absolute path, a `..` or a link pointing out is refused.
+- **Removing Phosphor** (install manual) also removes `phosphor-fleet-poll` and `phosphor-run`.
+
 ## 2.8.36 — dash: no DASH title over a row of buttons
 
 ### Changed

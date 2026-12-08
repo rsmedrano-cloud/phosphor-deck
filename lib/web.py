@@ -253,7 +253,10 @@ def main():
         return on(yes=yes)
     if cmd == "status":
         return status(as_json)
-    return {"off": off, "status": status, "token": token}.get(cmd, status)()
+    if cmd not in ("off", "token"):
+        print("usage: phosphor web [on|off|status|token] [--yes] [--json]", file=sys.stderr)
+        return 2
+    return {"off": off, "token": token}[cmd]()
 
 if __name__ == "__main__":
     sys.exit(main() or 0)

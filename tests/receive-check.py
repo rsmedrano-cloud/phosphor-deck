@@ -158,6 +158,54 @@ if url4:
     need("nothing written for an oversized upload", os.listdir(dest4) == [])
 drain(p4, 5)
 
+# a Content-Length that isn't a size (garbage, negative) is refused, not
+# read unbounded or a traceback
+dest5 = tempfile.mkdtemp()
+p5 = run_receive(dest5, 8)
+url5, _ = wait_for_url(p5)
+if url5:
+    body, boundary = build("odd.bin", b"bytes")
+    for fake in ("nope", "-1"):
+        p = urllib.parse.urlparse(url5)
+        s = socket.create_connection((p.hostname, p.port), timeout=5)
+        s.sendall(("POST %s/upload HTTP/1.1\r\nHost: %s\r\n"
+                   "Content-Type: multipart/form-data; boundary=%s\r\n"
+                   "Content-Length: %s\r\nConnection: close\r\n\r\n"
+                   % (p.path, p.hostname, boundary, fake)).encode() + body)
+        resp = b""
+        try:
+            while True:
+                chunk = s.recv(4096)
+                if not chunk: break
+                resp += chunk
+        except socket.timeout:
+            pass
+        s.close()
+        need("Content-Length %s refused with 411" % fake, resp.split(b"\r\n", 1)[0].startswith(b"HTTP/1.0 411"))
+    need("nothing written for a bad Content-Length", os.listdir(dest5) == [])
+drain(p5, 5)
+
+# a client that connects and goes silent can't hold receive past its timeout
+dest6 = tempfile.mkdtemp()
+p6 = run_receive(dest6, 2)
+url6, _ = wait_for_url(p6)
+if url6:
+    p = urllib.parse.urlparse(url6)
+    s = socket.create_connection((p.hostname, p.port), timeout=5)
+    s.sendall(b"POST /x HTTP/1.1\r\n")              # and nothing more
+    # readline() to EOF, as wait_for_url read it (never communicate() after
+    # a readline() on the same pipe); a timer kills a receive that hangs
+    import threading
+    guard = threading.Timer(12, p6.kill); guard.start()
+    rest = ""
+    for line in iter(p6.stdout.readline, ""):
+        rest += line
+    p6.wait(); guard.cancel()
+    s.close()
+    need("a silent client is let go: receive ends on its own", p6.returncode not in (None, -9))
+    need("a silent client leaves no traceback", "Traceback" not in rest)
+need("nothing written for a silent client", os.listdir(dest6) == [])
+
 # nobody sends anything: times out, exits non-zero, nothing written
 dest3 = tempfile.mkdtemp()
 p3 = run_receive(dest3, 2)

@@ -240,7 +240,7 @@ def put(text, name, blk):
             while j < len(lines) and deckconf.header(lines[j]) != "[[tabs]]" and not lines[j].lstrip().startswith("["):
                 j += 1
             body = "\n".join(lines[i:j])
-            if re.search(r'^name\s*=\s*(["\'])%s\1' % re.escape(name), body, re.M):
+            if re.search(r'^\s*name\s*=\s*(["\'])%s\1' % re.escape(name), body, re.M):
                 k = j
                 while k > i + 1 and (not lines[k - 1].strip() or lines[k - 1].lstrip().startswith("#")):
                     k -= 1

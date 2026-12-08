@@ -85,6 +85,7 @@ def parse_multipart(body, boundary):
 def handler_for(path, upload_path, dest_dir, result):
     class OneShot(BaseHTTPRequestHandler):
         served = False
+        timeout = send.SOCKET_TIMEOUT
 
         def do_GET(self):
             if self.path != path:
@@ -106,7 +107,13 @@ def handler_for(path, upload_path, dest_dir, result):
             if "multipart/form-data" not in ctype or not m:
                 self.send_error(400, "expected a multipart file upload")
                 return
-            length = int(self.headers.get("Content-Length", 0))
+            try:
+                length = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                length = -1
+            if length < 0:
+                self.send_error(411, "a Content-Length is needed")
+                return
             if length > MAX_UPLOAD_BYTES:
                 # A brain running the `revived` shape may be a Pi or other
                 # low-memory box: reject before reading it all into RAM,
