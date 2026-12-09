@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.8 — the web face: panes at the browser's size
+
+- **A pane in the browser is drawn at the browser's size (#155).** Before, a pane was drawn at the size of the smallest screen on its tab: after a phone, yazi sat in two narrow columns and btop said "Terminal size too small". Now the face keeps a hidden screen of its own on that tab, sized to the browser, so the pane fills it, and resizing the window resizes the pane. It only sits on a tab no other screen is on; if a phone or a computer is already there, the pane is scaled to fit and nothing else moves. Tabs 1 to 9 only (the deck's Alt keys); it leaves when you close the pane or the browser. While it sits on a tab, that hidden screen counts as one more attached screen in the DECK tab and the screens card.
+
 ## 2.9.7 — the web face: hover to type, no key bar as a pane
 
 - **On a computer, pointing at the pane is enough to type (#157).** Rest the mouse on a tab's pane and it takes your keys, no click needed. It never takes them from another field you're typing in (the login, a search), and moving the mouse off the pane doesn't stop it: click elsewhere to stop. Phones and touch screens are unchanged.

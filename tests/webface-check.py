@@ -19,6 +19,8 @@ of their own; the only processes it stops are the ones it started:
 - /face/api/events pushes the state; /face/api/pane/ID streams what the
   pane shows and keeps up with it, even in a tab no screen has open
   (#150), and the pane's program runs as many times as before.
+- a stream with the browser's grid (?cols=&rows=) seats the face on the
+  tab and lays the pane out at it; the seat leaves with the stream (#155).
 - [screens.web] tabs = [...] picks and orders the tabs, and gets no
   session of its own; a revoked token is refused; gen writes the unit.
 Needs zellij with web support; without it, it says so and passes.
@@ -297,6 +299,16 @@ try:
         need("only into a pane the face shows", typed(9999, {"text": "x"}) == 404)
         need("typing is a POST", req(FACEP, "GET", "/face/api/pane/%s/keys" % sh, headers=C)[0] == 405)
         need("and the rest stays read-only", req(FACEP, "POST", "/face/api/state", b"{}", T)[0] == 405)
+        # a stream that says the browser's grid: the face sits on the tab, the pane is that size (#155)
+        text = sse(FACEP, "/face/api/pane/%s?cols=90&rows=20" % sh, cookie,
+                   lambda t: re.search(r'"seated": true, "cols": 9[01], "rows": (19|20|21)\b', t), secs=30)
+        need("with the browser's grid, the pane is laid out at it", re.search(r'"seated": true, "cols": 9[01]', text),
+             text[-300:])
+        until = time.time() + 30
+        while time.time() < until and z.clients() != seats:
+            time.sleep(0.5)
+        need("the stream gone, its seat got up: the probe's client alone again", z.clients() == seats,
+             (seats, z.clients()))
         # every key the face offers is one zellij knows (TICK's loop is done with: Ctrl c ends it)
         for i in range(0, len(webface.KEYS), 32):    # a request takes 32 keys at most
             st, _, body, _ = req(FACEP, "POST", "/face/api/pane/%s/keys" % pane,

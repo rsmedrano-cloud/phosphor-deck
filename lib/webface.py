@@ -34,7 +34,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import REPO, PALETTES, ALIASES
-import deckconf, proc
+import deckconf, faceseat, proc
 
 PORT = 8083                       # the face; tailscale serve points here
 UPSTREAM = 8082                   # zellij's web client (lib/web.py's LOCAL)
@@ -56,6 +56,7 @@ IDLE = 60                         # no browser for this long: stop looking
 MAX_PANES = 8                     # pane streams at once
 PANE_EVERY = 1.0                  # seconds between looks at a streamed pane
 PANE_HOT = 0.25                   # ...and right after a key, for a moment
+SEAT_EVERY = 5                    # seconds between looks at a face's seat (#155)
 # what the face may type: printable text, and these keys (zellij's names)
 # what a keyboard sends a terminal (#151): still a fixed list, never a raw byte
 KEYS = (("Enter", "Esc", "Tab", "Shift Tab", "Backspace", "Delete", "Insert", "Up", "Down", "Left", "Right",
@@ -386,6 +387,14 @@ class Deck:
         self.poke(pane_id)
         return None
 
+    def size_of(self, pane_id):
+        """The pane's (cols, rows) as last looked at, None if unknown."""
+        for t in self.state.get("tabs", []):
+            for p in t["panes"]:
+                if p["id"] == pane_id and p.get("cols") and p.get("rows"):
+                    return (p["cols"], p["rows"])
+        return None
+
     def pane_ok(self, pane_id):
         """Only a pane of a tab the face shows can be streamed."""
         return any(p["id"] == pane_id for t in self.state.get("tabs", []) for p in t["panes"])
@@ -445,7 +454,12 @@ def handler_for(deck, gate, upstream, session):
                     return self.events()
                 m = re.match(r"^/face/api/pane/(\d+)$", path)
                 if m:
-                    return self.pane(int(m.group(1)))
+                    q = urllib.parse.parse_qs(self.path.partition("?")[2])
+                    try:
+                        grid = (int(q["cols"][0]), int(q["rows"][0]))
+                    except (KeyError, ValueError):
+                        grid = None
+                    return self.pane(int(m.group(1)), grid)
                 return self.send(404, '{"error":"no such thing"}')
             if path.startswith("/face/"):
                 return self.send(404, "not here", "text/plain")
@@ -523,30 +537,44 @@ def handler_for(deck, gate, upstream, session):
                 return self.send(502, json.dumps({"error": why}))
             return self.send(200, '{"ok":true}')
 
-        def pane(self, pid):
+        def pane(self, pid, grid=None):
             """What the pane shows, read once a second and sent when it changed.
             Not `zellij subscribe`: zellij renders, and so reports, only the
             panes a client is looking at, and the face's tab is nearly always
             one no screen has open (#150). dump-screen reads the pane's grid,
-            kept current either way."""
+            kept current either way. With a grid (cols, rows: what fits the
+            browser), the face takes a seat on the pane's tab so the pane is
+            that size (#155, lib/faceseat.py), while no other screen is on it."""
             if deck.version == 0:
                 deck.wait(0, 8)
             if not deck.pane_ok(pid):
                 return self.send(404, '{"error":"no such pane"}')
             if not streams.acquire(blocking=False):
                 return self.send(503, '{"error":"too many panes open"}')
+            seat = faceseat.Seat(session) if grid else None
+            sitting, looked = None, 0.0
             try:
                 self.sse_head()
                 last, quiet, poked, hot = None, 0.0, deck.nap(pid, None, 0), 0
                 while True:
+                    if self.left():
+                        return
                     deck.touch()
+                    if seat and not (sitting and sitting.is_alive()) and time.time() - looked >= SEAT_EVERY:
+                        looked = time.time()             # sit down, or see it's still right, off the stream's path
+                        sitting = threading.Thread(target=self.seat, args=(seat, pid, grid), daemon=True)
+                        sitting.start()
                     text = proc.screen(session, "terminal_%d" % pid, "--ansi", wait=1.0)
                     if text is None:                        # the pane, or the deck, is gone
                         self.wfile.write(b"event: gone\ndata: {}\n\n"); self.wfile.flush()
                         return
-                    if text and text != last:
-                        last, quiet = text, 0.0
-                        msg = {"pane_id": pid, "viewport": text.rstrip("\n").split("\n")}
+                    seated = bool(seat and seat.cid)
+                    size = deck.size_of(pid)
+                    if text and (text, seated, size) != last:
+                        last, quiet = (text, seated, size), 0.0
+                        msg = {"pane_id": pid, "viewport": text.rstrip("\n").split("\n"), "seated": seated}
+                        if size:
+                            msg["cols"], msg["rows"] = size
                         self.wfile.write(b"data: " + json.dumps(msg).encode() + b"\n\n")
                         self.wfile.flush()
                     elif quiet >= 15:
@@ -560,7 +588,31 @@ def handler_for(deck, gate, upstream, session):
             except OSError:
                 return
             finally:
+                if sitting:
+                    sitting.join(20)
+                if seat:
+                    seat.close()
                 streams.release()
+
+        def left(self):
+            """The browser hung up: a stream otherwise learns it only on its
+            next write, a quiet pane's every 15s (and a seat would stay)."""
+            try:
+                r, _, _ = select.select([self.connection], [], [], 0)
+                return bool(r) and not self.connection.recv(1, socket.MSG_PEEK)
+            except OSError:
+                return True
+
+        def seat(self, seat, pid, grid):
+            """Sit down (first time, or after getting up), or get up when
+            another screen came to the tab or the seat was moved."""
+            if seat.cid:
+                if not seat.check():
+                    seat.close()
+            elif seat.why in (None, "another screen is on that tab", "zellij didn't answer"):
+                seat.why = seat.open(pid, *grid)
+                if seat.why is None:
+                    deck.poke(pid)                       # its new size: look again soon
 
         def proxy(self):
             n = int(self.headers.get("Content-Length") or 0)

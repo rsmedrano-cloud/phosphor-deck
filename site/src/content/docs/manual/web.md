@@ -60,6 +60,13 @@ in a tab no screen has open.
 - A pane's text follows it about once a second, in a tab no screen has open
   too. The face never runs a pane's program a second time: it reads what
   zellij keeps of the pane, so what you see is what the deck shows.
+- **A pane is drawn at the browser's size.** The face keeps a hidden screen of
+  its own on the pane's tab, so the pane fills the browser and a resize of the
+  window resizes it (a phone gets the full width, not two narrow columns). It
+  only sits on a tab no other screen is on: with a phone or a computer already
+  there, the pane is scaled to fit and nothing else moves. It works on tabs 1 to
+  9 (the Alt keys in `[keys]`). While it sits on a tab, the hidden screen counts
+  as one more attached screen in the DECK tab and the screens card.
 - Typing needs a full login (see "Typing" below). A pane's text updates right
   after a key you press.
 
