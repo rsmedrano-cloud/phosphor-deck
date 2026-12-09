@@ -17,8 +17,8 @@ with Remember me on, and the API answers a browser whose zellij cookie
 zellij's /session-list accepts. Same tokens, same four weeks through
 restarts, and `phosphor web revoke NAME` locks that device out of both.
 
-A pane is shown by `zellij subscribe`, which reads what zellij already
-draws: the face never starts a copy of a pane's program. A tab is drawn by
+A pane is shown by reading what zellij keeps of it (dump-screen, once a
+second): the face never starts a copy of a pane's program. A tab is drawn by
 its kind (apply.py's rule): one with a deck card tool natively from the
 cards' --json, `phosphor notes` as the notebook, anything else as its
 panes' text, with a door to the live terminal for a pane that keeps
@@ -50,6 +50,7 @@ TICK = 3                          # seconds between looks at the deck
 LAST_EVERY = 10                   # seconds between each tab's last line
 IDLE = 60                         # no browser for this long: stop looking
 MAX_PANES = 8                     # pane streams at once
+PANE_EVERY = 1.0                  # seconds between looks at a streamed pane
 # deck tools drawn natively: those with a card, and the dashboards built of them
 DASH = {"panel", "dash", "home", "glance", "adjutant"}
 CARDS = ("fleet", "services", "ci", "screens", "usage", "web")
@@ -402,44 +403,40 @@ def handler_for(deck, gate, upstream, session):
                 return
 
         def pane(self, pid):
+            """What the pane shows, read once a second and sent when it changed.
+            Not `zellij subscribe`: zellij renders, and so reports, only the
+            panes a client is looking at, and the face's tab is nearly always
+            one no screen has open (#150). dump-screen reads the pane's grid,
+            kept current either way."""
             if deck.version == 0:
                 deck.wait(0, 8)
             if not deck.pane_ok(pid):
                 return self.send(404, '{"error":"no such pane"}')
             if not streams.acquire(blocking=False):
                 return self.send(503, '{"error":"too many panes open"}')
-            sub = None
             try:
-                zj = proc.zellij() or "zellij"
-                sub = subprocess.Popen([zj, "--session", session, "subscribe", "-p", "terminal_%d" % pid,
-                                        "-f", "json", "--ansi"],
-                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                       stdin=subprocess.DEVNULL, start_new_session=True)
                 self.sse_head()
-                fd = sub.stdout.fileno()
-                buf = b""
+                last, quiet = None, 0.0
                 while True:
-                    r, _, _ = select.select([fd], [], [], 15)
-                    if not r:
-                        self.wfile.write(b": still here\n\n"); self.wfile.flush()
-                        continue
-                    chunk = os.read(fd, 65536)
-                    if not chunk:
+                    deck.touch()
+                    text = proc.screen(session, "terminal_%d" % pid, "--ansi", wait=1.0)
+                    if text is None:                        # the pane, or the deck, is gone
                         self.wfile.write(b"event: gone\ndata: {}\n\n"); self.wfile.flush()
                         return
-                    buf += chunk
-                    while b"\n" in buf:
-                        line, buf = buf.split(b"\n", 1)
-                        if line.strip():
-                            self.wfile.write(b"data: " + line.strip() + b"\n\n")
-                    self.wfile.flush()
+                    if text and text != last:
+                        last, quiet = text, 0.0
+                        msg = {"pane_id": pid, "viewport": text.rstrip("\n").split("\n")}
+                        self.wfile.write(b"data: " + json.dumps(msg).encode() + b"\n\n")
+                        self.wfile.flush()
+                    elif quiet >= 15:
+                        self.wfile.write(b": still here\n\n"); self.wfile.flush()
+                        quiet = 0.0
+                    time.sleep(PANE_EVERY)
+                    quiet += PANE_EVERY
             except OSError:
                 return
             finally:
                 streams.release()
-                if sub and sub.poll() is None:
-                    sub.kill()
-                    sub.wait()
 
         def proxy(self):
             n = int(self.headers.get("Content-Length") or 0)

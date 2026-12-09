@@ -38,12 +38,11 @@ things.
   with CPU bars, services, CI, screens, usage, the web state. A tab running
   `phosphor notes` shows the notebook. Any other tab shows what its pane shows,
   as text with its colors. A tab with several panes has a button for each pane.
-- **"⌨ TYPE IN IT"** shows on a pane that keeps something: a shell, an
-  assistant, a program the face doesn't know. It opens zellij's own live terminal
-  (below). That terminal shows the whole deck, and you pick the tab there. Phase
-  one can't open it on that tab yet.
-- The face never runs a pane's program a second time. It reads what zellij
-  already draws, so what you see is what the deck shows.
+- A pane's text follows it about once a second, in a tab no screen has open
+  too. The face never runs a pane's program a second time: it reads what
+  zellij keeps of the pane, so what you see is what the deck shows.
+- To type, open the live terminal (below) yourself. Typing inside the face
+  comes later.
 
 **Looks.** The face uses the deck's theme (`theme` in `[screens.web]`, or the
 deck's own). It uses VT323 when the device has it installed, and the system's
@@ -64,7 +63,7 @@ zellij's own web client is behind the face. It listens on 127.0.0.1:8082 and
 asks for a login token. The face passes everything that isn't the face to it,
 websockets included, at the same address: `https://<brain>.<tailnet>.ts.net:8443/SESSION`
 (for example `/deck`) opens the live terminal for that session. It's the real
-deck, with keys: the same thing as "⌨ TYPE IN IT", and it's read-write.
+deck, with keys, and it's read-write.
 
 `tailscale serve` publishes the face over HTTPS at `https://<brain>.<tailnet>.ts.net:8443`
 to your tailscale devices only, on its own port so whatever you serve on 443

@@ -115,6 +115,7 @@ check "apply: a changed tab reloads alone, a restart only for the engine" python
 check "zellij rereads config.kdl and its theme: new keys need no restart" python3 tests/reload-check.py
 check "web: a browser logged in with Remember me stays in through restarts; revoke locks it out; a menu answers a tap" python3 tests/web-login-check.py
 check "web face: the deck's tabs behind zellij's login, a pane's text without a second copy of it" python3 tests/webface-check.py
+check "web face: the deck's start points the browser address at the face" python3 tests/web-repoint-check.py
 check "the probe asks its zellij nothing before the session runs" python3 tests/zjprobe-check.py
 check "Esc steps back, q closes, ? lists the keys, on every screen" python3 tests/exit-keys-check.py
 check "did you know: the DECK tab's tip line" python3 tests/tips-check.py

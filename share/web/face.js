@@ -5,7 +5,6 @@
 "use strict";
 (function () {
   const $ = (id) => document.getElementById(id);
-  const session = document.body.dataset.session || "deck";
   let state = null, events = null, pane = null, paneId = null, paneTab = null;
 
   function el(tag, cls, text) {
@@ -230,7 +229,7 @@
         const b = el("button", "", p.prog + (p.keeps ? " ✎" : ""));
         b.type = "button";
         b.setAttribute("aria-pressed", String(p.id === want));
-        b.addEventListener("click", () => { stopPane(); paneId = p.id; render(); });
+        b.addEventListener("click", () => { stopPane(); paneId = p.id; render(true); });
         bar.append(b);
       }
       v.append(bar);
@@ -239,12 +238,6 @@
     term.append(el("div", "mute", "reading the pane…"));
     v.append(term);
     const p = panes.find((p) => p.id === want) || panes[0];
-    if (t.kind === "live" || p.keeps) {
-      const d = el("div", "door");
-      const a = el("a", "", "⌨  TYPE IN IT"); a.href = "/" + encodeURIComponent(session);
-      d.append(a, el("span", "mute small", "the live terminal: the whole deck, where you pick " + t.name));
-      v.append(d);
-    }
     if (paneId === p.id && pane) { if (pane.last) draw(term, pane.last, p); pane.term = term; return; }
     paneId = p.id; paneTab = t.name;
     pane = new EventSource("/face/api/pane/" + p.id);
@@ -268,19 +261,26 @@
       wide = Math.max(wide, l.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trimEnd().length);
     }
     clear(term).append(frag);
-    fit(term, Math.min(wide, p.cols || wide));   // what it shows, not the pane's width: wider scrolls
+    term.cols = Math.min(wide, p.cols || wide);
+    fit(term, term.cols);   // what it shows, not the pane's width: wider scrolls
   }
 
-  // ── drawing it all ───────────────────────────────────────────
-  function render() {
+  // ── drawing it all, only what changed ────────────────────────
+  // A state comes every few seconds; rebuilding everything each time threw
+  // away the scroll, the pane's text box and a tap landing mid-rebuild (#150).
+  let railKey = null, viewKey = null;
+  function render(force) {
     if (!state) return;
     applyLook(state.look || {});
     const cur = current();
     document.body.classList.toggle("open", !!(cur && wanted()));
-    readouts();
-    rail(cur);
+    const rk = JSON.stringify([state.tabs.map((t) => [t.name, t.what, t.light, t.last]), state.alerts,
+                               state.cards && Object.values(state.cards).map((c) => [c.short, c.why]),
+                               state.fleet, state.up, cur && cur.name]);
+    if (force || rk !== railKey) { railKey = rk; readouts(); rail(cur); }
+    if (!force && viewKeyOf(cur) === viewKey) return;
     const v = clear($("view"));
-    if (!cur) { stopPane(); $("tab-name").textContent = ""; $("tab-where").textContent = ""; return; }
+    if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; return; }
     $("tab-name").textContent = cur.name;
     $("tab-where").textContent = {deck: "drawn from the deck's cards", notes: "the deck's notebook",
                                   live: cur.what + " · read-only here", view: cur.what}[cur.kind] || cur.what;
@@ -288,9 +288,15 @@
     if (cur.kind === "deck") { stopPane(); deckView(v); }
     else if (cur.kind === "notes") { stopPane(); notesView(v); }
     else paneView(v, cur);
+    viewKey = viewKeyOf(cur);              // after: paneView may have just picked the pane
   }
-  window.addEventListener("hashchange", render);
-  window.addEventListener("resize", () => { if (pane && pane.last && pane.term) render(); });
+  function viewKeyOf(cur) {
+    return !cur ? "" : JSON.stringify([cur.name, cur.kind,
+      cur.kind === "deck" ? [state.cards, state.fleet] : cur.kind === "notes" ? state.notes
+        : [cur.panes.map((p) => [p.id, p.prog, p.keeps]), paneId]]);
+  }
+  window.addEventListener("hashchange", () => render(true));
+  window.addEventListener("resize", () => { if (pane && pane.term && pane.term.cols) fit(pane.term, pane.term.cols); });
 
   // ── logging in: zellij's own login, Remember me on ──────────
   function out(why) {
@@ -324,7 +330,7 @@
     state = await r.json();
     document.body.classList.remove("out");
     $("login").hidden = true;
-    render();
+    render(true);
     if (events) events.close();
     events = new EventSource("/face/api/events");
     events.addEventListener("state", (e) => { state = JSON.parse(e.data); render(); });

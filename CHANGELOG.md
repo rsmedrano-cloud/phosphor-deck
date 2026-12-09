@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.4 — the web face on a real phone
+
+- **The web face on a real phone (#150).** A tab's text no longer freezes: it follows the pane about once a second, even in a tab no screen has open (zellij only reported the tabs someone was looking at). The page redraws only what changed, so a scroll stays where you left it and a tap isn't lost to a redraw. "⌨ TYPE IN IT" is gone: it left the face for zellij's terminal and zoomed the page; typing inside the face comes later. And after `phosphor update` the browser address opens the face by itself; before, it stayed on zellij's terminal until `phosphor web on`.
+
 ## 2.9.3 — the web face: the deck's tabs in a browser
 
 - **The web face: the deck's tabs in a browser, read-only (#145).** `phosphor web on` now publishes the face at the same address (https://NAME:8443, tailnet only). On a wide screen: a rail of your tabs with a light and each one's last line, a "wants a look" list (fleet problems, warnings, unread mentions), and the chosen tab filling the rest. On a phone the tab list comes first; a tab opens full screen, and "‹ TABS" or Back returns.

@@ -216,6 +216,13 @@ def updown(cmd):
         R("systemctl", "--user", "enable", "--now", *mounts)
     if "phosphor-web.service" in mounts:      # the face runs the code the deck now runs
         R("systemctl", "--user", "try-restart", "phosphor-web.service")
+        try:
+            import web                         # and the address opens it, not zellij's client (#150)
+            if web.repoint(deckconf.load()[0]):
+                print("  browser address: now opens the face")
+        except Exception as e:
+            import dlog
+            dlog.event("WEB", "repoint-failed", str(e)[:60])
     R("systemctl", "--user", "start", "%s.service" % sess)
     # A loaded or slow machine can take a while to lay the deck out:
     # wait for its tabs, not just for the session's name, up to a minute.

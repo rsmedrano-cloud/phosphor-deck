@@ -97,6 +97,23 @@ def face_up():
     except OSError:
         return False
 
+def repoint(prof, wait=10):
+    """The deck's start (#150): with web = true and the address still on
+    zellij's client (a deck from before the face, or a hand-made serve),
+    point it at the face once the face answers. True if it moved it."""
+    st = live(prof)
+    if not (st["flag"] and st["published"]) or st["face_published"]:
+        return False
+    end = time.time() + wait
+    while not face_up():
+        if time.time() >= end:
+            return False                     # no face: leave zellij reachable
+        time.sleep(0.5)
+    r = ts("serve", "--bg", "--https=%d" % port(prof), FACE)
+    import dlog
+    dlog.event("WEB", "repointed" if r.returncode == 0 else "repoint-failed", FACE)
+    return r.returncode == 0
+
 def systemctl(*a):
     try:
         return subprocess.run(["systemctl", "--user"] + list(a), capture_output=True, text=True, timeout=30)

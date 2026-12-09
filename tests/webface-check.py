@@ -16,7 +16,8 @@ of their own; the only processes it stops are the ones it started:
   natively, the notebook, a viewer, a shell that keeps something; a
   viewer's last line is what it shows.
 - /face/api/events pushes the state; /face/api/pane/ID streams what the
-  pane shows, and the pane's program runs as many times as before.
+  pane shows and keeps up with it, even in a tab no screen has open
+  (#150), and the pane's program runs as many times as before.
 - [screens.web] tabs = [...] picks and orders the tabs, and gets no
   session of its own; a revoked token is refused; gen writes the unit.
 Needs zellij with web support; without it, it says so and passes.
@@ -233,10 +234,23 @@ try:
 
         pane = ((tabs.get("TICK") or {}).get("panes") or [{}])[0].get("id")
         before = tick_procs(z.home)
-        text = sse(FACEP, "/face/api/pane/%s" % pane, cookie, lambda t: t.count("tick-") >= 2 and "viewport" in t)
+        def newest(t):
+            got = [int(n) for n in re.findall(r"tick-(\d+)", t)]
+            return max(got) if got else 0
+        firsts = []
+        def moved(t):
+            msgs = [l for l in t.split("\n") if l.startswith("data: {")]
+            if msgs and not firsts:
+                firsts.append(newest(msgs[0]))
+            return len(msgs) >= 2 and firsts and newest(msgs[-1]) > firsts[0]
+        text = sse(FACEP, "/face/api/pane/%s" % pane, cookie, moved, secs=25)
         lines = [json.loads(l[6:]) for l in text.splitlines() if l.startswith("data: {")]
         need("a pane's stream carries what it shows", any("tick-" in "".join(m.get("viewport") or []) for m in lines),
              text[:200])
+        # TICK isn't the tab the probe's client has open: zellij renders it for nobody (#150)
+        need("and keeps up with it, in a tab no screen has open",
+             len(lines) >= 2 and newest("".join(lines[-1]["viewport"])) > newest("".join(lines[0]["viewport"])),
+             [newest("".join(m.get("viewport") or [])) for m in lines])
         after = tick_procs(z.home)
         need("the pane's program runs as many times as before (%d)" % before, before >= 1 and after == before,
              (before, after))

@@ -101,8 +101,7 @@ article.note p { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word;
 .panes button[aria-pressed="true"] { border-color: var(--ph); color: var(--ph); }
 .term { flex: 1 1 auto; min-height: 0; margin: 0; overflow: auto; white-space: pre; line-height: 1.1; font-family: var(--font); }
 .term .b { font-weight: bold; } .term .d { opacity: .6; } .term .i { font-style: italic; } .term .u { text-decoration: underline; }
-.door { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
-.door a, #login button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--ph); border-radius: 2px;
+#login button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--ph); border-radius: 2px;
   color: var(--ph); background: color-mix(in srgb, var(--ph) 9%, transparent); text-decoration: none; cursor: pointer; text-shadow: inherit; letter-spacing: .1em; }
 .empty { color: var(--mute); margin: auto; text-align: center; }
 
