@@ -209,30 +209,14 @@
     if (!out.firstChild) out.textContent = " ";
     return out;
   }
-  function per(term) {             // a character's width, per pixel of type
+  function fit(term, cols) {
     const probe = el("span", "", "MMMMMMMMMM");
     probe.style.font = "100px " + getComputedStyle(term).fontFamily;
     probe.style.position = "absolute"; probe.style.visibility = "hidden";
     document.body.append(probe);
-    const w = probe.getBoundingClientRect().width / 1000;
+    const per = probe.getBoundingClientRect().width / 1000;
     probe.remove();
-    return w || 0.5;
-  }
-  // The pane's size the face asks for (#155): what fits the view at TYPE px.
-  // The deck lays the pane out at it when no other screen is on its tab.
-  const TYPE = 16, LINE = 1.1;
-  function grid(term) {           // null while the view has no room yet: no seat then
-    if (term.clientWidth < 120 || term.clientHeight < 80) return null;
-    const c = Math.floor((term.clientWidth - 4) / (TYPE * per(term)));
-    const r = Math.floor((term.clientHeight - 4) / (TYPE * LINE));
-    return [Math.max(20, Math.min(400, c)), Math.max(8, Math.min(200, r))];
-  }
-  // seated: the pane is the view's size, drawn whole. Otherwise another
-  // screen holds it smaller: the text it shows, scaled up as before
-  function fit(term, cols, rows, seated) {
-    const w = (term.clientWidth - 4) / (Math.max(cols, seated ? 20 : 40) * per(term));
-    const h = rows ? (term.clientHeight - 4) / (Math.max(rows, 8) * LINE) : Infinity;
-    const size = Math.max(12, Math.min(seated ? 40 : 22, w, h));
+    const size = Math.max(12, Math.min(22, (term.clientWidth - 4) / (Math.max(cols, 40) * per)));
     term.style.fontSize = size.toFixed(1) + "px";
   }
   // ── typing into the pane it shows (#147) ──────────────────────
@@ -412,21 +396,20 @@
       v.append(...rest, sink);
       if (refocus) sink.focus({preventScroll: true});
     } else if (canType) v.append(typeBar(p));
-    if (paneId === p.id && pane) { if (pane.last) draw(term, pane.last, p, pane.size); pane.term = term; return; }
+    if (paneId === p.id && pane) { if (pane.last) draw(term, pane.last, p); pane.term = term; return; }
     paneId = p.id; paneTab = t.name;
-    const g = grid(term);
-    pane = new EventSource("/face/api/pane/" + p.id + (g ? "?cols=" + g[0] + "&rows=" + g[1] : ""));
-    pane.term = term; pane.grid = g;
+    pane = new EventSource("/face/api/pane/" + p.id);
+    pane.term = term;
     pane.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch (_) { return; }
       if (!m.viewport) return;
-      pane.last = m.viewport; pane.size = m;
-      draw(pane.term, m.viewport, p, m);
+      pane.last = m.viewport;
+      draw(pane.term, m.viewport, p);
     };
     pane.addEventListener("gone", () => { clear(pane.term).append(el("div", "mute", "the pane closed")); stopPane(); });
     pane.onerror = () => { if (pane && pane.readyState === 2) clear(pane.term).append(el("div", "mute", "lost the pane: it comes back with the tab")); };
   }
-  function draw(term, lines, p, m) {
+  function draw(term, lines, p) {
     let end = lines.length;
     while (end > 0 && !lines[end - 1].replace(/\x1b\[[0-9;]*m/g, "").trim()) end--;
     const frag = document.createDocumentFragment();
@@ -436,13 +419,8 @@
       wide = Math.max(wide, l.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trimEnd().length);
     }
     clear(term).append(frag);
-    m = m || {};
-    const cols = m.cols || p.cols, rows = m.rows || p.rows;
-    term.seated = !!m.seated;
-    term.rows = term.seated ? rows : 0;
-    // seated: the pane's own width, steady; held smaller: what it shows (wider scrolls)
-    term.cols = term.seated && cols ? cols : Math.min(wide, cols || wide);
-    fit(term, term.cols, term.rows, term.seated);
+    term.cols = Math.min(wide, p.cols || wide);
+    fit(term, term.cols);   // what it shows, not the pane's width: wider scrolls
   }
 
   // ── drawing it all, only what changed ────────────────────────
@@ -477,19 +455,7 @@
         : [cur.panes.map((p) => [p.id, p.prog, p.keeps]), paneId, canType]]);
   }
   window.addEventListener("hashchange", () => render(true));
-  // a new size: the same pane asks for the new grid (a new seat), drawn to fit meanwhile
-  let resized = null;
-  window.addEventListener("resize", () => {
-    if (pane && pane.term && pane.term.cols) fit(pane.term, pane.term.cols, pane.term.rows, pane.term.seated);
-    clearTimeout(resized);
-    resized = setTimeout(() => {
-      if (!pane || !pane.term) return;
-      const g = grid(pane.term);
-      if (!g || (pane.grid && Math.abs(g[0] - pane.grid[0]) < 3 && Math.abs(g[1] - pane.grid[1]) < 2)) return;
-      pane.close(); pane = null;           // paneId stays: render opens it again
-      render(true);
-    }, 700);
-  });
+  window.addEventListener("resize", () => { if (pane && pane.term && pane.term.cols) fit(pane.term, pane.term.cols); });
 
   // ── logging in: zellij's own login, Remember me on ──────────
   function out(why) {

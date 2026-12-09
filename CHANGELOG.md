@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.9 — the web face: the hidden seat reverted
+
+- **The web face no longer sits a hidden screen on the deck's tabs (#155, reverted).** 2.9.8 made the browser a zellij client of its own so a pane was laid out at its size; that ties the web to the terminal deck, the opposite of where it's going (#143): viewers like btop get drawn from data, and only a pane that keeps something (a shell, an assistant) is a terminal. Panes are drawn as in 2.9.7 again.
+
 ## 2.9.8 — the web face: panes at the browser's size
 
 - **A pane in the browser is drawn at the browser's size (#155).** Before, a pane was drawn at the size of the smallest screen on its tab: after a phone, yazi sat in two narrow columns and btop said "Terminal size too small". Now the face keeps a hidden screen of its own on that tab, sized to the browser, so the pane fills it, and resizing the window resizes the pane. It only sits on a tab no other screen is on; if a phone or a computer is already there, the pane is scaled to fit and nothing else moves. Tabs 1 to 9 only (the deck's Alt keys); it leaves when you close the pane or the browser. While it sits on a tab, that hidden screen counts as one more attached screen in the DECK tab and the screens card.
