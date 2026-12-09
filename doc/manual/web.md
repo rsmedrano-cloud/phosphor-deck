@@ -19,7 +19,11 @@ and its tokens live.
 ## The face
 
 What you open at `https://<brain>.<tailnet>.ts.net:8443` is the deck's tabs,
-drawn for a browser, and you can type into the pane a tab shows. What you type
+drawn for a browser, and you can type into the pane a tab shows. The tabs come
+from your profile (the deck's tabs, then tabs.d's, filtered and ordered by
+`tabs` in `[screens.web]`), not from the running zellij session: a tab opened
+by hand in the terminal deck, but not in the profile, doesn't show here. A
+profile tab the running deck doesn't have yet says so; `phosphor apply` brings it. What you type
 goes only to that pane: no other screen moves, and no tab changes focus, even
 in a tab no screen has open.
 
@@ -52,9 +56,22 @@ in a tab no screen has open.
   with CPU bars, services, CI, screens, usage, the web state. A tab running
   `phosphor notes` shows the notebook. Any other tab shows what its pane shows,
   as text with its colors. A tab with several panes has a button for each pane.
+- **A viewer with no data of its own** (btop, ctop, yazi, any tool) shows as a
+  read-only terminal through the engine, unless `terminal_views = false` in
+  `[screens.web]`.
+- **The engine is down.** The cards and the notebook still show. A tab with a
+  live terminal (a shell, ssh, an editor, an assistant) says "the engine is
+  down" and comes back by itself with the deck.
+- **The "TERMINAL ›" door.** Every tab the web draws itself (the cards, the
+  notebook) has it at the right of the tab's title. It opens that tab's real
+  pane, the same live terminal the terminal deck shows, and typing works as in
+  a live tab (a login may type). "‹ DRAWN" goes back. The address is
+  `#NAME/terminal`, so the browser's Back works on a phone. A tab with a live
+  terminal already is its terminal.
 - A pane's text follows it about once a second, in a tab no screen has open
-  too. The face never runs a pane's program a second time: it reads what
-  zellij keeps of the pane, so what you see is what the deck shows.
+  too. The face never runs a pane's program a second time: zellij is only asked
+  where each pane's process is, for the live terminal and a viewer's terminal,
+  so what you see is what the deck shows.
 - Typing needs a full login (see "Typing" below). A pane's text updates right
   after a key you press.
 

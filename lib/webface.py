@@ -98,7 +98,9 @@ def look(prof):
     crt = w.get("crt", True) is not False and name != "paper"
     return {"theme": name, "palette": {k: "#%02x%02x%02x" % v for k, v in PALETTES[name].items()},
             "crt": crt, "tabs": [t for t in (w.get("tabs") or []) if isinstance(t, str)],
-            "land": w.get("land") if isinstance(w.get("land"), str) else None}
+            "land": w.get("land") if isinstance(w.get("land"), str) else None,
+            # a viewer with no data of its own: a read-only terminal through zellij, or left out (#158)
+            "views": w.get("terminal_views", True) is not False}
 
 
 # ── the login: zellij's own ────────────────────────────────────
@@ -213,6 +215,38 @@ def rows_of(name, v, n=8):
     return out[:n]
 
 
+def leaves(panes):
+    """A tab's panes in the profile, containers opened up, in order."""
+    for p in panes or []:
+        if isinstance(p, dict) and "panes" in p:
+            yield from leaves(p["panes"])
+        elif isinstance(p, dict):
+            yield p
+
+def spec_kind(spec, prof):
+    """(program, tool, kind) of a profile pane: what it runs, and whether the
+    face draws it (deck, notes), shows its live terminal (live) or is a viewer
+    (view). From the profile alone: zellij needn't be up (#158)."""
+    import apply
+    if "dash" in spec:
+        return "phosphor", "dash", "deck"
+    if "ssh" in spec:
+        return "ssh", None, "live"
+    cmd = str(spec.get("cmd") or "").split()
+    if not cmd:
+        return os.path.basename(deckconf.shell(prof)), None, "live"
+    prog, tool = apply.program(cmd)
+    if prog == "phosphor":
+        kind = ("deck" if tool in DASH or tool in CARDS else "notes" if tool == "notes"
+                else "live" if tool in apply.KEEPS else "view")
+    else:
+        kind = "live" if apply.holds(cmd) else "view"
+    return prog, tool, kind
+
+def tab_kind(kinds):
+    return next((k for k in ("deck", "notes", "live") if k in kinds), "view")
+
+
 class Deck:
     """The deck as the face sees it, looked at every TICK seconds while a
     browser is there; `version` goes up when it changed."""
@@ -283,78 +317,102 @@ class Deck:
             out[n] = {"short": short, "why": why, "rows": rows_of(n, v)}
         return out
 
+    def match(self, specs, zpanes):
+        """The zellij pane running each profile pane, or None: by what it
+        runs, in order; what's left over by position when the counts agree."""
+        free = list(zpanes)
+        got = [None] * len(specs)
+        for i, (_, (prog, tool, _k)) in enumerate(specs):
+            for z in free:
+                zk = self.kind_of(z)
+                if (zk[0], zk[1] if zk[0] == "phosphor" else None) == (prog, tool if prog == "phosphor" else None):
+                    got[i] = z; free.remove(z); break
+        if len(specs) == len(zpanes):
+            for i in range(len(got)):
+                if got[i] is None and free:
+                    got[i] = free.pop(0)
+        return got
+
     def refresh(self):
         prof = self.prof if self.prof is not None else deckconf.load()[0]
         lk = look(prof)
-        tabs = proc.listing(self.session, "list-tabs", "-j", wait=2)
+        # the tabs are the profile's (#158); zellij is only asked where each pane's process is
+        ztabs = proc.listing(self.session, "list-tabs", "-j", wait=2) or []
         import bar
         # the deck's own chrome (the key bar, #100) is never listed, streamed or named (#152)
-        panes = [p for p in proc.listing(self.session, "list-panes", "-a", "-j", wait=2)
-                 if not p.get("is_plugin") and not bar.is_bar(p)]
-        if not tabs:
-            new = dict(self.state, up=False)
-        else:
-            import glance, notes
-            if time.time() - self.glance[0] > 10 or self.glance[1] is None:
-                try:
-                    self.glance = (time.time(), glance.payload())
-                except Exception:
-                    self.glance = (time.time(), {"status": "unknown", "fleet": {"problems": []}, "mentions": 0, "todos": 0})
-            g = self.glance[1]
-            cards = self.cards()
-            out = []
-            want = lk["tabs"]
-            for t in sorted(tabs, key=lambda t: t.get("position", 0)):
-                name = bare(t.get("name"))
-                if want and name not in want:
-                    continue
-                mine = [p for p in panes if p.get("tab_id") == t.get("tab_id")]
-                mine.sort(key=lambda p: -(p.get("pane_rows", 0) * p.get("pane_columns", 0)))
-                kinds = [self.kind_of(p) for p in mine]
-                tools = [k[1] for k in kinds if k[0] == "phosphor" and k[1]]
-                progs = [k[1] if k[0] == "phosphor" else k[0] for k in kinds if k[0]]
-                if any(x in DASH or x in CARDS for x in tools):
-                    kind = "deck"
-                elif "notes" in tools:
-                    kind = "notes"
-                elif any(k[2] for k in kinds):
-                    kind = "live"
-                else:
-                    kind = "view"
-                light = "idle"
-                if any(p.get("exited") and p.get("exit_status") not in (0, None) for p in mine):
-                    light = "bad"
-                elif t.get("has_bell_notification") or "●" in (t.get("name") or ""):
-                    light = "warn"
-                if kind == "deck":
-                    light = {"red": "bad", "amber": "warn", "green": "ok"}.get(g.get("status"), light)
-                    w = g.get("worst")
-                    last = ("%s: %s" % (w["host"], w["detail"])) if w else "all well"
-                elif kind == "notes":
-                    es = notes.entries()
-                    last = ("%s · %s" % (es[0]["kind"], es[0]["title"] or es[0]["body"][:120])) if es else "an empty notebook"
-                else:
-                    last = self.last_line(mine[0]["id"]) if mine else ""
-                out.append({"id": t.get("tab_id"), "name": name, "kind": kind, "light": light,
-                            "what": " · ".join(dict.fromkeys(progs)) or "—", "last": last,
-                            "panes": [{"id": p["id"], "prog": (k[1] if k[0] == "phosphor" else k[0]) or "shell",
-                                       "keeps": k[2], "rows": p.get("pane_content_rows"),
-                                       "cols": p.get("pane_content_columns")}
-                                      for p, k in zip(mine, kinds)]})
-            if want:
-                out.sort(key=lambda t: want.index(t["name"]))
-            alerts = [{"st": "bad" if p.get("down") else "warn", "who": p["host"], "what": p["detail"]}
-                      for p in (g.get("fleet") or {}).get("problems", [])]
-            alerts += [{"st": "warn", "who": n, "what": c["why"]} for n, c in cards.items() if c["why"]]
-            if g.get("mentions"):
-                alerts.append({"st": "warn", "who": "mentions", "what": "%d unread" % g["mentions"]})
-            es = notes.entries()[:40]
-            new = {"up": True, "session": self.session, "look": lk, "status": g.get("status"),
-                   "tabs": out, "cards": cards, "alerts": alerts,
-                   "fleet": {"ok": (g.get("fleet") or {}).get("ok", 0), "total": (g.get("fleet") or {}).get("total", 0)},
-                   "notes": [{"kind": e["kind"], "when": e["when"], "by": e["by"], "tab": e["tab"],
-                              "title": e["title"], "body": e["body"][:2000]} for e in es],
-                   "todos": g.get("todos", 0), "mentions": g.get("mentions", 0)}
+        zpanes = [p for p in (proc.listing(self.session, "list-panes", "-a", "-j", wait=2) if ztabs else []) or []
+                  if not p.get("is_plugin") and not bar.is_bar(p)]
+        up = bool(ztabs)
+        byname = {}
+        for t in sorted(ztabs, key=lambda t: t.get("position", 0)):
+            byname.setdefault(bare(t.get("name")), t)
+        import glance, notes
+        if time.time() - self.glance[0] > 10 or self.glance[1] is None:
+            try:
+                self.glance = (time.time(), glance.payload())
+            except Exception:
+                self.glance = (time.time(), {"status": "unknown", "fleet": {"problems": []}, "mentions": 0, "todos": 0})
+        g = self.glance[1]
+        cards = self.cards()
+        want = lk["tabs"]
+        out = []
+        for t in deckconf.effective_tabs(prof):
+            name = t.get("name")
+            if not isinstance(name, str) or not name or (want and name not in want) \
+                    or any(x["name"] == name for x in out):
+                continue
+            specs = [(sp, spec_kind(sp, prof)) for sp in leaves(t.get("panes"))]
+            kind = tab_kind([k[2] for _, k in specs])
+            if kind == "view" and not lk["views"]:
+                continue
+            zt = byname.get(name)
+            mine = [p for p in zpanes if zt and p.get("tab_id") == zt.get("tab_id")]
+            zs = self.match(specs, mine)
+            panes = [{"id": z["id"] if z else None,
+                      "prog": (k[1] if k[0] == "phosphor" else k[0]) or "shell",
+                      "keeps": k[2] == "live", "rows": z.get("pane_content_rows") if z else None,
+                      "cols": z.get("pane_content_columns") if z else None,
+                      "_area": (z.get("pane_rows", 0) * z.get("pane_columns", 0)) if z else -1}
+                     for (_, k), z in zip(specs, zs)]
+            panes.sort(key=lambda p: -p["_area"])     # the biggest first: the one a tab opens on
+            for p in panes:
+                del p["_area"]
+            light = "idle"
+            if any(z and z.get("exited") and z.get("exit_status") not in (0, None) for z in zs):
+                light = "bad"
+            elif zt and (zt.get("has_bell_notification") or "●" in (zt.get("name") or "")):
+                light = "warn"
+            if kind == "deck":
+                light = {"red": "bad", "amber": "warn", "green": "ok"}.get(g.get("status"), light)
+                w = g.get("worst")
+                last = ("%s: %s" % (w["host"], w["detail"])) if w else "all well"
+            elif kind == "notes":
+                es = notes.entries()
+                last = ("%s · %s" % (es[0]["kind"], es[0]["title"] or es[0]["body"][:120])) if es else "an empty notebook"
+            elif not up:
+                last = "the engine is down"
+            elif not zt:
+                last = "not in the running deck yet: phosphor apply"
+            else:
+                main = next((p for p in panes if p["id"] is not None), None)
+                last = self.last_line(main["id"]) if main else ""
+            out.append({"id": zt.get("tab_id") if zt else None, "name": name, "kind": kind, "light": light,
+                        "what": " · ".join(dict.fromkeys(p["prog"] for p in panes)) or "—", "last": last,
+                        "panes": panes})
+        if want:
+            out.sort(key=lambda t: want.index(t["name"]))
+        alerts = [{"st": "bad" if p.get("down") else "warn", "who": p["host"], "what": p["detail"]}
+                  for p in (g.get("fleet") or {}).get("problems", [])]
+        alerts += [{"st": "warn", "who": n, "what": c["why"]} for n, c in cards.items() if c["why"]]
+        if g.get("mentions"):
+            alerts.append({"st": "warn", "who": "mentions", "what": "%d unread" % g["mentions"]})
+        es = notes.entries()[:40]
+        new = {"up": up, "session": self.session, "look": lk, "status": g.get("status"),
+               "tabs": out, "cards": cards, "alerts": alerts,
+               "fleet": {"ok": (g.get("fleet") or {}).get("ok", 0), "total": (g.get("fleet") or {}).get("total", 0)},
+               "notes": [{"kind": e["kind"], "when": e["when"], "by": e["by"], "tab": e["tab"],
+                          "title": e["title"], "body": e["body"][:2000]} for e in es],
+               "todos": g.get("todos", 0), "mentions": g.get("mentions", 0)}
         with self.cond:
             if new != self.state:
                 self.state, self.version = new, self.version + 1

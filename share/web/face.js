@@ -47,8 +47,11 @@
   }
   setInterval(tick, 1000); tick();
 
-  // ── which tab: the address says (#NAME), so Back works on a phone ──
-  function wanted() { return decodeURIComponent(location.hash.slice(1)); }
+  // ── which tab: the address says (#NAME, #NAME/terminal for its real
+  // pane), so Back works on a phone ──
+  function wanted() { return decodeURIComponent(location.hash.slice(1).split("/")[0]); }
+  function terminal() { return location.hash.slice(1).split("/")[1] === "terminal"; }
+  function drawn(t) { return t.kind === "deck" || t.kind === "notes"; }   // the web draws it: a door down to its pane
   function narrow() { return window.matchMedia("(max-width: 759px)").matches; }
   function current() {
     if (!state || !state.tabs.length) return null;
@@ -95,7 +98,7 @@
       r.append(el("span", a.st, a.st === "bad" ? "✗" : "!"), el("span", "", a.who), el("span", "what", a.what));
       ab.append(r);
     }
-    $("link").textContent = state.up ? "" : "the deck isn't running: it comes back on its own within a minute";
+    $("link").textContent = state.up ? "" : "the engine is down: live terminals come back with it, on their own within a minute";
   }
 
   // ── a tab drawn natively: SYS from the cards ────────────────
@@ -375,13 +378,21 @@
     const panes = t.panes || [];
     if (!panes.length) { v.append(el("p", "empty", "no pane in this tab")); return; }
     if (!panes.some((p) => p.id === paneId) || paneTab !== t.name) { stopPane(); }
-    const want = paneId != null ? paneId : panes[0].id;
+    const first = panes.find((p) => p.id != null);
+    if (!first) {           // the profile has it; zellij, the engine behind live panes, doesn't (#158)
+      stopPane();
+      v.append(el("p", "empty", state.up ? "this tab isn't in the running deck yet: phosphor apply brings it"
+                                          : "the engine is down: this pane comes back when the deck does"));
+      return;
+    }
+    const want = paneId != null ? paneId : first.id;
     if (panes.length > 1) {
       const bar = el("div", "panes"); bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "Panes");
       for (const p of panes) {
         const b = el("button", "", p.prog + (p.keeps ? " ✎" : ""));
         b.type = "button";
         b.setAttribute("aria-pressed", String(p.id === want));
+        if (p.id == null) { b.disabled = true; b.title = "not running"; }
         b.addEventListener("click", () => { stopPane(); paneId = p.id; render(true); });
         bar.append(b);
       }
@@ -439,19 +450,28 @@
     if (!force && viewKeyOf(cur) === viewKey) return;
     refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
-    if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; return; }
+    if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = true; return; }
+    const low = drawn(cur) && terminal();
+    const dn = $("down");     // every tab the web draws has a door down to its real pane, and back
+    dn.hidden = !drawn(cur);
+    dn.textContent = low ? "‹ DRAWN" : "TERMINAL ›";
+    dn.href = "#" + encodeURIComponent(cur.name) + (low ? "" : "/terminal");
+    dn.title = low ? "back to the view the web draws" : "this tab's real pane, the one the terminal deck shows";
     $("tab-name").textContent = cur.name;
     $("tab-where").textContent = {deck: "drawn from the deck's cards", notes: "the deck's notebook",
                                   live: cur.what + (canType ? "" : " · read-only here"), view: cur.what}[cur.kind] || cur.what;
     document.title = cur.name + " · Phosphor";
-    if (cur.kind === "deck") { stopPane(); deckView(v); }
+    if (low) { $("tab-where").textContent = "its pane in the terminal deck"; paneView(v, cur); }
+    else if (cur.kind === "deck") { stopPane(); deckView(v); }
     else if (cur.kind === "notes") { stopPane(); notesView(v); }
     else paneView(v, cur);
     viewKey = viewKeyOf(cur);              // after: paneView may have just picked the pane
   }
   function viewKeyOf(cur) {
-    return !cur ? "" : JSON.stringify([cur.name, cur.kind,
-      cur.kind === "deck" ? [state.cards, state.fleet] : cur.kind === "notes" ? state.notes
+    const low = drawn(cur || {}) && terminal();
+    return !cur ? "" : JSON.stringify([cur.name, cur.kind, low, state.up,
+      low ? [cur.panes.map((p) => [p.id, p.prog, p.keeps]), paneId, canType]
+        : cur.kind === "deck" ? [state.cards, state.fleet] : cur.kind === "notes" ? state.notes
         : [cur.panes.map((p) => [p.id, p.prog, p.keeps]), paneId, canType]]);
   }
   window.addEventListener("hashchange", () => render(true));

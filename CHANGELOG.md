@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.10 — Web face tabs from the profile
+
+- **The web face's tabs come from the profile, and it shows them with the engine down (#158).** The tabs are the deck's tabs, then tabs.d's, filtered and ordered by `[screens.web] tabs`. When the deck's zellij session is down, the cards and the notebook still show; a tab with a live terminal says "the engine is down" and comes back with the deck. A profile tab the running deck doesn't have yet says so (`phosphor apply` brings it). Tabs you open by hand in the terminal deck, but not in the profile, no longer show in the web.
+- **A "TERMINAL ›" door on the cards and the notebook (#158).** It opens that tab's real pane, the same live terminal the terminal deck shows; "‹ DRAWN" goes back. Its address is `#NAME/terminal`, so Back works on a phone.
+- **`[screens.web] terminal_views` (#158, default true).** A viewer with no data of its own (btop, ctop, yazi...) shows as a read-only terminal through the engine. `false` leaves those tabs out of the web.
+
 ## 2.9.9 — the web face: the hidden seat reverted
 
 - **The web face no longer sits a hidden screen on the deck's tabs (#155, reverted).** 2.9.8 made the browser a zellij client of its own so a pane was laid out at its size; that ties the web to the terminal deck, the opposite of where it's going (#143): viewers like btop get drawn from data, and only a pane that keeps something (a shell, an assistant) is a terminal. Panes are drawn as in 2.9.7 again.

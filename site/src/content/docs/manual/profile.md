@@ -587,6 +587,7 @@ kind: it never gets a zellij session of its own. Its keys:
 | land | the first | the tab a wide screen opens on |
 | theme | the deck's | p31, p3, p4, ega, paper |
 | crt | true | scanlines and a vignette; false turns them off; paper has none |
+| terminal_views | true | a viewer with no data of its own (btop, ctop, yazi...) shows as a read-only terminal through the engine; false leaves those tabs out of the web |
 
     [screens.web]
     tabs  = ["SYS", "CHAT", "NOTES"]
