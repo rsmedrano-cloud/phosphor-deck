@@ -3,5 +3,7 @@
   "tests/fleet-keys-check.py": "--live: 4 of 5 saves were the a step timing out (tab or its list), 1 the Esc; since the waits read dump-screen and a's need is split, a save names which half",
   "tests/adjutant-width-check.py": "'12 cols with a message: a line 14 wide' failed once on CI (release 2.8.5, pipeline 3095957831), never locally (5 runs); likely the last read ending inside an escape, stripped since",
   "tests/ask-key-check.py": "#132's step ('nothing is left over it') waits for the count now and never failed in 32 runs at ~3x check.sh's load; there (16 at once on 8 cores + 4 CPU burners, 26/32) the ASK screen and its answers still time out now and then, as #113's tap screens",
-  "tests/fleet-updates-check.py": "'the first poll doesn't wait for the count' failed once inside check.sh (2026-12-04, during #116), passed 3 of 3 alone right after; a timing step under check.sh's load"
+  "tests/fleet-updates-check.py": "'the first poll doesn't wait for the count' failed once inside check.sh (2026-12-04, during #116), passed 3 of 3 alone right after; a timing step under check.sh's load",
+  "tests/edit-check.py": "failed once on the zellij job (pipeline 3175433979, dev e4c321d, a web-face-only change): every check from 'saving reloads the tab as it was drawn' on, as if the probe stopped answering; passed locally on the same commit",
+  "tests/webface-check.py": "'every key in the list is zellij's (32-)' failed once inside check.sh (release 2.9.7's run, 2026-12-09): the 32-key send-keys hit its 8 s timeout under load; passed 3 of 3 alone and in the check.sh run before it"
 }

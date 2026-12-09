@@ -28,15 +28,18 @@ drawn for a browser, and you can type into the pane a tab shows. What you type
 goes only to that pane: no other screen moves, and no tab changes focus, even
 in a tab no screen has open.
 
-- **On a computer** (a mouse and a real keyboard): click the pane, or Tab to
-  it, and type. Every key goes to the pane as you press it, like a terminal:
+- **On a computer** (a mouse and a real keyboard): rest the pointer on the
+  pane (no click needed), click it, or Tab to it, and type. Pointing at it
+  never takes the keys from another field you're typing in (the login, a
+  search), and moving the pointer off it doesn't stop it, so a nudge of the
+  mouse drops no keys. Every key goes to the pane as you press it, like a terminal:
   letters (dead keys, compose and IME work), Enter, Backspace, Delete, Insert,
   the arrows, Home, End, PageUp, PageDown, Esc, Tab, Shift+Tab, Ctrl+letter,
   Ctrl+Left and Ctrl+Right, Alt+letter, F1 to F12. Ctrl+V pastes; each line of a
   multi-line paste is sent with Enter. Drag to select text; Ctrl+C with text
   selected copies it instead of sending ^C. Ctrl+Shift+letter stays the
   browser's. Click outside the pane to stop. A line under the pane says whether
-  it's taking keys: "click the pane to type into it", or "typing into the pane ·
+  it's taking keys: "point at the pane to type into it", or "typing into the pane ·
   every key goes to it · click outside to stop". Fast typing goes in a few
   requests, in order.
 - **On a phone or a touch screen:** under the text there's a line to type into

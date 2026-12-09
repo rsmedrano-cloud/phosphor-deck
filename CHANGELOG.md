@@ -6,6 +6,11 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.7 — the web face: hover to type, no key bar as a pane
+
+- **On a computer, pointing at the pane is enough to type (#157).** Rest the mouse on a tab's pane and it takes your keys, no click needed. It never takes them from another field you're typing in (the login, a search), and moving the mouse off the pane doesn't stop it: click elsewhere to stop. Phones and touch screens are unchanged.
+- **The web face no longer shows the deck's key bar as a pane (#152).** A tab with the bar listed it as a second pane (`bash` · `bar`) and its text showed up in the tab's summary; the face now leaves the bar out everywhere.
+
 ## 2.9.6 — the web face types like a terminal on a computer
 
 - **Typing on a computer goes straight into the pane (#151).** Click a pane (or Tab to it) and type: every key goes to it as you press it, like a terminal, so Enter, arrows, Tab, Ctrl+letter, F1–F12 and paste all work. Drag selects text, and Ctrl+C copies a selection. Click outside the pane to stop. Phones and touch screens keep the line and key row from 2.9.5.

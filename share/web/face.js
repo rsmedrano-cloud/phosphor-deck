@@ -315,8 +315,12 @@
     if (/^F([1-9]|1[0-2])$/.test(k)) return k;
     return NAMED[k] || null;
   }
+  function busy(a, sink) {                         // another field someone is typing in
+    return !!a && a !== sink && (a.isContentEditable || a.tagName === "TEXTAREA" || a.tagName === "SELECT" ||
+      (a.tagName === "INPUT" && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/i.test(a.type)));
+  }
   function direct(term, p) {
-    const hint = el("p", "hint small", "click the pane to type into it");
+    const hint = el("p", "hint small", "point at the pane to type into it");
     const why = el("p", "warn small"); why.setAttribute("role", "alert");
     const sink = el("textarea", "sink");
     sink.setAttribute("aria-label", "Keys for the pane: each one goes to it as you press it");
@@ -344,7 +348,7 @@
     const on = (yes) => {
       term.classList.toggle("typing", yes);
       hint.textContent = yes ? "typing into the pane · every key goes to it · click outside to stop"
-                             : "click the pane to type into it";
+                             : "point at the pane to type into it";
     };
     sink.addEventListener("focus", () => on(true));
     sink.addEventListener("blur", () => on(false));
@@ -355,6 +359,13 @@
     term.addEventListener("mouseup", () => {       // a click types; a drag selects, to copy
       pressed = false;
       if (getSelection().isCollapsed) sink.focus({preventScroll: true});
+    });
+    // resting the pointer on it is enough (#157); leaving it isn't, so a nudge
+    // of the mouse never drops keys mid-word: a click elsewhere stops
+    term.addEventListener("pointerenter", (e) => {
+      if (e.pointerType !== "mouse" || e.buttons || !getSelection().isCollapsed) return;
+      if (busy(document.activeElement, sink)) return;    // never steals typing from the login, a search
+      sink.focus({preventScroll: true});
     });
     term.classList.add("takes");
     return [sink, hint, why];

@@ -14,7 +14,8 @@ of their own; the only processes it stops are the ones it started:
   they do directly, a websocket handshake included.
 - /face/api/state lists the tabs with their kind: a deck card tool drawn
   natively, the notebook, a viewer, a shell that keeps something; a
-  viewer's last line is what it shows.
+  viewer's last line is what it shows; the deck's bar, in every tab, is
+  never listed nor named (#152).
 - /face/api/events pushes the state; /face/api/pane/ID streams what the
   pane shows and keeps up with it, even in a tab no screen has open
   (#150), and the pane's program runs as many times as before.
@@ -46,6 +47,9 @@ PROFILE = '''
 [deck]
 session = "%s"
 web = true
+
+[bar]
+enabled = true
 
 [[hosts]]
 name = "box"
@@ -227,6 +231,14 @@ try:
         need("so does a program apply doesn't know", (tabs.get("TICK") or {}).get("kind") == "live")
         need("a viewer's last line is what it shows", "tick-" in (tabs.get("TICK") or {}).get("last", ""),
              (tabs.get("TICK") or {}).get("last"))
+        # every tab has the deck's bar (#100): the face never lists or names it (#152)
+        raw = [p for p in z.listing("list-panes", "-a", "-j") if not p["is_plugin"]]
+        import bar
+        need("the probe's tabs do have a bar", sum(1 for p in raw if bar.is_bar(p)) >= 5, len(raw))
+        need("no tab lists the bar as a pane, nor names it",
+             all(len(t["panes"]) == 1 and all(p["prog"] != "bar" for p in t["panes"]) and "bar" not in t["what"].split(" · ")
+                 for t in s.get("tabs", [])),
+             [(t["name"], t["what"], [p["prog"] for p in t["panes"]]) for t in s.get("tabs", [])])
         need("the look is the deck's theme", (s.get("look") or {}).get("palette", {}).get("bg", "").startswith("#"))
 
         text = sse(FACEP, "/face/api/events", cookie, lambda t: "event: state" in t and "\n\n" in t.split("event: state", 1)[1])

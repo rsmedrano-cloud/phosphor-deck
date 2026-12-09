@@ -287,8 +287,10 @@ class Deck:
         prof = self.prof if self.prof is not None else deckconf.load()[0]
         lk = look(prof)
         tabs = proc.listing(self.session, "list-tabs", "-j", wait=2)
+        import bar
+        # the deck's own chrome (the key bar, #100) is never listed, streamed or named (#152)
         panes = [p for p in proc.listing(self.session, "list-panes", "-a", "-j", wait=2)
-                 if not p.get("is_plugin")]
+                 if not p.get("is_plugin") and not bar.is_bar(p)]
         if not tabs:
             new = dict(self.state, up=False)
         else:
