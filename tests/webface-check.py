@@ -257,6 +257,52 @@ try:
         need("a pane of no tab the face shows isn't streamed",
              req(FACEP, "GET", "/face/api/pane/9999", headers=C)[0] == 404)
 
+        # typing into a pane, from the face only, with a login that may type (#147)
+        import webface
+        T = dict(C, **{"Content-Type": "application/json", "X-Phosphor-Face": "type", "Origin": "http://127.0.0.1:%d" % FACEP,
+                       "Host": "127.0.0.1:%d" % FACEP})
+        def typed(pid, body, headers=T):
+            return req(FACEP, "POST", "/face/api/pane/%s/keys" % pid, json.dumps(body).encode(), headers)[0]
+        me = req(FACEP, "GET", "/face/api/me", headers=C)
+        need("a full token's login may type", me[0] == 200 and json.loads(me[2]).get("types") is True, me[2])
+        sh = ((tabs.get("SH") or {}).get("panes") or [{}])[0].get("id")
+        seats = z.clients()
+        need("typing in a pane of a tab no screen has open reaches it",
+             typed(sh, {"text": "echo face-typed-$((6*7))", "keys": ["Enter"]}) == 200)
+        text = sse(FACEP, "/face/api/pane/%s" % sh, cookie, lambda t: "face-typed-42" in t, secs=15)
+        need("what was typed runs there, and the pane's stream shows it", "face-typed-42" in text, text[-300:])
+        need("text that starts with a dash is text", typed(sh, {"text": "-x"}) == 200 and typed(sh, {"keys": ["Ctrl c"]}) == 200)
+        need("no other screen moved: the probe's client is where it was", seats and z.clients() == seats,
+             (seats, z.clients()))
+        need("no typing without the face's header", typed(sh, {"text": "x"}, dict(T, **{"X-Phosphor-Face": ""})) == 403)
+        need("nor as a form", req(FACEP, "POST", "/face/api/pane/%s/keys" % sh, b"text=x",
+                                  dict(T, **{"Content-Type": "application/x-www-form-urlencoded"}))[0] == 403)
+        need("nor from another site", typed(sh, {"text": "x"}, dict(T, Origin="https://elsewhere.example")) == 403)
+        need("nor without a login", typed(sh, {"text": "x"}, {k: v for k, v in T.items() if k != "Cookie"}) == 401)
+        need("only keys from the list", typed(sh, {"keys": ["Ctrl Alt Delete"]}) == 400)
+        need("control characters go as keys, never as text", typed(sh, {"text": "\x1b[2J"}) == 400)
+        need("nothing is nothing", typed(sh, {}) == 400)
+        need("only into a pane the face shows", typed(9999, {"text": "x"}) == 404)
+        need("typing is a POST", req(FACEP, "GET", "/face/api/pane/%s/keys" % sh, headers=C)[0] == 405)
+        need("and the rest stays read-only", req(FACEP, "POST", "/face/api/state", b"{}", T)[0] == 405)
+        # every key the face offers is one zellij knows (TICK's loop is done with: Ctrl c ends it)
+        st, _, body, _ = req(FACEP, "POST", "/face/api/pane/%s/keys" % pane, json.dumps({"keys": list(webface.KEYS)}).encode(), T)
+        need("every key in the list is zellij's", st == 200, body[:300])
+        # a read-only token watches
+        out = subprocess.run([Z, "--config", z.config, "web", "--create-read-only-token"], env=env,
+                             capture_output=True, text=True)
+        m = re.search(r"token(?:_\d+)?:\s*(\S+)", out.stdout + out.stderr)
+        st, _, body, raw = req(FACEP, "POST", "/command/login",
+                               json.dumps({"auth_token": m.group(1) if m else "", "remember_me": True}).encode(),
+                               {"Content-Type": "application/json"})
+        ro = next((v for k, v in raw if k.lower() == "set-cookie" and "session_token=" in v), "").split(";")[0]
+        need("a read-only token logs in", st == 200 and ro, (st, out.stdout[-120:], body[:80]))
+        need("and sees the deck", req(FACEP, "GET", "/face/api/state", headers={"Cookie": ro})[0] == 200)
+        me = req(FACEP, "GET", "/face/api/me", headers={"Cookie": ro})
+        need("but may not type", me[0] == 200 and json.loads(me[2]).get("types") is False, me[2])
+        need("and its typing is refused", typed(sh, {"text": "x"}, dict(T, Cookie=ro)) == 403)
+        need("a store the face can't read types nothing", webface.watches_only("x", db=os.path.join(z.home, "no.db")))
+
         # [screens.web]: which tabs, in which order; no session of its own
         prof = open(env["PHOSPHOR_PROFILE"]).read() + '\n[screens.web]\ntabs = ["SH", "TICK"]\ntheme = "p3"\ncrt = false\n'
         open(env["PHOSPHOR_PROFILE"], "w").write(prof)

@@ -443,7 +443,7 @@
   you're actually holding onto this machine -- an AI assistant running in a pane here can then
   read it directly. Run bare on a terminal, the QR gets a screen of its own and, once the file
   lands, `y` opens it in yazi. See clipboard.
-- `phosphor web on|off|status [--json]|token|tokens [--json]|revoke NAME` — the deck in a browser, tailnet only: the face (the tabs, read-only) at the same address, with the live terminal behind it. `on` publishes the face and starts its server, `off` stops it; `on` and `token` say to tick "Remember me" in zellij's login box for the live terminal. `tokens` lists the login tokens (names and dates, never the secrets), `revoke NAME` logs out every browser that token let in. `serve [--port N]` is what the `phosphor-web.service` unit runs; nobody runs it by hand.
+- `phosphor web on|off|status [--json]|token [--read-only]|tokens [--json]|revoke NAME` — the deck in a browser, tailnet only: the face (the tabs, and typing into their panes) at the same address, with the live terminal behind it. `on` publishes the face and starts its server, `off` stops it; `on` and `token` say to tick "Remember me" in zellij's login box for the live terminal. `token --read-only` makes a login that can watch the face but not type. `tokens` lists the login tokens (names and dates, never the secrets), `revoke NAME` logs out every browser that token let in. `serve [--port N]` is what the `phosphor-web.service` unit runs; nobody runs it by hand.
 - `phosphor path PATH` — `~/fleet/x/y` → `host:/y`.
 - `phosphor tail HOST [SERVICE]` — stream a fleet host's logs: `journalctl -f` with no `SERVICE`,
   `journalctl -f -u SERVICE` for a bare name or `systemd/NAME`, `docker logs -f` or `podman logs

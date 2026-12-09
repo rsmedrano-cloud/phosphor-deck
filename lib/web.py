@@ -11,12 +11,14 @@ funnel (that would be the internet). Two locks: the tailnet and the token.
     phosphor web status      what's running and where
     phosphor web status --json   the same, for scripts and the deck's card
     phosphor web token       a new login token (shown once, revocable)
+    phosphor web token --read-only   one that watches: it can't type (#147)
     phosphor web tokens [--json]   the login tokens there are (names, not secrets)
     phosphor web revoke NAME       revoke one: every browser it let in is out
     phosphor web serve       the face itself (phosphor-web.service runs it)
 
-The address opens the face (#145): the deck's tabs drawn for a browser,
-read-only, with zellij's web client behind it at /SESSION for typing.
+The address opens the face (#145): the deck's tabs drawn for a browser, and
+typing into the pane it shows (#147) with a token that isn't read-only;
+zellij's web client is behind it at /SESSION.
 Both use zellij's login; lib/webface.py has the rest.
 
 In the login box tick "Remember me": that browser then stays in for zellij's
@@ -132,7 +134,7 @@ def face_on():
         time.sleep(0.25)
     ok = face_up()
     print(row(OK if ok else BAD, "the face", "127.0.0.1:8083" if ok else (r.stderr.strip()[:60] or "didn't start"),
-              note="the deck's tabs, read-only" if ok else "journalctl --user -u " + webface.UNIT))
+              note="the deck's tabs, and typing in them" if ok else "journalctl --user -u " + webface.UNIT))
     return ok
 
 def show_url(prof):
@@ -161,10 +163,12 @@ def set_flag(on):
     err = deckconf.write_profile(new, expect=text, p=p)
     if err: raise RuntimeError(err)
 
-def token():
-    r = zj("web", "--create-token")      # 0.45 refuses --token-name alongside it
+def token(read_only=False):
+    # 0.45 refuses --token-name alongside it
+    r = zj("web", "--create-read-only-token" if read_only else "--create-token")
     out = (r.stdout + r.stderr).strip()
-    print(row(OK if r.returncode == 0 else BAD, "login token", "shown once, keep it somewhere safe"))
+    print(row(OK if r.returncode == 0 else BAD, "login token", "shown once, keep it somewhere safe",
+              note="read-only: it watches, it can't type" if read_only else ""))
     for l in out.splitlines():
         print("    " + PH + l + RST)
     words = re.findall(r"[A-Za-z0-9_-]{16,}", out)
@@ -321,7 +325,7 @@ def status(as_json=False):
     print(row(OK if st["server"] else dot, "web server", "running on 127.0.0.1" if st["server"] else "stopped",
               note="zellij's: the live terminal"))
     print(row(OK if st["face"] else dot, "the face", "running on 127.0.0.1:8083" if st["face"] else "stopped",
-              note="the deck's tabs, read-only"))
+              note="the deck's tabs, and typing in them"))
     if st["published"] and not st["face_published"]:
         print(row(WARN, "address", "opens zellij directly, not the face", note="phosphor web on points it at the face"))
     print(row(OK if st["flag"] else dot, "profile", "web = %s" % ("true" if st["flag"] else "false")))
@@ -367,7 +371,8 @@ def main():
         return r
     yes = "--yes" in args or "-y" in args
     as_json = "--json" in args
-    args = [a for a in args if a not in ("--yes", "-y", "--json")]
+    read_only = "--read-only" in args
+    args = [a for a in args if a not in ("--yes", "-y", "--json", "--read-only")]
     cmd = (args or ["status"])[0]
     if cmd == "on":
         return on(yes=yes)
@@ -388,9 +393,9 @@ def main():
             return 2
         return webface.serve(port_, up, opt("--session", None))
     if cmd not in ("off", "token"):
-        print("usage: phosphor web [on|off|status|token|tokens|revoke NAME|serve] [--yes] [--json]", file=sys.stderr)
+        print("usage: phosphor web [on|off|status|token [--read-only]|tokens|revoke NAME|serve] [--yes] [--json]", file=sys.stderr)
         return 2
-    return {"off": off, "token": token}[cmd]()
+    return off() if cmd == "off" else token(read_only)
 
 if __name__ == "__main__":
     sys.exit(main() or 0)

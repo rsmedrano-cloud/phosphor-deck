@@ -1,11 +1,12 @@
-// The deck's face in a browser (lib/webface.py, #145). Read-only: it draws
+// The deck's face in a browser (lib/webface.py, #145). It draws
 // /face/api/state, follows /face/api/events, and shows a pane's text from
-// /face/api/pane/ID. Typing happens in the live terminal, zellij's own web
-// client at /SESSION, behind the same login.
+// /face/api/pane/ID. With a login that may type (/face/api/me), what you
+// type under a pane goes to that pane only (/face/api/pane/ID/keys, #147):
+// no other screen moves.
 "use strict";
 (function () {
   const $ = (id) => document.getElementById(id);
-  let state = null, events = null, pane = null, paneId = null, paneTab = null;
+  let state = null, events = null, pane = null, paneId = null, paneTab = null, canType = false;
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -217,6 +218,55 @@
     const size = Math.max(12, Math.min(22, (term.clientWidth - 4) / (Math.max(cols, 40) * per)));
     term.style.fontSize = size.toFixed(1) + "px";
   }
+  // ── typing into the pane it shows (#147) ──────────────────────
+  const KEYROW = [["Esc", "Esc"], ["Tab", "Tab"], ["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"],
+                  ["⌫", "Backspace"], ["^C", "Ctrl c"], ["^D", "Ctrl d"]];
+  const PHYS = {Escape: "Esc", Tab: "Tab", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+                Backspace: "Backspace", PageUp: "PageUp", PageDown: "PageDown"};
+  async function typeInto(id, text, keys, why) {
+    try {
+      const r = await fetch("/face/api/pane/" + id + "/keys", {method: "POST", credentials: "same-origin",
+        headers: {"Content-Type": "application/json", "X-Phosphor-Face": "type"}, body: JSON.stringify({text, keys})});
+      if (r.status === 401) { out(); return false; }
+      if (!r.ok) {
+        let m = {}; try { m = await r.json(); } catch (_) { /* not JSON */ }
+        why.textContent = m.error || "the deck said " + r.status;
+        return false;
+      }
+      why.textContent = "";
+      return true;
+    } catch (_) { why.textContent = "the deck isn't answering"; return false; }
+  }
+  function typeBar(p) {
+    const f = el("form", "type"); f.setAttribute("aria-label", "Type into " + p.prog);
+    const why = el("p", "warn small"); why.setAttribute("role", "alert");
+    const row = el("div", "keys");
+    for (const [label, key] of KEYROW) {
+      const b = el("button", "", label);
+      b.type = "button"; b.setAttribute("aria-label", key);
+      b.addEventListener("mousedown", (e) => e.preventDefault());   // the input keeps the focus: the phone's keyboard stays up
+      b.addEventListener("click", () => typeInto(p.id, "", [key], why));
+      row.append(b);
+    }
+    const line = el("div", "line");
+    const inp = el("input");
+    inp.type = "text"; inp.autocomplete = "off"; inp.spellcheck = false; inp.placeholder = "type here · Enter sends it";
+    inp.setAttribute("autocapitalize", "off"); inp.setAttribute("autocorrect", "off"); inp.setAttribute("enterkeyhint", "send");
+    inp.setAttribute("aria-label", "Text for the pane; Enter sends it with Enter");
+    inp.addEventListener("keydown", (e) => {      // a real keyboard: with nothing typed, its keys go straight to the pane
+      if (inp.value || e.altKey || e.metaKey) return;
+      const key = e.ctrlKey ? ({c: "Ctrl c", d: "Ctrl d", l: "Ctrl l", r: "Ctrl r", z: "Ctrl z"})[e.key] : PHYS[e.key];
+      if (key) { e.preventDefault(); typeInto(p.id, "", [key], why); }
+    });
+    const go = el("button", "", "⏎"); go.type = "submit"; go.setAttribute("aria-label", "Send with Enter");
+    line.append(inp, go);
+    f.append(line, row, why);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (await typeInto(p.id, inp.value, ["Enter"], why)) inp.value = "";
+    });
+    return f;
+  }
   function stopPane() { if (pane) { pane.close(); pane = null; } paneId = null; }
   function paneView(v, t) {
     const panes = t.panes || [];
@@ -234,10 +284,11 @@
       }
       v.append(bar);
     }
-    const term = el("pre", "term"); term.setAttribute("aria-label", "What the pane shows, read-only");
+    const term = el("pre", "term"); term.setAttribute("aria-label", "What the pane shows" + (canType ? "" : ", read-only"));
     term.append(el("div", "mute", "reading the pane…"));
     v.append(term);
     const p = panes.find((p) => p.id === want) || panes[0];
+    if (canType) v.append(typeBar(p));
     if (paneId === p.id && pane) { if (pane.last) draw(term, pane.last, p); pane.term = term; return; }
     paneId = p.id; paneTab = t.name;
     pane = new EventSource("/face/api/pane/" + p.id);
@@ -283,7 +334,7 @@
     if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; return; }
     $("tab-name").textContent = cur.name;
     $("tab-where").textContent = {deck: "drawn from the deck's cards", notes: "the deck's notebook",
-                                  live: cur.what + " · read-only here", view: cur.what}[cur.kind] || cur.what;
+                                  live: cur.what + (canType ? "" : " · read-only here"), view: cur.what}[cur.kind] || cur.what;
     document.title = cur.name + " · Phosphor";
     if (cur.kind === "deck") { stopPane(); deckView(v); }
     else if (cur.kind === "notes") { stopPane(); notesView(v); }
@@ -293,7 +344,7 @@
   function viewKeyOf(cur) {
     return !cur ? "" : JSON.stringify([cur.name, cur.kind,
       cur.kind === "deck" ? [state.cards, state.fleet] : cur.kind === "notes" ? state.notes
-        : [cur.panes.map((p) => [p.id, p.prog, p.keeps]), paneId]]);
+        : [cur.panes.map((p) => [p.id, p.prog, p.keeps]), paneId, canType]]);
   }
   window.addEventListener("hashchange", () => render(true));
   window.addEventListener("resize", () => { if (pane && pane.term && pane.term.cols) fit(pane.term, pane.term.cols); });
@@ -328,6 +379,8 @@
     if (r.status === 401) { out(); return; }
     if (!r.ok) { setTimeout(start, 5000); return; }
     state = await r.json();
+    try { canType = !!(await (await fetch("/face/api/me", {credentials: "same-origin"})).json()).types; }
+    catch (_) { canType = false; }
     document.body.classList.remove("out");
     $("login").hidden = true;
     render(true);

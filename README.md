@@ -12,7 +12,7 @@ half-typed message still in the box.
 
 The only thing you carry is one command. No launcher, no apps to open and
 close: a handful of tabs, arranged once, with the tools you actually use.
-A browser can show the same tabs read-only, on your tailnet
+A browser can show the same tabs, and type into them, on your tailnet
 (`phosphor web on`). Everything is text, every tool a static binary.
 
 ```

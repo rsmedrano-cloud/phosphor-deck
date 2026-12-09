@@ -111,7 +111,7 @@ for the details; this is the tour.
   digest, the adjutant), and `[alerts]` in the profile moves those lines,
   for every host or for one.
 - **In a browser too, if you want.** `phosphor web on` publishes the deck's tabs
-  as a read-only face, and the live terminal behind it, with `tailscale serve`:
+  as a face you can look at and type into, and the live terminal behind it, with `tailscale serve`:
   HTTPS, only your tailnet's devices, plus a login token. It installs on a phone
   like an app. Off by default; never on the internet.
 - **Your ssh tunnels, always up.** Hosts in `~/.ssh/config` with `LocalForward`
@@ -442,7 +442,7 @@ more depth on every one of these.
 | `phosphor clip` | a file or a pipe onto your device's clipboard; `--save` the other way |
 | `phosphor send` | one real file, as a one-time link and QR; any size, gone once it's downloaded |
 | `phosphor receive` | the other way: a one-time upload link, into `~/received` |
-| `phosphor web` | on / off / status / token / tokens / revoke: the deck's tabs in a browser (read-only), tailnet only |
+| `phosphor web` | on / off / status / token [--read-only] / tokens / revoke: the deck's tabs in a browser (typing too), tailnet only |
 | `phosphor path` | turns `~/fleet/x/y` into `host:/y` |
 | `phosphor tail HOST [SVC]` | stream a fleet host's journalctl/docker/podman logs, reconnecting on its own |
 | `phosphor triage [HOST]` | a diagnostic snapshot of a host, piped straight to phosphor ask; no HOST: picks from what's flagged (or any host) |

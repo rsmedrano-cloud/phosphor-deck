@@ -6,6 +6,7 @@ Optional, off by default, and only inside your tailnet — never the internet.
     phosphor web off         # unpublish and stop the web server, checking each step
     phosphor web status      # what really runs, not just what the profile says
     phosphor web token       # a new login token (shown once)
+    phosphor web token --read-only   # a login that watches the face, but can't type
     phosphor web tokens      # the login tokens there are (names and dates, never the secrets)
     phosphor web revoke NAME # revoke one: every browser it let in is out at once
 
@@ -18,8 +19,12 @@ and its tokens live.
 ## The face
 
 What you open at `https://<brain>.<tailnet>.ts.net:8443` is the deck's tabs,
-drawn for a browser. It is read-only: you look, you don't press keys that run
-things.
+drawn for a browser, and you can type into the pane a tab shows. Under the
+text there's a line to type into (Enter sends it) and a row of keys (Esc, Tab,
+arrows, Backspace, ^C, ^D). What you type goes only to that pane: no other
+screen moves, and no tab changes focus, even in a tab no screen has open. With
+a real keyboard and nothing typed yet, Esc, Tab, the arrows, Backspace, PageUp,
+PageDown and Ctrl-C, D, L, R, Z go straight to the pane.
 
 - **A wide screen** (a laptop, a desktop) gets a rail on the left: the deck's
   tabs, each with its name, what runs in it, a light and its last line. Above
@@ -36,8 +41,8 @@ things.
 - A pane's text follows it about once a second, in a tab no screen has open
   too. The face never runs a pane's program a second time: it reads what
   zellij keeps of the pane, so what you see is what the deck shows.
-- To type, open the live terminal (below) yourself. Typing inside the face
-  comes later.
+- Typing needs a full login (see "Typing" below). A pane's text updates right
+  after a key you press.
 
 **Looks.** The face uses the deck's theme (`theme` in `[screens.web]`, or the
 deck's own). It uses VT323 when the device has it installed, and the system's
@@ -49,8 +54,8 @@ in the profile turns them off for everyone who opens the face.
 **Install it.** On a phone, the browser's "Add to home screen" (or "Install app")
 makes the face an app that opens full screen.
 
-**Limits in phase one:** read-only. No MIC, no ASK, no taps that run something,
-and no editing tabs.
+**Limits in phase one:** no MIC, no ASK, no buttons that run something, and no
+editing tabs.
 
 ## The live terminal
 
@@ -74,6 +79,11 @@ has the tick box: tick "Remember me" there too. Without it zellij keeps that
 browser's login for 5 minutes only.
 
 Without a valid login the page shows only the login box. The deck's data is never sent to a browser that isn't logged in.
+
+**Typing:** a login made with `phosphor web token --read-only` can watch the
+face but not type. The face reads zellij's token store to tell the two apart;
+if it can't tell, it refuses to type. Typing is accepted only from the face's
+own page: a request from another site is refused.
 
 **Colors:** `phosphor gen` writes the deck's palette into zellij's config.kdl
 (between the PHOSPHOR WEB markers, only where the deck keeps its keys; a

@@ -2,7 +2,8 @@
 
 `phosphor web on` runs it (the user unit phosphor-web.service) on
 127.0.0.1:8083 and points `tailscale serve` at it: tailnet only, never
-funnel. It draws the deck at web quality and changes nothing in it.
+funnel. It draws the deck at web quality; the only thing it changes is
+what you type into a pane it shows (#147).
 
     /                      the face (share/web), a page that holds no data
     /face/*                its script, style, manifest and icon
@@ -16,17 +17,20 @@ There is no second login: the face's form posts to zellij's /command/login
 with Remember me on, and the API answers a browser whose zellij cookie
 zellij's /session-list accepts. Same tokens, same four weeks through
 restarts, and `phosphor web revoke NAME` locks that device out of both.
+Typing takes a full login: a read-only token (`phosphor web token --read-only`)
+watches, and so does any login the face can't tell apart (fail closed).
 
 A pane is shown by reading what zellij keeps of it (dump-screen, once a
 second): the face never starts a copy of a pane's program. A tab is drawn by
 its kind (apply.py's rule): one with a deck card tool natively from the
 cards' --json, `phosphor notes` as the notebook, anything else as its
-panes' text, with a door to the live terminal for a pane that keeps
-something (a shell, an assistant).
+panes' text. Typing goes to the pane by its id (`write-chars`/`send-keys
+-p`): no screen's client moves, no tab changes focus.
 
     phosphor web serve [--port N] [--upstream N] [--session NAME]
 """
-import http.client, json, os, re, select, socket, subprocess, sys, threading, time
+import hashlib, http.client, json, os, re, select, socket, sqlite3, subprocess, sys, threading, time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import REPO, PALETTES, ALIASES
@@ -51,6 +55,11 @@ LAST_EVERY = 10                   # seconds between each tab's last line
 IDLE = 60                         # no browser for this long: stop looking
 MAX_PANES = 8                     # pane streams at once
 PANE_EVERY = 1.0                  # seconds between looks at a streamed pane
+PANE_HOT = 0.25                   # ...and right after a key, for a moment
+# what the face may type: printable text, and these keys (zellij's names)
+KEYS = ("Enter", "Esc", "Tab", "Backspace", "Up", "Down", "Left", "Right", "Home", "End",
+        "PageUp", "PageDown", "Ctrl c", "Ctrl d", "Ctrl l", "Ctrl r", "Ctrl z")
+TEXT_MAX = 4096
 # deck tools drawn natively: those with a card, and the dashboards built of them
 DASH = {"panel", "dash", "home", "glance", "adjutant"}
 CARDS = ("fleet", "services", "ci", "screens", "usage", "web")
@@ -89,15 +98,54 @@ def look(prof):
 
 
 # ── the login: zellij's own ────────────────────────────────────
+def tokens_db():
+    """zellij's login store: its data dir (directories' ProjectDirs)."""
+    base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    for p in (os.path.join(base, "zellij", "tokens.db"),
+              os.path.expanduser("~/Library/Application Support/org.Zellij-Contributors.Zellij/tokens.db")):
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def watches_only(tok, db=None):
+    """Whether the login behind a session cookie is a read-only token:
+    zellij keeps sha256(cookie) -> sha256(token) -> read_only. True when it
+    can't be told (no store, no row, a store it can't read): a doubt types
+    nothing."""
+    db = db or tokens_db()
+    if not db:
+        return True
+    try:
+        c = sqlite3.connect("file:%s?mode=ro" % urllib.parse.quote(db), uri=True, timeout=2)
+        try:
+            row = c.execute("SELECT t.read_only FROM session_tokens s JOIN tokens t"
+                            " ON t.token_hash = s.auth_token_hash WHERE s.session_token_hash = ?",
+                            (hashlib.sha256(tok.encode()).hexdigest(),)).fetchone()
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return True
+    return row is None or bool(row[0])
+
+
+def cookie_token(cookie):
+    m = re.search(r"(?:^|;\s*)session_token=([^;\s]+)", cookie or "")
+    return m.group(1) if m else None
+
+
 class Gate:
     def __init__(self, upstream, ttl=GATE_TTL):
         self.upstream, self.ttl, self.seen, self.lock = upstream, ttl, {}, threading.Lock()
 
+    def types(self, cookie):
+        """A login that may type: zellij takes it, and it isn't read-only."""
+        return self.ok(cookie) and not watches_only(cookie_token(cookie))
+
     def ok(self, cookie):
-        m = re.search(r"(?:^|;\s*)session_token=([^;\s]+)", cookie or "")
-        if not m:
+        tok, now = cookie_token(cookie), time.time()
+        if not tok:
             return False
-        tok, now = m.group(1), time.time()
         with self.lock:
             hit = self.seen.get(tok)
         if hit and now - hit[1] < self.ttl:
@@ -171,6 +219,7 @@ class Deck:
         self.cond = threading.Condition()
         self.seen = time.time()
         self.argv, self.last, self.last_t = {}, {}, {}
+        self.pokes, self.pcond = {}, threading.Condition()
         self.glance = (0, None)
         self.live = None
         self.thread = None
@@ -305,6 +354,29 @@ class Deck:
                 self.state, self.version = new, self.version + 1
                 self.cond.notify_all()
 
+    def poke(self, pane_id):
+        """Something was typed into it: its streams look again now."""
+        with self.pcond:
+            self.pokes[pane_id] = self.pokes.get(pane_id, 0) + 1
+            self.pcond.notify_all()
+
+    def nap(self, pane_id, seen, secs):
+        """Sleep secs, or less if the pane is poked; the poke count after."""
+        with self.pcond:
+            self.pcond.wait_for(lambda: self.pokes.get(pane_id, 0) != seen, secs)
+            return self.pokes.get(pane_id, 0)
+
+    def type_into(self, pane_id, text, keys):
+        """Text, then keys, into one pane by its id; zellij's error or None."""
+        pane = "terminal_%d" % pane_id
+        for args in ((("write-chars", "-p", pane, "--", text),) if text else ()) + \
+                    ((("send-keys", "-p", pane) + tuple(keys),) if keys else ()):
+            r = proc.action(self.session, args, 8)
+            if r.returncode != 0:
+                return (r.stderr or r.stdout or "zellij said no").strip()[:200]
+        self.poke(pane_id)
+        return None
+
     def pane_ok(self, pane_id):
         """Only a pane of a tab the face shows can be streamed."""
         return any(p["id"] == pane_id for t in self.state.get("tabs", []) for p in t["panes"])
@@ -346,11 +418,16 @@ def handler_for(deck, gate, upstream, session):
                 css = ":root{%s}\n" % "".join("--%s:%s;" % kv for kv in sorted(lk["palette"].items()))
                 return self.send(200, css, "text/css; charset=utf-8")
             if path.startswith("/face/api/"):
-                if self.command != "GET":
-                    return self.send(405, '{"error":"read-only"}')
+                typing = re.match(r"^/face/api/pane/(\d+)/keys$", path)
+                if self.command != ("POST" if typing else "GET"):
+                    return self.send(405, '{"error":"not that way"}')
                 if not gate.ok(self.headers.get("Cookie")):
                     return self.send(401, '{"error":"log in"}')
                 deck.touch()
+                if typing:
+                    return self.keys(int(typing.group(1)))
+                if path == "/face/api/me":
+                    return self.send(200, json.dumps({"types": gate.types(self.headers.get("Cookie"))}))
                 if path == "/face/api/state":
                     if deck.version == 0:
                         deck.wait(0, 8)
@@ -402,6 +479,41 @@ def handler_for(deck, gate, upstream, session):
             except OSError:
                 return
 
+        def keys(self, pid):
+            """Typing in a pane. Only from the face's own page: JSON with its
+            header (a cross-site form can send neither without asking first,
+            and nothing here answers that), and an Origin, if any, that is
+            this host."""
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n) if 0 < n <= 4 * TEXT_MAX + 1024 else b""
+            origin = urllib.parse.urlsplit(self.headers.get("Origin", "")).netloc
+            hosts = {self.headers.get("Host", ""), self.headers.get("X-Forwarded-Host", "")} - {""}
+            if (self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json"
+                    or self.headers.get("X-Phosphor-Face") != "type" or (origin and origin not in hosts)):
+                return self.send(403, '{"error":"only from the face"}')
+            if not gate.types(self.headers.get("Cookie")):
+                return self.send(403, '{"error":"this login only watches"}')
+            if deck.version == 0:
+                deck.wait(0, 8)
+            if not deck.pane_ok(pid):
+                return self.send(404, '{"error":"no such pane"}')
+            try:
+                m = json.loads(body or b"null")
+            except ValueError:
+                m = None
+            text = m.get("text", "") if isinstance(m, dict) else None
+            keys = m.get("keys", []) if isinstance(m, dict) else None
+            if (not isinstance(text, str) or len(text) > TEXT_MAX
+                    or any(ord(c) < 32 or 127 <= ord(c) < 160 for c in text)
+                    or not isinstance(keys, list) or len(keys) > 32 or any(k not in KEYS for k in keys)
+                    or not (text or keys)):
+                return self.send(400, json.dumps({"error": "printable text and keys from the list",
+                                                  "keys": list(KEYS)}))
+            why = deck.type_into(pid, text, keys)
+            if why:
+                return self.send(502, json.dumps({"error": why}))
+            return self.send(200, '{"ok":true}')
+
         def pane(self, pid):
             """What the pane shows, read once a second and sent when it changed.
             Not `zellij subscribe`: zellij renders, and so reports, only the
@@ -416,7 +528,7 @@ def handler_for(deck, gate, upstream, session):
                 return self.send(503, '{"error":"too many panes open"}')
             try:
                 self.sse_head()
-                last, quiet = None, 0.0
+                last, quiet, poked, hot = None, 0.0, deck.nap(pid, None, 0), 0
                 while True:
                     deck.touch()
                     text = proc.screen(session, "terminal_%d" % pid, "--ansi", wait=1.0)
@@ -431,8 +543,11 @@ def handler_for(deck, gate, upstream, session):
                     elif quiet >= 15:
                         self.wfile.write(b": still here\n\n"); self.wfile.flush()
                         quiet = 0.0
-                    time.sleep(PANE_EVERY)
-                    quiet += PANE_EVERY
+                    secs = PANE_HOT if hot else PANE_EVERY
+                    p_ = deck.nap(pid, poked, secs)
+                    hot = 4 if p_ != poked else max(0, hot - 1)   # a key: look again soon, a few times
+                    poked = p_
+                    quiet += secs
             except OSError:
                 return
             finally:
