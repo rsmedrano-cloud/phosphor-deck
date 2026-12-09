@@ -19,12 +19,23 @@ and its tokens live.
 ## The face
 
 What you open at `https://<brain>.<tailnet>.ts.net:8443` is the deck's tabs,
-drawn for a browser, and you can type into the pane a tab shows. Under the
-text there's a line to type into (Enter sends it) and a row of keys (Esc, Tab,
-arrows, Backspace, ^C, ^D). What you type goes only to that pane: no other
-screen moves, and no tab changes focus, even in a tab no screen has open. With
-a real keyboard and nothing typed yet, Esc, Tab, the arrows, Backspace, PageUp,
-PageDown and Ctrl-C, D, L, R, Z go straight to the pane.
+drawn for a browser, and you can type into the pane a tab shows. What you type
+goes only to that pane: no other screen moves, and no tab changes focus, even
+in a tab no screen has open.
+
+- **On a computer** (a mouse and a real keyboard): click the pane, or Tab to
+  it, and type. Every key goes to the pane as you press it, like a terminal:
+  letters (dead keys, compose and IME work), Enter, Backspace, Delete, Insert,
+  the arrows, Home, End, PageUp, PageDown, Esc, Tab, Shift+Tab, Ctrl+letter,
+  Ctrl+Left and Ctrl+Right, Alt+letter, F1 to F12. Ctrl+V pastes; each line of a
+  multi-line paste is sent with Enter. Drag to select text; Ctrl+C with text
+  selected copies it instead of sending ^C. Ctrl+Shift+letter stays the
+  browser's. Click outside the pane to stop. A line under the pane says whether
+  it's taking keys: "click the pane to type into it", or "typing into the pane ·
+  every key goes to it · click outside to stop". Fast typing goes in a few
+  requests, in order.
+- **On a phone or a touch screen:** under the text there's a line to type into
+  (Enter sends it) and a row of keys (Esc, Tab, arrows, Backspace, ^C, ^D).
 
 - **A wide screen** (a laptop, a desktop) gets a rail on the left: the deck's
   tabs, each with its name, what runs in it, a light and its last line. Above

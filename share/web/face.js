@@ -1,12 +1,13 @@
 // The deck's face in a browser (lib/webface.py, #145). It draws
 // /face/api/state, follows /face/api/events, and shows a pane's text from
 // /face/api/pane/ID. With a login that may type (/face/api/me), what you
-// type under a pane goes to that pane only (/face/api/pane/ID/keys, #147):
-// no other screen moves.
+// type goes to that pane only (/face/api/pane/ID/keys, #147): no other
+// screen moves. On a phone it's a line and a key row; on a computer the pane
+// takes each key as you press it (#151).
 "use strict";
 (function () {
   const $ = (id) => document.getElementById(id);
-  let state = null, events = null, pane = null, paneId = null, paneTab = null, canType = false;
+  let state = null, events = null, pane = null, paneId = null, paneTab = null, canType = false, refocus = false;
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -267,6 +268,97 @@
     });
     return f;
   }
+  // On a computer (#151) the pane takes the keys itself, as you press them:
+  // click it and type. A hidden text box catches them, so dead keys, compose
+  // and IME still make their letters; everything else is a key from the list.
+  function computer() { return window.matchMedia("(hover: hover) and (pointer: fine)").matches; }
+  const NAMED = Object.assign({Enter: "Enter", Delete: "Delete", Insert: "Insert", Home: "Home", End: "End"}, PHYS);
+  function sent(id, why) {      // a queue that keeps the order and rides a burst of keys in one request
+    const q = []; let busy = false;
+    async function pump() {
+      if (busy) return; busy = true;
+      while (q.length) {
+        const m = q.shift();
+        if (!await typeInto(id, m.text, m.keys, why)) q.length = 0;
+      }
+      busy = false;
+    }
+    return {
+      text(t) {
+        t = t.replace(/[\x00-\x1f\x7f-\x9f]/g, "");
+        if (!t) return;
+        const last = q[q.length - 1];
+        if (last && !last.keys.length && last.text.length + t.length <= 4096) last.text += t;
+        else q.push({text: t.slice(0, 4096), keys: []});
+        pump();
+      },
+      key(k) {
+        const last = q[q.length - 1];
+        if (last && last.keys.length < 32) last.keys.push(k); else q.push({text: "", keys: [k]});
+        pump();
+      },
+    };
+  }
+  function keyOf(e) {
+    if (e.isComposing || e.metaKey) return null;
+    const k = e.key, letter = /^[a-z]$/i.test(k) ? k.toLowerCase() : null;
+    if (e.ctrlKey && e.altKey) return null;                      // AltGr on some systems: its character comes as text
+    if (e.ctrlKey && e.shiftKey && letter) return null;          // the browser's (and a terminal's copy/paste)
+    if (e.ctrlKey && letter) {
+      if (letter === "v") return null;                           // paste: the paste event has it
+      if (letter === "c" && !getSelection().isCollapsed) return null;   // copy what's selected
+      return "Ctrl " + letter;
+    }
+    if (e.ctrlKey && (k === "ArrowLeft" || k === "ArrowRight")) return "Ctrl " + k.slice(5);
+    if (e.altKey && letter) return "Alt " + letter;
+    if (k === "Tab" && e.shiftKey) return "Shift Tab";
+    if (/^F([1-9]|1[0-2])$/.test(k)) return k;
+    return NAMED[k] || null;
+  }
+  function direct(term, p) {
+    const hint = el("p", "hint small", "click the pane to type into it");
+    const why = el("p", "warn small"); why.setAttribute("role", "alert");
+    const sink = el("textarea", "sink");
+    sink.setAttribute("aria-label", "Keys for the pane: each one goes to it as you press it");
+    sink.autocomplete = "off"; sink.spellcheck = false;
+    sink.setAttribute("autocapitalize", "off"); sink.setAttribute("autocorrect", "off");
+    const q = sent(p.id, why);
+    const flush = () => { if (sink.value) { q.text(sink.value); sink.value = ""; } };
+    sink.addEventListener("keydown", (e) => {
+      const key = keyOf(e);
+      if (!key) return;
+      e.preventDefault();
+      flush();
+      q.key(key);
+    });
+    sink.addEventListener("input", (e) => { if (!e.isComposing) flush(); });
+    sink.addEventListener("compositionend", flush);
+    sink.addEventListener("paste", (e) => {
+      e.preventDefault();
+      const lines = (e.clipboardData.getData("text/plain") || "").replace(/\r\n?/g, "\n").split("\n");
+      lines.forEach((l, i) => {
+        l.split("\t").forEach((part, j) => { if (j) q.key("Tab"); q.text(part); });
+        if (i < lines.length - 1) q.key("Enter");
+      });
+    });
+    const on = (yes) => {
+      term.classList.toggle("typing", yes);
+      hint.textContent = yes ? "typing into the pane · every key goes to it · click outside to stop"
+                             : "click the pane to type into it";
+    };
+    sink.addEventListener("focus", () => on(true));
+    sink.addEventListener("blur", () => on(false));
+    let pressed = false;
+    term.tabIndex = 0;                             // Tab gets to it too
+    term.addEventListener("mousedown", () => { pressed = true; });
+    term.addEventListener("focus", () => { if (!pressed) sink.focus({preventScroll: true}); });
+    term.addEventListener("mouseup", () => {       // a click types; a drag selects, to copy
+      pressed = false;
+      if (getSelection().isCollapsed) sink.focus({preventScroll: true});
+    });
+    term.classList.add("takes");
+    return [sink, hint, why];
+  }
   function stopPane() { if (pane) { pane.close(); pane = null; } paneId = null; }
   function paneView(v, t) {
     const panes = t.panes || [];
@@ -288,7 +380,11 @@
     term.append(el("div", "mute", "reading the pane…"));
     v.append(term);
     const p = panes.find((p) => p.id === want) || panes[0];
-    if (canType) v.append(typeBar(p));
+    if (canType && computer()) {
+      const [sink, ...rest] = direct(term, p);
+      v.append(...rest, sink);
+      if (refocus) sink.focus({preventScroll: true});
+    } else if (canType) v.append(typeBar(p));
     if (paneId === p.id && pane) { if (pane.last) draw(term, pane.last, p); pane.term = term; return; }
     paneId = p.id; paneTab = t.name;
     pane = new EventSource("/face/api/pane/" + p.id);
@@ -330,6 +426,7 @@
                                state.fleet, state.up, cur && cur.name]);
     if (force || rk !== railKey) { railKey = rk; readouts(); rail(cur); }
     if (!force && viewKeyOf(cur) === viewKey) return;
+    refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
     if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; return; }
     $("tab-name").textContent = cur.name;

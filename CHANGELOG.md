@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.6 — the web face types like a terminal on a computer
+
+- **Typing on a computer goes straight into the pane (#151).** Click a pane (or Tab to it) and type: every key goes to it as you press it, like a terminal, so Enter, arrows, Tab, Ctrl+letter, F1–F12 and paste all work. Drag selects text, and Ctrl+C copies a selection. Click outside the pane to stop. Phones and touch screens keep the line and key row from 2.9.5.
+
 ## 2.9.5 — the web face takes typing
 
 - **The web face takes typing (#147).** Under a tab's text there's a line to type into (Enter sends it) and a row of keys: Esc, Tab, arrows, Backspace, ^C, ^D. What you type goes only to that pane: no other screen moves, no tab changes focus, and it works in a tab no screen has open. The text follows right after a key.

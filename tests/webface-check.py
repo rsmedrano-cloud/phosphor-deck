@@ -286,8 +286,10 @@ try:
         need("typing is a POST", req(FACEP, "GET", "/face/api/pane/%s/keys" % sh, headers=C)[0] == 405)
         need("and the rest stays read-only", req(FACEP, "POST", "/face/api/state", b"{}", T)[0] == 405)
         # every key the face offers is one zellij knows (TICK's loop is done with: Ctrl c ends it)
-        st, _, body, _ = req(FACEP, "POST", "/face/api/pane/%s/keys" % pane, json.dumps({"keys": list(webface.KEYS)}).encode(), T)
-        need("every key in the list is zellij's", st == 200, body[:300])
+        for i in range(0, len(webface.KEYS), 32):    # a request takes 32 keys at most
+            st, _, body, _ = req(FACEP, "POST", "/face/api/pane/%s/keys" % pane,
+                                 json.dumps({"keys": list(webface.KEYS[i:i + 32])}).encode(), T)
+            need("every key in the list is zellij's (%d-)" % i, st == 200, body[:300])
         # a read-only token watches
         out = subprocess.run([Z, "--config", z.config, "web", "--create-read-only-token"], env=env,
                              capture_output=True, text=True)

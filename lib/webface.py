@@ -57,8 +57,12 @@ MAX_PANES = 8                     # pane streams at once
 PANE_EVERY = 1.0                  # seconds between looks at a streamed pane
 PANE_HOT = 0.25                   # ...and right after a key, for a moment
 # what the face may type: printable text, and these keys (zellij's names)
-KEYS = ("Enter", "Esc", "Tab", "Backspace", "Up", "Down", "Left", "Right", "Home", "End",
-        "PageUp", "PageDown", "Ctrl c", "Ctrl d", "Ctrl l", "Ctrl r", "Ctrl z")
+# what a keyboard sends a terminal (#151): still a fixed list, never a raw byte
+KEYS = (("Enter", "Esc", "Tab", "Shift Tab", "Backspace", "Delete", "Insert", "Up", "Down", "Left", "Right",
+         "Home", "End", "PageUp", "PageDown", "Ctrl Left", "Ctrl Right")
+        + tuple("F%d" % n for n in range(1, 13))
+        + tuple("Ctrl " + c for c in "abcdefghijklmnopqrstuvwxyz")
+        + tuple("Alt " + c for c in "abcdefghijklmnopqrstuvwxyz"))
 TEXT_MAX = 4096
 # deck tools drawn natively: those with a card, and the dashboards built of them
 DASH = {"panel", "dash", "home", "glance", "adjutant"}
@@ -372,6 +376,9 @@ class Deck:
         for args in ((("write-chars", "-p", pane, "--", text),) if text else ()) + \
                     ((("send-keys", "-p", pane) + tuple(keys),) if keys else ()):
             r = proc.action(self.session, args, 8)
+            if r.returncode != 0 and "no active session" in (r.stderr or r.stdout or ""):
+                time.sleep(0.2)          # under load zellij's CLI now and then misses a live session (#113, #151):
+                r = proc.action(self.session, args, 8)   # it never reached the pane, so once more is safe
             if r.returncode != 0:
                 return (r.stderr or r.stdout or "zellij said no").strip()[:200]
         self.poke(pane_id)

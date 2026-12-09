@@ -116,6 +116,13 @@ article.note p { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word;
 .type .keys { display: flex; gap: 4px; }
 .type .keys button { flex: 1 1 0; min-width: 0; max-width: 72px; padding: 0; }   /* the whole row fits a phone */
 .type p:empty { display: none; }
+/* on a computer the pane takes the keys itself (#151) */
+.term.takes { cursor: text; outline: 1px solid var(--line); outline-offset: 2px; }
+.term.takes.typing { outline-color: var(--ph); }
+.sink { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; }
+.hint { margin: 6px 0 0; color: var(--mute); flex: none; }
+.hint + .warn:empty { display: none; }
+.hint + .warn { margin: 0; flex: none; }
 .type p { margin: 0; }
 
 #login { position: absolute; inset: 0; z-index: 4; max-width: 34em; margin: auto; padding: 40px 24px; display: flex; flex-direction: column; gap: 14px; justify-content: center; }
