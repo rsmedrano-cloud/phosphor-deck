@@ -8,6 +8,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   let state = null, events = null, pane = null, paneId = null, paneTab = null, canType = false, refocus = false;
+  let pick = null, pickTab = null;     // the pane a tab shows: its zellij id, or its place when zellij has none
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -51,7 +52,18 @@
   // pane), so Back works on a phone ──
   function wanted() { return decodeURIComponent(location.hash.slice(1).split("/")[0]); }
   function terminal() { return location.hash.slice(1).split("/")[1] === "terminal"; }
-  function drawn(t) { return t.kind === "deck" || t.kind === "notes"; }   // the web draws it: a door down to its pane
+  function paneKey(p, i) { return p.id != null ? "z" + p.id : "i" + i; }
+  function chosen(t) {          // the pane a tab shows: the one picked, else the first that shows anything
+    const panes = t.panes || [], ok = (p) => p.id != null || !!p.draws;
+    let i = pickTab === t.name ? panes.findIndex((p, j) => paneKey(p, j) === pick && ok(p)) : -1;
+    if (i < 0) i = panes.findIndex(ok);
+    return i < 0 ? null : panes[i];
+  }
+  function drawn(t) {           // the web draws it: a door down to its pane
+    if (t.kind === "deck" || t.kind === "notes") return true;
+    const p = chosen(t);
+    return !!(p && p.draws);
+  }
   function narrow() { return window.matchMedia("(max-width: 759px)").matches; }
   function current() {
     if (!state || !state.tabs.length) return null;
@@ -154,6 +166,92 @@
       if (n.body) a.append(el("p", "mute", n.body));
       v.append(a);
     }
+  }
+
+  // ── btop's place: the brain's own readings, drawn (#159) ────
+  // Asked every 2 s while it's on screen; the last reading is drawn at once
+  // when the view comes back, so switching tabs never shows it empty.
+  let sys = null, sysLast = null;
+  function stopSys() { if (sys) { clearTimeout(sys.timer); sys.dead = true; sys = null; } }
+  function systemView(v) {
+    stopSys();
+    const me = sys = {box: el("div", "sys"), timer: null, dead: false};
+    me.box.setAttribute("aria-live", "off");
+    v.append(me.box);
+    if (sysLast) drawSys(me.box, sysLast); else me.box.append(el("p", "empty", "reading the brain…"));
+    const go = async () => {
+      if (me.dead) return;
+      try {
+        const r = await fetch("/face/api/system", {credentials: "same-origin", cache: "no-store"});
+        if (r.status === 401) { out(); return; }
+        if (r.ok) { sysLast = await r.json(); if (!me.dead) drawSys(me.box, sysLast); }
+      } catch (_) { /* the face is restarting: the next look tells */ }
+      if (!me.dead) me.timer = setTimeout(go, document.hidden ? 10000 : 2000);
+    };
+    go();
+  }
+  function bytes(n) {
+    const u = ["B", "K", "M", "G", "T", "P"]; let i = 0;
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+    return (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + u[i];
+  }
+  function since(s) {
+    if (s == null) return "";
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m";
+  }
+  function meter(label, pct, lim, note, cls) {      // label [▮▮▮▮    ] 42%  note
+    const st = pct == null ? "idle" : pct >= lim[1] ? "bad" : pct >= lim[0] ? "warn" : "ok";
+    const row = el("div", "host meter " + st + (cls ? " " + cls : ""));
+    const bar = el("span", "bar"); bar.setAttribute("aria-hidden", "true");
+    const fill = el("i"); fill.style.width = Math.max(0, Math.min(100, pct || 0)) + "%"; bar.append(fill);
+    row.append(el("span", "who", label), bar, el("span", "pct", pct == null ? "—" : Math.round(pct) + "%"));
+    if (note != null) row.append(el("span", "note", note));
+    row.setAttribute("aria-label", label + " " + (pct == null ? "unknown" : Math.round(pct) + "%") + (note ? ", " + note : ""));
+    return row;
+  }
+  function section(title, sum, cls) {
+    const s = el("section", cls || ""); s.setAttribute("aria-label", title);
+    const h = el("h3", "", title);
+    if (sum) h.append(el("span", "sum mute", sum));
+    s.append(h);
+    return s;
+  }
+  function drawSys(box, s) {
+    const lim = s.limits || {cpu: [60, 90], ram: [60, 90], disk: [80, 90]};
+    const frag = document.createDocumentFragment();
+    const cpu = section("CPU", s.cores.length + " cores · load " + (s.load || []).map((x) => x.toFixed(2)).join(" ") +
+                        " · " + s.tasks + " tasks · up " + since(s.uptime), "cpu");
+    cpu.append(meter("all", s.cpu, lim.cpu));
+    const cores = el("div", "cores");
+    s.cores.forEach((c, i) => cores.append(meter("c" + i, c, lim.cpu)));
+    cpu.append(cores);
+    const m = s.memory;
+    const mem = section("MEMORY", bytes(m.total) + " · " + bytes(m.cached) + " cache", "mem");
+    mem.append(meter("ram", m.total ? 100 * m.used / m.total : null, lim.ram, bytes(m.used) + " / " + bytes(m.total)));
+    if (m.swap_total) mem.append(meter("swap", 100 * m.swap_used / m.swap_total, lim.ram, bytes(m.swap_used) + " / " + bytes(m.swap_total)));
+    else mem.append(el("p", "mute small", "no swap"));
+    const dk = section("DISKS", s.disks.length + (s.disks.length === 1 ? " filesystem" : " filesystems"), "disks");
+    for (const d of s.disks) dk.append(meter(d.mount, d.pct, lim.disk, bytes(d.used) + " / " + bytes(d.total)));
+    if (!s.disks.length) dk.append(el("p", "mute small", "no disk this face can read"));
+    const ps = section("PROCESSES", "busiest first", "procs");
+    const tb = el("table");
+    const hr = el("tr");
+    for (const [t, c] of [["PID", "n"], ["NAME", ""], ["CPU", "n"], ["MEM", "n"], ["RSS", "n wide"]]) {
+      const th = el("th", c, t); th.scope = "col"; hr.append(th);
+    }
+    const head = el("thead"); head.append(hr); tb.append(head);
+    const body = el("tbody");
+    for (const p of s.procs) {
+      const tr = el("tr", p.cpu >= lim.cpu[1] ? "bad" : p.cpu >= lim.cpu[0] ? "warn" : "");
+      tr.append(el("td", "n mute", String(p.pid)), el("td", "name", p.name), el("td", "n", p.cpu.toFixed(1) + "%"),
+                el("td", "n", p.mem.toFixed(1) + "%"), el("td", "n wide mute", bytes(p.rss)));
+      body.append(tr);
+    }
+    tb.append(body); ps.append(tb);
+    frag.append(cpu, mem, dk, ps);
+    clear(box).append(frag);
+    box.dataset.host = s.host;
   }
 
   // ── a pane, read-only: zellij's own lines, ANSI colors kept ─
@@ -377,31 +475,39 @@
   function paneView(v, t) {
     const panes = t.panes || [];
     if (!panes.length) { v.append(el("p", "empty", "no pane in this tab")); return; }
-    if (!panes.some((p) => p.id === paneId) || paneTab !== t.name) { stopPane(); }
-    const first = panes.find((p) => p.id != null);
-    if (!first) {           // the profile has it; zellij, the engine behind live panes, doesn't (#158)
-      stopPane();
+    const p = chosen(t);
+    if (pane && (paneId !== (p && p.id) || paneTab !== t.name)) stopPane();
+    if (!p) {               // the profile has it; zellij, the engine behind live panes, doesn't (#158)
       v.append(el("p", "empty", state.up ? "this tab isn't in the running deck yet: phosphor apply brings it"
                                           : "the engine is down: this pane comes back when the deck does"));
       return;
     }
-    const want = paneId != null ? paneId : first.id;
+    pick = paneKey(p, panes.indexOf(p)); pickTab = t.name;
     if (panes.length > 1) {
       const bar = el("div", "panes"); bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "Panes");
-      for (const p of panes) {
-        const b = el("button", "", p.prog + (p.keeps ? " ✎" : ""));
+      panes.forEach((q, j) => {
+        const b = el("button", "", q.prog + (q.keeps ? " ✎" : ""));
         b.type = "button";
-        b.setAttribute("aria-pressed", String(p.id === want));
-        if (p.id == null) { b.disabled = true; b.title = "not running"; }
-        b.addEventListener("click", () => { stopPane(); paneId = p.id; render(true); });
+        b.setAttribute("aria-pressed", String(q === p));
+        if (q.id == null && !q.draws) { b.disabled = true; b.title = "not running"; }
+        b.addEventListener("click", () => {
+          stopPane(); pick = paneKey(q, j); pickTab = t.name;
+          if (terminal()) location.hash = "#" + encodeURIComponent(t.name);   // a pick starts on its own view
+          else render(true);
+        });
         bar.append(b);
-      }
+      });
       v.append(bar);
+    }
+    if (p.draws && !terminal()) { stopPane(); systemView(v); return; }
+    if (p.id == null) {
+      v.append(el("p", "empty", state.up ? "this pane isn't in the running deck yet: phosphor apply brings it"
+                                          : "the engine is down: this pane comes back when the deck does"));
+      return;
     }
     const term = el("pre", "term"); term.setAttribute("aria-label", "What the pane shows" + (canType ? "" : ", read-only"));
     term.append(el("div", "mute", "reading the pane…"));
     v.append(term);
-    const p = panes.find((p) => p.id === want) || panes[0];
     if (canType && computer()) {
       const [sink, ...rest] = direct(term, p);
       v.append(...rest, sink);
@@ -450,6 +556,7 @@
     if (!force && viewKeyOf(cur) === viewKey) return;
     refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
+    stopSys();
     if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = true; return; }
     const low = drawn(cur) && terminal();
     const dn = $("down");     // every tab the web draws has a door down to its real pane, and back
@@ -461,7 +568,9 @@
     $("tab-where").textContent = {deck: "drawn from the deck's cards", notes: "the deck's notebook",
                                   live: cur.what + (canType ? "" : " · read-only here"), view: cur.what}[cur.kind] || cur.what;
     document.title = cur.name + " · Phosphor";
-    if (low) { $("tab-where").textContent = "its pane in the terminal deck"; paneView(v, cur); }
+    if (low) $("tab-where").textContent = "its pane in the terminal deck";
+    else if (drawn(cur) && cur.kind !== "deck" && cur.kind !== "notes") $("tab-where").textContent = "drawn from the brain's own readings";
+    if (low) paneView(v, cur);
     else if (cur.kind === "deck") { stopPane(); deckView(v); }
     else if (cur.kind === "notes") { stopPane(); notesView(v); }
     else paneView(v, cur);
@@ -470,9 +579,9 @@
   function viewKeyOf(cur) {
     const low = drawn(cur || {}) && terminal();
     return !cur ? "" : JSON.stringify([cur.name, cur.kind, low, state.up,
-      low ? [cur.panes.map((p) => [p.id, p.prog, p.keeps]), paneId, canType]
+      low ? [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws]), pickTab === cur.name && pick, canType]
         : cur.kind === "deck" ? [state.cards, state.fleet] : cur.kind === "notes" ? state.notes
-        : [cur.panes.map((p) => [p.id, p.prog, p.keeps]), paneId, canType]]);
+        : [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws]), pickTab === cur.name && pick, canType]]);
   }
   window.addEventListener("hashchange", () => render(true));
   window.addEventListener("resize", () => { if (pane && pane.term && pane.term.cols) fit(pane.term, pane.term.cols); });

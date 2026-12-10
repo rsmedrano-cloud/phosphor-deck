@@ -67,6 +67,9 @@ TEXT_MAX = 4096
 # deck tools drawn natively: those with a card, and the dashboards built of them
 DASH = {"panel", "dash", "home", "glance", "adjutant"}
 CARDS = ("fleet", "services", "ci", "screens", "usage", "web")
+# viewers the face draws from data of its own instead of streaming their pane
+DRAWS = {"btop": "system", "htop": "system", "top": "system", "glances": "system",
+         "btm": "system", "bottom": "system"}          # btop's place (#159)
 MARKS = re.compile(r"(\s+(✎|●\d*))+\s*$")
 
 
@@ -363,14 +366,14 @@ class Deck:
                 continue
             specs = [(sp, spec_kind(sp, prof)) for sp in leaves(t.get("panes"))]
             kind = tab_kind([k[2] for _, k in specs])
-            if kind == "view" and not lk["views"]:
+            if kind == "view" and not lk["views"] and not any(DRAWS.get(k[0]) for _, k in specs):
                 continue
             zt = byname.get(name)
             mine = [p for p in zpanes if zt and p.get("tab_id") == zt.get("tab_id")]
             zs = self.match(specs, mine)
             panes = [{"id": z["id"] if z else None,
                       "prog": (k[1] if k[0] == "phosphor" else k[0]) or "shell",
-                      "keeps": k[2] == "live", "rows": z.get("pane_content_rows") if z else None,
+                      "keeps": k[2] == "live", "draws": DRAWS.get(k[0]), "rows": z.get("pane_content_rows") if z else None,
                       "cols": z.get("pane_content_columns") if z else None,
                       "_area": (z.get("pane_rows", 0) * z.get("pane_columns", 0)) if z else -1}
                      for (_, k), z in zip(specs, zs)]
@@ -501,6 +504,14 @@ def handler_for(deck, gate, upstream, session):
                     return self.send(200, json.dumps(deck.state))
                 if path == "/face/api/events":
                     return self.events()
+                if path == "/face/api/system":
+                    import limits, sysview
+                    r = dict(sysview.read())
+                    try:                    # the profile's own lines, as fleet colors them
+                        r["limits"] = {m: limits.get(m, prof=deck.prof) for m in ("cpu", "ram", "disk")}
+                    except Exception:
+                        r["limits"] = {m: limits.DEFAULTS[m] for m in ("cpu", "ram", "disk")}
+                    return self.send(200, json.dumps(r))
                 m = re.match(r"^/face/api/pane/(\d+)$", path)
                 if m:
                     return self.pane(int(m.group(1)))

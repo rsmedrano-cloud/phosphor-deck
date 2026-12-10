@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.11 — web face: btop's place drawn from the brain
+
+- **btop's place: the web face draws btop, htop, top, glances and btm itself (#159).** Instead of streaming the pane, it shows the brain's own system: CPU per core, load, memory and swap, the real disks (network mounts like ~/fleet's, tmpfs and overlay are left out, so a dead mount never hangs it), and the 12 busiest processes. Its bars take the profile's `[alerts]` cpu, ram and disk lines. It fits the browser (columns on a computer, stacked on a phone), updates every 2 seconds while on screen, and works with the engine down. In a tab with several panes, a "btop" button in the pane row draws it; "TERMINAL ›" goes to the real pane.
+
 ## 2.9.10 — Web face tabs from the profile
 
 - **The web face's tabs come from the profile, and it shows them with the engine down (#158).** The tabs are the deck's tabs, then tabs.d's, filtered and ordered by `[screens.web] tabs`. When the deck's zellij session is down, the cards and the notebook still show; a tab with a live terminal says "the engine is down" and comes back with the deck. A profile tab the running deck doesn't have yet says so (`phosphor apply` brings it). Tabs you open by hand in the terminal deck, but not in the profile, no longer show in the web.

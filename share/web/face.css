@@ -85,6 +85,21 @@ section h3 .sum { letter-spacing: 0; }
 .host .pct { flex: 0 0 40px; text-align: right; }
 .host .note { flex: 0 1 260px; text-align: right; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .host.ok .bar i { color: var(--ph); } .host.warn .bar i { color: var(--warn); } .host.bad .bar i { color: var(--bad); }
+/* btop's place: the brain drawn (#159) */
+.sys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 32px; align-content: start; }
+.sys .cpu, .sys .procs { grid-column: 1 / -1; }
+.sys .cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 28px; margin-top: 4px; }
+.sys .cores .host { min-height: 26px; gap: 10px; }
+.sys h3 { flex-wrap: wrap; } .sys h3 .sum { margin-left: auto; text-align: right; }
+.sys .cores .meter .who { flex-basis: 40px; font-size: 1em; color: var(--mute); }
+.sys .meter .who { flex-basis: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.sys .meter .note { flex: 0 0 150px; }
+.sys table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sys th { font-weight: 400; color: var(--mute); text-align: left; padding: 2px 8px 4px 0; }
+.sys td { padding: 3px 8px 3px 0; white-space: nowrap; }
+.sys .n { text-align: right; width: 1%; }
+.sys td.name { max-width: 0; width: auto; overflow: hidden; text-overflow: ellipsis; }
+.sys tr.warn td.name { color: var(--warn); } .sys tr.bad td.name { color: var(--bad); }
 .lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 28px; }
 .row { display: flex; align-items: center; gap: 8px; min-height: 25px; }
 .row .name { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -147,5 +162,9 @@ body.out #screen > nav, body.out #screen > main { visibility: hidden; }
   #view { padding: 10px 12px; }
   .host .who { flex-basis: 96px; }
   .host .note { display: none; }
+  .sys { grid-template-columns: minmax(0, 1fr); }
+  .sys .cores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+  .sys .meter .note { display: block; flex: 0 1 110px; font-size: .85em; }
+  .sys .cores .note, .sys .wide { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

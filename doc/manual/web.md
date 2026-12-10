@@ -56,14 +56,28 @@ in a tab no screen has open.
   with CPU bars, services, CI, screens, usage, the web state. A tab running
   `phosphor notes` shows the notebook. Any other tab shows what its pane shows,
   as text with its colors. A tab with several panes has a button for each pane.
-- **A viewer with no data of its own** (btop, ctop, yazi, any tool) shows as a
+  A pane running btop, htop, top, glances or btm is drawn from the brain's own
+  system instead (see "btop's place" below).
+- **A viewer with no data of its own** (ctop, yazi, any tool) shows as a
   read-only terminal through the engine, unless `terminal_views = false` in
   `[screens.web]`.
+- **btop's place.** The face draws the brain's own system itself: CPU total and
+  a bar per core, load, tasks and uptime; memory, cache and swap; the disks that
+  are real filesystems (ext4, xfs, btrfs, zfs, vfat, ntfs...); and the 12 busiest
+  processes. Network mounts (~/fleet's, too), tmpfs and overlay are left out, so
+  a dead mount never hangs it. Bars take the colors of `[alerts]` cpu, ram and
+  disk. It fits the window: columns on a computer, stacked on a phone. It
+  updates every 2 seconds while it's on screen (every 10 seconds in a hidden
+  tab), and nothing is read while no browser looks. It works with the engine
+  down, and a btop pane can be drawn even with no terminal pane. In a tab with
+  several panes, the pane row's "btop" button draws it; "TERMINAL ›" goes to the
+  real btop pane, and "‹ DRAWN" comes back. Picking another pane from the row
+  starts on that pane's own view.
 - **The engine is down.** The cards and the notebook still show. A tab with a
   live terminal (a shell, ssh, an editor, an assistant) says "the engine is
   down" and comes back by itself with the deck.
 - **The "TERMINAL ›" door.** Every tab the web draws itself (the cards, the
-  notebook) has it at the right of the tab's title. It opens that tab's real
+  notebook, btop's place) has it at the right of the tab's title. It opens that tab's real
   pane, the same live terminal the terminal deck shows, and typing works as in
   a live tab (a login may type). "‹ DRAWN" goes back. The address is
   `#NAME/terminal`, so the browser's Back works on a phone. A tab with a live

@@ -16,6 +16,8 @@ No zellij: its listings are stubbed, so the "engine" is up or down at will.
 - [screens.web] tabs picks and orders them; terminal_views = false leaves
   the viewers out.
 - the page has the door down to a tab's real pane (#NAME/terminal).
+- btop and its kin carry draws = "system" (#159): the page draws them from
+  the brain's readings, zellij up or down.
 """
 import os, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -94,6 +96,9 @@ need("ssh is live", tabs["BOX"]["kind"] == "live")
 need("an editor from tabs.d is live", tabs["EXTRA"]["kind"] == "live")
 need("a live tab says the engine is down", tabs["AI"]["last"] == "the engine is down", tabs["AI"]["last"])
 need("no pane has an id to stream", all(p["id"] is None for t in st["tabs"] for p in t["panes"]))
+draws = {p["prog"]: p["draws"] for t in st["tabs"] for p in t["panes"]}
+need("btop is drawn from the brain's readings (#159), others aren't", draws.get("btop") == "system"
+     and draws.get("ctop") is None and draws.get("gping") is None and draws.get("dash") is None, draws)
 
 # ── the engine up: zellij only says where each process is ───────
 PH = "/opt/phosphor/phosphor"
@@ -141,7 +146,11 @@ need("[screens.web] tabs picks and orders", [t["name"] for t in st["tabs"]] == [
      [t["name"] for t in st["tabs"]])
 prof = dict(PROFILE, screens={"web": {"terminal_views": False}})
 st, tabs = state(prof)
-need("terminal_views = false leaves viewers out", "MON" not in tabs and "SYS" in tabs and "AI" in tabs, list(tabs))
+need("terminal_views = false leaves viewers out, a drawn btop stays", "MON" in tabs and "SYS" in tabs and "AI" in tabs, list(tabs))
+prof = dict(PROFILE, screens={"web": {"terminal_views": False}},
+            tabs=PROFILE["tabs"] + [{"name": "NET", "panes": [{"cmd": "gping"}]}])
+_, tabs = state(prof)
+need("...and a tab of streamed viewers only goes", "NET" not in tabs, list(tabs))
 need("terminal_views is on unless set", webface.look(PROFILE)["views"] is True)
 
 # ── the page: a door down to a drawn tab's real pane ────────────
@@ -149,6 +158,7 @@ html = open(os.path.join(ROOT, "share", "web", "index.html")).read()
 js = open(os.path.join(ROOT, "share", "web", "face.js")).read()
 need("the page has the door down", 'id="down"' in html)
 need("it leads to #NAME/terminal and back", '"/terminal"' in js and "‹ DRAWN" in js)
+need("a drawn pane opens with the engine down: picked without a zellij id", "p.id != null || !!p.draws" in js)
 
 if fails:
     print("webface-tabs-check: %d failed" % len(fails)); sys.exit(1)
