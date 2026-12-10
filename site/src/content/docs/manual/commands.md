@@ -457,6 +457,26 @@ sidebar:
   the same way any other ssh tab does, never touches anything on the host (also: `j` in the DECK
   tab, which asks for the host and service first). What it prints keeps its lines and colors and
   loses any other escape sequence (see privacy).
+- `phosphor cloudwatch` (also `phosphor cw`) — an AWS CloudWatch dashboard in boxes: the alarms
+  (firing ones first), a box per resource with its own metrics over the last 3 hours (EC2, RDS,
+  Lambda, load balancers, ECS, SQS, and every namespace of your own; a resource with no data is
+  left out), and below them every log group's newest errors and warnings. A narrow screen stacks
+  the boxes. `Tab` or a number picks a box, `j`/`k` a line; Enter (or a second tap) opens it: an
+  alarm shows why and its graph, a metric its numbers, a log line follows its group live (Ctrl-C
+  comes back). `e` reads a group's errors, `a` opens every alarm, `m` every metric. It asks again
+  every 2 minutes, metrics every 5 (`r`: now). It uses the `aws` CLI's own login (`aws sso login`,
+  keys, `AWS_PROFILE`; `--profile P`, `--region R`) and stores no credential. Also "cloudwatch" in
+  the + menu, when `aws` is installed and `~/.aws` exists.
+- `phosphor cloudwatch GROUP [--since 10m] [--filter PATTERN]` — follow one log group. New lines
+  come every 5 seconds, from `aws logs tail --follow` (the `FilterLogEvents` API). It never starts
+  a Live Tail session, billed per minute, or a Logs Insights query, billed per GB scanned. To keep
+  one open, make it a tab: `cmd = "phosphor cloudwatch /aws/lambda/checkout --profile work"`.
+- `phosphor cloudwatch alarms` — every alarm, the firing ones first; Enter shows why. Refreshes
+  once a minute.
+- `phosphor cloudwatch metrics [TEXT]` — the metrics the account has (`TEXT` or `/` searches them);
+  Enter draws the picked one's last 3 hours. Nothing in `phosphor cloudwatch` uses `GetMetricData`,
+  which AWS bills from the first request; its calls count against CloudWatch's free monthly API
+  requests.
 - `phosphor triage [--assistant NAME] [HOST]` — a deeper, one-off look at a host (uptime and load,
   failed systemd units, memory, disk, recent kernel messages) collected over ssh and piped
   straight into `phosphor ask`, which shells it to whichever assistant CLI is installed with a

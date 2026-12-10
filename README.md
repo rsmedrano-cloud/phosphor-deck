@@ -84,6 +84,9 @@ Then the real one, on the machine that will stay on: `phosphor init && phosphor 
   The commands you keep typing on one get a name, and run from its card
   once you say `y`; a failed unit shows by name, with its journal and a
   restart one key away.
+- **Your AWS, at a glance.** `phosphor cloudwatch`: alarms, each
+  resource's metrics and recent log errors in one screen, with your `aws`
+  login and without Live Tail ([commands](doc/manual/commands.md)).
 - **Cards of your own.** Every command as a card with its live value:
   pipelines, plan usage, who's attached; place them in any pane
   ([profile](doc/manual/profile.md)).

@@ -6,9 +6,15 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.15 — an AWS CloudWatch dashboard
+
+
+- **An AWS CloudWatch dashboard: `phosphor cloudwatch` (or `cw`).** Alarms, a box of metrics for each resource (EC2, RDS, Lambda, your own namespaces) and each log group's recent errors on one screen; Enter goes into any of them, down to following a log live. It uses your `aws` CLI login and polls instead of using Live Tail, so no per-minute charge. Also "cloudwatch" in the + menu when `aws` is set up.
+
 ## 2.9.14 — a phone types straight into the pane
 
 - **Typing on a phone works like on a computer (#166).** Tap the pane and the keyboard comes up; every key goes to the pane as you type, and tapping outside it stops. The line with the ⏎ button is gone. The keys a phone keyboard lacks (Esc, Tab, arrows, ^C, ^D) stay under the pane.
+
 
 ## 2.9.13 — web face on a phone: a thin vignette, tabs open on the drawn pane
 

@@ -101,6 +101,7 @@ check "commands ask instead of quitting"   python3 tests/asks-check.py
 check "panels you act from: services and workspace" python3 tests/act-check.py
 check "theme: preview per palette, picker writes nothing until Enter" python3 tests/theme-check.py
 check "tail: journalctl/docker/podman through phosphor run --reconnect" python3 tests/tail-check.py
+check "cloudwatch: follows by polling, never Live Tail" python3 tests/cloudwatch-check.py
 check "--help explains, never runs"        python3 tests/help-flag-check.py
 check "triage: snapshot over ssh, piped into phosphor ask" python3 tests/triage-check.py
 check "broadcast: asks first, then every host" python3 tests/broadcast-check.py

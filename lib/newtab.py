@@ -67,6 +67,9 @@ def entries(prof):
     if (prof or {}).get("ci"):
         out.append(("ci", "CI/CD pipelines status", "CI", [sys.executable, PHOSPHOR, "ci"],
                     {"cmd": "phosphor ci"}))
+    if deckconf.exe("aws") and os.path.isdir(os.path.join(HOME, ".aws")):
+        out.append(("cloudwatch", "AWS alarms, metrics, logs", "CLOUDWATCH", [sys.executable, PHOSPHOR, "cloudwatch"],
+                    {"cmd": "phosphor cloudwatch"}))
     out.append(("services", "systemd units and their state", "SERVICES", [sys.executable, PHOSPHOR, "services"],
                 {"cmd": "phosphor services"}))
     if deckconf.exe("glab") or deckconf.exe("gh"):

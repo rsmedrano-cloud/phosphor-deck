@@ -440,6 +440,7 @@ more depth on every one of these.
 | `phosphor web` | on / off / status / token [--read-only] / tokens / revoke: the deck's tabs in a browser (typing too), tailnet only |
 | `phosphor path` | turns `~/fleet/x/y` into `host:/y` |
 | `phosphor tail HOST [SVC]` | stream a fleet host's journalctl/docker/podman logs, reconnecting on its own |
+| `phosphor cloudwatch` | an AWS CloudWatch dashboard: alarms, metrics and logs, with your `aws` login |
 | `phosphor triage [HOST]` | a diagnostic snapshot of a host, piped straight to phosphor ask; no HOST: picks from what's flagged (or any host) |
 | `phosphor broadcast -- CMD` | one command on every fleet host at once, output grouped by host; asks first. `--rolling`: one host at a time, stopping at the first failure |
 | `phosphor tunnel` | keep your ssh config's LocalForward tunnels up |
