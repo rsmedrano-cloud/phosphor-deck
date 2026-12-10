@@ -127,26 +127,18 @@ article.note p { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word;
 #login button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--ph); border-radius: 2px;
   color: var(--ph); background: color-mix(in srgb, var(--ph) 9%, transparent); text-decoration: none; cursor: pointer; text-shadow: inherit; letter-spacing: .1em; }
 .empty { color: var(--mute); margin: auto; text-align: center; }
-/* typing into it (#147) */
-.type { flex: none; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-.type .line { display: flex; gap: 6px; }
-.type input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; background: none; border: 1px solid var(--line); color: var(--fg);
-  caret-color: var(--ph); font-family: var(--font); }
-.type input:focus { outline: 1px solid var(--ph); outline-offset: 0; }
-.type button { min-width: 44px; min-height: 44px; padding: 0 10px; background: none; border: 1px solid var(--line); border-radius: 2px;
-  color: var(--fg); text-shadow: inherit; cursor: pointer; }
-.type button[type="submit"] { border-color: var(--ph); color: var(--ph); }
-.type .keys { display: flex; gap: 4px; }
-.type .keys button { flex: 1 1 0; min-width: 0; max-width: 72px; padding: 0; }   /* the whole row fits a phone */
-.type p:empty { display: none; }
-/* on a computer the pane takes the keys itself (#151) */
+/* the keys a phone's keyboard lacks (#147, #166) */
+.keys { flex: none; display: flex; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.keys button { flex: 1 1 0; min-width: 0; max-width: 72px; min-height: 44px; padding: 0; background: none; border: 1px solid var(--line);
+  border-radius: 2px; color: var(--fg); text-shadow: inherit; cursor: pointer; }   /* the whole row fits a phone */
+/* the pane takes the keys itself (#151, #166) */
 .term.takes { cursor: text; outline: 1px solid var(--line); outline-offset: 2px; }
 .term.takes.typing { outline-color: var(--ph); }
-.sink { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; }
+/* at the top, so iOS has nothing to scroll to; 16px, or it zooms in on focus */
+.sink { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; font-size: 16px; }
 .hint { margin: 6px 0 0; color: var(--mute); flex: none; }
 .hint + .warn:empty { display: none; }
 .hint + .warn { margin: 0; flex: none; }
-.type p { margin: 0; }
 
 #login { position: absolute; inset: 0; z-index: 4; max-width: 34em; margin: auto; padding: 40px 24px; display: flex; flex-direction: column; gap: 14px; justify-content: center; }
 #login input { min-height: 44px; padding: 0 10px; background: none; border: 1px solid var(--line); color: var(--fg); caret-color: var(--ph); }
@@ -155,7 +147,7 @@ body.out #screen > nav, body.out #screen > main { visibility: hidden; }
 
 /* a phone: the tab list is HOME, a tab opens full screen */
 @media (max-width: 759px) {
-  #tube { inset: 0; border-radius: 0; }
+  #tube { inset: 0; border-radius: 0; top: var(--vvt, 0); bottom: auto; height: var(--vvh, 100%); }   /* above the keyboard (#166) */
   /* a desktop's vignette covers half a phone: here only a thin edge (#164) */
   #crt { background:
       repeating-linear-gradient(to bottom, rgba(0,0,0,.16) 0, rgba(0,0,0,.16) 1px, transparent 1px, transparent 3px),

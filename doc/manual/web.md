@@ -41,8 +41,18 @@ in a tab no screen has open.
   it's taking keys: "point at the pane to type into it", or "typing into the pane ·
   every key goes to it · click outside to stop". Fast typing goes in a few
   requests, in order.
-- **On a phone or a touch screen:** under the text there's a line to type into
-  (Enter sends it) and a row of keys (Esc, Tab, arrows, Backspace, ^C, ^D).
+- **On a phone or a touch screen:** tap the pane and the phone's keyboard comes
+  up; every key goes straight to the pane as you type, as on a computer. Tap
+  anywhere outside the pane (or its key row) to stop; the keyboard goes away.
+  Under the pane, a row of keys a phone keyboard lacks (Esc, Tab, arrows,
+  Backspace, ^C, ^D) keeps the keyboard up while you tap them. A keyboard that
+  composes a word (Gboard) sends it when the word ends, with a space or Enter;
+  until then the hint line shows the word ("› hel · goes to the pane when the
+  word ends"). The hint says "tap the pane to type into it", then "typing into
+  the pane · tap outside it to stop". Pasting from the keyboard's clipboard goes
+  in too, each newline as Enter. The screen shrinks to what's above the
+  keyboard, so the key row stays in view. Autocorrect and autocapitalize are
+  off, and iPhone doesn't zoom in when you tap the pane.
 
 - **A wide screen** (a laptop, a desktop) gets a rail on the left: the deck's
   tabs, each with its name, what runs in it, a light and its last line. Above

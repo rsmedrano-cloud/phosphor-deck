@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.14 — a phone types straight into the pane
+
+- **Typing on a phone works like on a computer (#166).** Tap the pane and the keyboard comes up; every key goes to the pane as you type, and tapping outside it stops. The line with the ⏎ button is gone. The keys a phone keyboard lacks (Esc, Tab, arrows, ^C, ^D) stay under the pane.
+
 ## 2.9.13 — web face on a phone: a thin vignette, tabs open on the drawn pane
 
 - **The web face on a phone is no longer dark at the edges (#164).** The CRT vignette was sized for a computer's window and covered almost half a phone; there it's now a thin edge. The scanlines and the desktop look are unchanged.

@@ -16,11 +16,15 @@ No zellij: its listings are stubbed, so the "engine" is up or down at will.
 - [screens.web] tabs picks and orders them; terminal_views = false leaves
   the viewers out.
 - the page has the door down to a tab's real pane (#NAME/terminal).
+- a phone types into the pane itself (#166): a tap takes the keys, its
+  keyboard's Enter and Backspace come as input events, the keys it lacks
+  are a row, and the keyboard never covers them. (Driven for real in a
+  browser on the demo machine; CI has none.)
 - btop and its kin carry draws = "system" (#159): the page draws them from
   the brain's readings, zellij up or down. ctop and its kin carry
   "containers" (#160), on the brain; `phosphor containers HOST` on HOST.
 """
-import os, sys, tempfile
+import os, re, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 tmp = tempfile.mkdtemp()
@@ -170,6 +174,18 @@ js = open(os.path.join(ROOT, "share", "web", "face.js")).read()
 need("the page has the door down", 'id="down"' in html)
 need("it leads to #NAME/terminal and back", '"/terminal"' in js and "‹ DRAWN" in js)
 need("a drawn pane opens with the engine down: picked without a zellij id", "p.id != null || !!p.draws" in js)
+
+# ── the page: a phone types into the pane itself (#166) ──────────
+css = open(os.path.join(ROOT, "share", "web", "face.css")).read()
+need("no line to type into: every screen types into the pane", "typeBar" not in js and "if (canType) {" in js)
+need("a phone's Enter and Backspace come from beforeinput",
+     '"beforeinput"' in js and 'insertLineBreak: "Enter"' in js and 'deleteContentBackward: "Backspace"' in js)
+need("a word being composed goes when it ends", '"compositionend"' in js and '"compositionupdate"' in js)
+need("on a phone the sink is never empty, so Backspace always fires", 'pad = touch ? " " : ""' in js)
+need("the keys a phone lacks are a row under the pane", "Keys a phone's keyboard lacks" in js and ".keys button" in css)
+need("a tap outside stops, iOS too", 'closest(".term, .keys")' in js)
+need("16px sink: iOS doesn't zoom on focus", bool(re.search(r"\.sink \{[^}]*font-size: 16px", css)))
+need("the keyboard doesn't cover the screen", "interactive-widget=resizes-content" in html and "var(--vvh" in css)
 
 if fails:
     print("webface-tabs-check: %d failed" % len(fails)); sys.exit(1)

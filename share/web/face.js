@@ -2,8 +2,8 @@
 // /face/api/state, follows /face/api/events, and shows a pane's text from
 // /face/api/pane/ID. With a login that may type (/face/api/me), what you
 // type goes to that pane only (/face/api/pane/ID/keys, #147): no other
-// screen moves. On a phone it's a line and a key row; on a computer the pane
-// takes each key as you press it (#151).
+// screen moves. The pane takes each key as you press it: a click on a
+// computer (#151), a tap on a phone, whose keyboard comes up (#166).
 "use strict";
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -383,36 +383,6 @@
       return true;
     } catch (_) { why.textContent = "the deck isn't answering"; return false; }
   }
-  function typeBar(p) {
-    const f = el("form", "type"); f.setAttribute("aria-label", "Type into " + p.prog);
-    const why = el("p", "warn small"); why.setAttribute("role", "alert");
-    const row = el("div", "keys");
-    for (const [label, key] of KEYROW) {
-      const b = el("button", "", label);
-      b.type = "button"; b.setAttribute("aria-label", key);
-      b.addEventListener("mousedown", (e) => e.preventDefault());   // the input keeps the focus: the phone's keyboard stays up
-      b.addEventListener("click", () => typeInto(p.id, "", [key], why));
-      row.append(b);
-    }
-    const line = el("div", "line");
-    const inp = el("input");
-    inp.type = "text"; inp.autocomplete = "off"; inp.spellcheck = false; inp.placeholder = "type here · Enter sends it";
-    inp.setAttribute("autocapitalize", "off"); inp.setAttribute("autocorrect", "off"); inp.setAttribute("enterkeyhint", "send");
-    inp.setAttribute("aria-label", "Text for the pane; Enter sends it with Enter");
-    inp.addEventListener("keydown", (e) => {      // a real keyboard: with nothing typed, its keys go straight to the pane
-      if (inp.value || e.altKey || e.metaKey) return;
-      const key = e.ctrlKey ? ({c: "Ctrl c", d: "Ctrl d", l: "Ctrl l", r: "Ctrl r", z: "Ctrl z"})[e.key] : PHYS[e.key];
-      if (key) { e.preventDefault(); typeInto(p.id, "", [key], why); }
-    });
-    const go = el("button", "", "⏎"); go.type = "submit"; go.setAttribute("aria-label", "Send with Enter");
-    line.append(inp, go);
-    f.append(line, row, why);
-    f.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (await typeInto(p.id, inp.value, ["Enter"], why)) inp.value = "";
-    });
-    return f;
-  }
   // On a computer (#151) the pane takes the keys itself, as you press them:
   // click it and type. A hidden text box catches them, so dead keys, compose
   // and IME still make their letters; everything else is a key from the list.
@@ -464,15 +434,33 @@
     return !!a && a !== sink && (a.isContentEditable || a.tagName === "TEXTAREA" || a.tagName === "SELECT" ||
       (a.tagName === "INPUT" && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/i.test(a.type)));
   }
+  // A phone (#166): a tap does the same and its keyboard comes up. Its keys
+  // come as input events, not keydown, and a word as it's composed; the keys
+  // it lacks are a row under the pane. The sink keeps one space in it: a
+  // Backspace on an empty box sends no event at all.
   function direct(term, p) {
-    const hint = el("p", "hint small", "point at the pane to type into it");
+    const touch = !computer(), pad = touch ? " " : "";
+    const idle = touch ? "tap the pane to type into it" : "point at the pane to type into it";
+    const hint = el("p", "hint small", idle);
     const why = el("p", "warn small"); why.setAttribute("role", "alert");
     const sink = el("textarea", "sink");
     sink.setAttribute("aria-label", "Keys for the pane: each one goes to it as you press it");
     sink.autocomplete = "off"; sink.spellcheck = false;
     sink.setAttribute("autocapitalize", "off"); sink.setAttribute("autocorrect", "off");
+    sink.value = pad;
     const q = sent(p.id, why);
-    const flush = () => { if (sink.value) { q.text(sink.value); sink.value = ""; } };
+    const put = (t) => {                           // a newline is Enter, a tab Tab
+      const lines = t.replace(/\r\n?/g, "\n").split("\n");
+      lines.forEach((l, i) => {
+        l.split("\t").forEach((part, j) => { if (j) q.key("Tab"); q.text(part); });
+        if (i < lines.length - 1) q.key("Enter");
+      });
+    };
+    const flush = () => {
+      if (sink.value === pad) return;
+      put(pad && sink.value.startsWith(pad) ? sink.value.slice(pad.length) : sink.value);
+      sink.value = pad; sink.setSelectionRange(pad.length, pad.length);
+    };
     sink.addEventListener("keydown", (e) => {
       const key = keyOf(e);
       if (!key) return;
@@ -480,20 +468,27 @@
       flush();
       q.key(key);
     });
+    sink.addEventListener("beforeinput", (e) => {  // a phone's keyboard: no keydown says which key
+      const key = !e.isComposing && {insertLineBreak: "Enter", insertParagraph: "Enter",
+                                     deleteContentBackward: "Backspace", deleteContentForward: "Delete"}[e.inputType];
+      if (!key) return;
+      e.preventDefault();
+      flush();
+      q.key(key);
+    });
     sink.addEventListener("input", (e) => { if (!e.isComposing) flush(); });
-    sink.addEventListener("compositionend", flush);
+    sink.addEventListener("compositionupdate", (e) => {   // the word reaches the pane when it ends: show it meanwhile
+      if (e.data) hint.textContent = "› " + e.data + " · goes to the pane when the word ends";
+    });
+    sink.addEventListener("compositionend", () => { flush(); on(document.activeElement === sink); });
     sink.addEventListener("paste", (e) => {
       e.preventDefault();
-      const lines = (e.clipboardData.getData("text/plain") || "").replace(/\r\n?/g, "\n").split("\n");
-      lines.forEach((l, i) => {
-        l.split("\t").forEach((part, j) => { if (j) q.key("Tab"); q.text(part); });
-        if (i < lines.length - 1) q.key("Enter");
-      });
+      put(e.clipboardData.getData("text/plain") || "");
     });
     const on = (yes) => {
       term.classList.toggle("typing", yes);
-      hint.textContent = yes ? "typing into the pane · every key goes to it · click outside to stop"
-                             : "point at the pane to type into it";
+      hint.textContent = !yes ? idle : touch ? "typing into the pane · tap outside it to stop"
+                                             : "typing into the pane · every key goes to it · click outside to stop";
     };
     sink.addEventListener("focus", () => on(true));
     sink.addEventListener("blur", () => on(false));
@@ -501,10 +496,12 @@
     term.tabIndex = 0;                             // Tab gets to it too
     term.addEventListener("mousedown", () => { pressed = true; });
     term.addEventListener("focus", () => { if (!pressed) sink.focus({preventScroll: true}); });
-    term.addEventListener("mouseup", () => {       // a click types; a drag selects, to copy
+    const take = () => {                           // a click or a tap types; a drag selects, to copy
       pressed = false;
       if (getSelection().isCollapsed) sink.focus({preventScroll: true});
-    });
+    };
+    term.addEventListener("mouseup", take);
+    term.addEventListener("click", take);          // iOS opens its keyboard only from the tap itself
     // resting the pointer on it is enough (#157); leaving it isn't, so a nudge
     // of the mouse never drops keys mid-word: a click elsewhere stops
     term.addEventListener("pointerenter", (e) => {
@@ -513,7 +510,29 @@
       sink.focus({preventScroll: true});
     });
     term.classList.add("takes");
-    return [sink, hint, why];
+    if (!touch) return [hint, why, sink];
+    const row = el("div", "keys"); row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Keys a phone's keyboard lacks");
+    for (const [label, key] of KEYROW) {
+      const b = el("button", "", label);
+      b.type = "button"; b.setAttribute("aria-label", key);
+      b.addEventListener("mousedown", (e) => e.preventDefault());   // the sink keeps the focus: the keyboard stays up
+      b.addEventListener("click", () => { flush(); q.key(key); });
+      row.append(b);
+    }
+    return [row, hint, why, sink];
+  }
+  // iOS keeps the focus on a tap that lands on nothing focusable: a tap
+  // outside the pane and its keys stops typing there too (#166)
+  document.addEventListener("pointerdown", (e) => {
+    const a = document.activeElement;
+    if (a && a.classList.contains("sink") && !(e.target.closest && e.target.closest(".term, .keys"))) a.blur();
+  });
+  // the keyboard takes a phone's bottom: the screen fits what's left (#166)
+  if (window.visualViewport) {
+    const vv = window.visualViewport, root = document.documentElement.style;
+    const fitView = () => { root.setProperty("--vvh", vv.height + "px"); root.setProperty("--vvt", vv.offsetTop + "px"); };
+    vv.addEventListener("resize", fitView); vv.addEventListener("scroll", fitView); fitView();
   }
   function stopPane() { if (pane) { pane.close(); pane = null; } paneId = null; }
   function paneView(v, t) {
@@ -556,11 +575,11 @@
     const term = el("pre", "term"); term.setAttribute("aria-label", "What the pane shows" + (canType ? "" : ", read-only"));
     term.append(el("div", "mute", "reading the pane…"));
     v.append(term);
-    if (canType && computer()) {
-      const [sink, ...rest] = direct(term, p);
-      v.append(...rest, sink);
+    if (canType) {
+      const parts = direct(term, p), sink = parts[parts.length - 1];
+      v.append(...parts);
       if (refocus) sink.focus({preventScroll: true});
-    } else if (canType) v.append(typeBar(p));
+    }
     if (paneId === p.id && pane) { if (pane.last) draw(term, pane.last, p); pane.term = term; return; }
     paneId = p.id; paneTab = t.name;
     pane = new EventSource("/face/api/pane/" + p.id);
