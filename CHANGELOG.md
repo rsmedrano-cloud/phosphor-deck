@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.16 — web face: the rail's readouts open their card
+
+- **The web face's readouts and "wants a look" lines open what they count (#154).** Tap or click FLEET, CI, SVC, USAGE, SCREENS, WEB or a warning in the rail and the deck's card tab opens on that card; one with nowhere to go stays plain text.
+
 ## 2.9.15 — an AWS CloudWatch dashboard
 
 

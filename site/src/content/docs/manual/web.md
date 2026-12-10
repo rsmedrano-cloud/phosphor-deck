@@ -63,7 +63,10 @@ in a tab no screen has open.
   tabs, each with its name, what runs in it, a light and its last line. Above
   the rail: a clock and readouts (FLEET, CI, SVC, USAGE, SCREENS, WEB). Under
   the tabs, "wants a look": fleet problems, warnings from the cards, unread
-  mentions. The selected tab fills the rest. It opens on the tab `land` names.
+  mentions. Each readout and each of those lines opens the tab that shows it,
+  scrolled to its card (unread mentions: the tab with the chat client, if
+  there is one). The selected tab fills the rest. It opens on the tab `land`
+  names.
 - **A phone** shows the tab list first. Tap a tab to open it full screen; "‹ TABS"
   (or the browser's Back) goes back.
 - **How a tab is drawn.** A tab with a deck card (fleet, services, ci, panel,

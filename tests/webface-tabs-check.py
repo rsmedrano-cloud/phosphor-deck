@@ -16,6 +16,7 @@ No zellij: its listings are stubbed, so the "engine" is up or down at will.
 - [screens.web] tabs picks and orders them; terminal_views = false leaves
   the viewers out.
 - the page has the door down to a tab's real pane (#NAME/terminal).
+- the rail's readouts and alerts lead to the card they count (#154).
 - a phone types into the pane itself (#166): a tap takes the keys, its
   keyboard's Enter and Backspace come as input events, the keys it lacks
   are a row, and the keyboard never covers them. (Driven for real in a
@@ -186,6 +187,15 @@ need("the keys a phone lacks are a row under the pane", "Keys a phone's keyboard
 need("a tap outside stops, iOS too", 'closest(".term, .keys")' in js)
 need("16px sink: iOS doesn't zoom on focus", bool(re.search(r"\.sink \{[^}]*font-size: 16px", css)))
 need("the keyboard doesn't cover the screen", "interactive-widget=resizes-content" in html and "var(--vvh" in css)
+
+# ── the page: readouts and alerts lead to what they count (#154) ──
+need("each readout and alert is a door to the tab that shows it",
+     "box.append(door(s, key," in js and "ab.append(door(r, key," in js and 'el("a", node.className + " door")' in js)
+need("...nowhere to go, it stays text", "if (!d) return node;" in js)
+need("the deck view's cards can be landed on", 's.id = "card-" + k; s.tabIndex = -1;' in js and 's.id = "card-fleet"' in js)
+need("...in view and focused once drawn, the same address too",
+     "deckView(v); landed();" in js and "s.focus({preventScroll: true})" in js and "render(true);    // the same address" in js)
+need("a door looks like one", "a.door:hover" in css and "section.landed" in css)
 
 if fails:
     print("webface-tabs-check: %d failed" % len(fails)); sys.exit(1)

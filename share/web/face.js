@@ -75,18 +75,50 @@
   }
 
   // ── the rail ─────────────────────────────────────────────────
+  // Each readout and alert is a door to the tab that shows what it counts
+  // (#154): the deck's cards, scrolled to that card. Nowhere to go, it stays text.
+  let land = null;                                // the card to bring into view once its tab is drawn
+  function doorTo(key) {
+    const tabs = state.tabs || [];
+    const t = key === "mentions"
+      ? tabs.find((t) => (t.panes || []).some((p) => p.prog === "mentions" || p.prog === "matterhorn"))
+      : tabs.find((t) => t.kind === "deck");
+    return t ? {tab: t.name, card: key === "mentions" ? null : key} : null;
+  }
+  function door(node, key, says) {
+    const d = doorTo(key);
+    if (!d) return node;
+    const a = el("a", node.className + " door");
+    a.href = "#" + encodeURIComponent(d.tab);
+    a.title = says;
+    a.append(...node.childNodes);
+    a.addEventListener("click", () => {
+      land = d.card;
+      if (wanted() === d.tab && !terminal()) render(true);    // the same address: no hashchange comes
+    });
+    return a;
+  }
+  function landed() {                             // after a draw: the card a door asked for, in view
+    const s = land && $("card-" + land);
+    land = null;
+    if (!s) return;
+    s.scrollIntoView({block: "start"});
+    s.focus({preventScroll: true});
+    s.classList.add("landed");
+    setTimeout(() => s.classList.remove("landed"), 1600);
+  }
   function readouts() {
     const c = state.cards || {}, out = [];
     const f = state.fleet || {};
-    if (f.total) out.push(["FLEET", f.ok + "/" + f.total, f.ok < f.total ? "warn" : "ok"]);
+    if (f.total) out.push(["fleet", "FLEET", f.ok + "/" + f.total, f.ok < f.total ? "warn" : "ok"]);
     for (const [k, label] of [["ci", "CI"], ["services", "SVC"], ["usage", "USAGE"], ["screens", "SCREENS"], ["web", "WEB"]]) {
-      if (c[k] && c[k].short != null) out.push([label, c[k].short, c[k].why ? "warn" : "ok"]);
+      if (c[k] && c[k].short != null) out.push([k, label, c[k].short, c[k].why ? "warn" : "ok"]);
     }
     const box = clear($("readouts"));
-    for (const [k, v, st] of out) {
+    for (const [key, k, v, st] of out) {
       const s = el("span");
       s.append(el("span", "mute", k + " "), el("span", st === "warn" ? "warn" : "", v));
-      box.append(s);
+      box.append(door(s, key, k + ": open its card"));
     }
   }
   function rail(cur) {
@@ -108,7 +140,8 @@
     for (const a of al) {
       const r = el("div", "alert");
       r.append(el("span", a.st, a.st === "bad" ? "✗" : "!"), el("span", "", a.who), el("span", "what", a.what));
-      ab.append(r);
+      const key = a.who === "mentions" ? "mentions" : (state.cards || {})[a.who] ? a.who : "fleet";
+      ab.append(door(r, key, a.who + ": open where it shows"));
     }
     $("link").textContent = state.up ? "" : "the engine is down: live terminals come back with it, on their own within a minute";
   }
@@ -119,6 +152,7 @@
     const fleet = (c.fleet || {}).rows || [];
     if (fleet.length) {
       const s = el("section"); s.setAttribute("aria-label", "Fleet");
+      s.id = "card-fleet"; s.tabIndex = -1;
       const h = el("h3", "", "FLEET");
       const bad = fleet.filter((r) => r.st !== "ok").length;
       h.append(el("span", "sum " + (bad ? "warn" : "mute"), fleet.length + " hosts" + (bad ? " · " + bad + " want a look" : "")));
@@ -138,6 +172,7 @@
       const card = c[k];
       if (!card || (card.short == null && !card.rows.length)) continue;
       const s = el("section"); s.setAttribute("aria-label", title);
+      s.id = "card-" + k; s.tabIndex = -1;
       const h = el("h3", "", title);
       h.append(el("span", "sum " + (card.why ? "warn" : "mute"), card.short || ""));
       s.append(h);
@@ -642,7 +677,7 @@
         ? "drawn from " + (p.on ? p.on + "'s" : "the brain's") + " containers" : "drawn from the brain's own readings";
     }
     if (low) paneView(v, cur);
-    else if (cur.kind === "deck") { stopPane(); deckView(v); }
+    else if (cur.kind === "deck") { stopPane(); deckView(v); landed(); }
     else if (cur.kind === "notes") { stopPane(); notesView(v); }
     else paneView(v, cur);
     viewKey = viewKeyOf(cur);              // after: paneView may have just picked the pane
