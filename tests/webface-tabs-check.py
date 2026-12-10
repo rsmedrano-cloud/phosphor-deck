@@ -119,7 +119,7 @@ def pane(pid, tab, cmd, rows=20, cols=80, **kw):
     return dict({"id": pid, "tab_id": tab, "terminal_command": cmd, "pane_rows": rows, "pane_columns": cols,
                  "pane_content_rows": rows - 2, "pane_content_columns": cols - 2}, **kw)
 listing["panes"] = [
-    pane(1, 0, run("/usr/bin/gping", "203.0.113.7"), 30, 60),       # zellij's order, not the profile's
+    pane(1, 0, run("/usr/bin/gping", "203.0.113.7"), 40, 60),       # zellij's order, not the profile's
     pane(2, 0, run(PH, "dash", "fleet"), 5, 120),
     pane(3, 0, run("/usr/bin/btop"), 30, 60),
     pane(4, 0, run(PH, "bar"), 2, 120, title="BAR"),                 # the deck's own bar: never a pane
@@ -140,6 +140,9 @@ need("the bar is never a pane", all(p["id"] != 4 for t in st["tabs"] for p in t[
 need("a tab name with the deck's marks still matches", [p["id"] for p in tabs["NOTES"]["panes"]] == [5])
 need("the biggest pane first: the one a tab opens on", [p["id"] for p in tabs["MON"]["panes"]] == [6, 7],
      tabs["MON"]["panes"])
+order = [p["prog"] for p in tabs["SYS"]["panes"]]
+need("a drawn pane before a bigger streamed one: the tab opens on what the web draws (#165)",
+     order.index("btop") < order.index("gping"), order)
 need("ask matched to ask, the shell to the shell", {p["prog"]: p["id"] for p in tabs["AI"]["panes"]}.get("ask") == 9,
      tabs["AI"]["panes"])
 need("a live tab's last line is its main pane's", tabs["AI"]["last"] == "last line of terminal_9", tabs["AI"]["last"])

@@ -55,7 +55,8 @@ in a tab no screen has open.
   dash, glance, screens, usage...) is drawn from the card's own data: fleet hosts
   with CPU bars, services, CI, screens, usage, the web state. A tab running
   `phosphor notes` shows the notebook. Any other tab shows what its pane shows,
-  as text with its colors. A tab with several panes has a button for each pane.
+  as text with its colors. A tab with several panes has a button for each pane,
+  and opens on one the web draws (btop, ctop) if it has one, else on the biggest.
   A pane running btop, htop, top, glances or btm is drawn from the brain's own
   system instead (see "btop's place" below). A pane running ctop, lazydocker or
   oxker is drawn from the brain's own containers (see "ctop's place" below).
@@ -106,7 +107,8 @@ in a tab no screen has open.
 **Looks.** The face uses the deck's theme (`theme` in `[screens.web]`, or the
 deck's own). It uses VT323 when the device has it installed, and the system's
 monospace otherwise; no font is fetched from the internet. Scanlines and a
-vignette sit over the screen; there's no flicker or brightness animation. The
+vignette sit over the screen (on a phone the vignette is only a thin edge);
+there's no flicker or brightness animation. The
 "CRT" switch in the rail's header turns those off for that browser. `crt = false`
 in the profile turns them off for everyone who opens the face.
 

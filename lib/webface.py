@@ -394,7 +394,8 @@ class Deck:
                       "cols": z.get("pane_content_columns") if z else None,
                       "_area": (z.get("pane_rows", 0) * z.get("pane_columns", 0)) if z else -1}
                      for (sp, k), z in zip(specs, zs)]
-            panes.sort(key=lambda p: -p["_area"])     # the biggest first: the one a tab opens on
+            # the one a tab opens on first: what the web draws (#165), then the biggest
+            panes.sort(key=lambda p: (not p["draws"], -p["_area"]))
             for p in panes:
                 del p["_area"]
             light = "idle"

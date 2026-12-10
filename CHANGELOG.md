@@ -6,6 +6,11 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.13 — web face on a phone: a thin vignette, tabs open on the drawn pane
+
+- **The web face on a phone is no longer dark at the edges (#164).** The CRT vignette was sized for a computer's window and covered almost half a phone; there it's now a thin edge. The scanlines and the desktop look are unchanged.
+- **A tab opens on the pane the web draws (#165).** CLOUD (yazi, btop, ctop) used to open on yazi, the biggest pane, as a small read-only terminal; a tab with a drawn pane now opens on it, and its button comes first in the pane row.
+
 ## 2.9.12 — web face: ctop's place drawn from data
 
 - **ctop's place: the web face draws ctop, lazydocker and oxker itself (#160).** Instead of streaming the pane, it shows the brain's containers: name, state (unhealthy in red, starting in amber), CPU, memory, uptime and image. Running containers come first, busiest first, then the stopped ones (an exit other than 0 in red). It fits the browser (every column on a computer; name, state, CPU and memory on a phone) and refreshes every 5 seconds (15 while the browser tab is hidden). A pane running `phosphor containers HOST` is drawn the same way for that profile host; other hosts are refused. It is read only, with no start or stop from the web, and works with the engine down. "TERMINAL ›" goes to the real pane.
