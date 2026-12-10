@@ -17,7 +17,8 @@ No zellij: its listings are stubbed, so the "engine" is up or down at will.
   the viewers out.
 - the page has the door down to a tab's real pane (#NAME/terminal).
 - btop and its kin carry draws = "system" (#159): the page draws them from
-  the brain's readings, zellij up or down.
+  the brain's readings, zellij up or down. ctop and its kin carry
+  "containers" (#160), on the brain; `phosphor containers HOST` on HOST.
 """
 import os, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -67,6 +68,10 @@ panes = [ { ssh = "db-box" } ]
 [[tabs]]
 name  = "NEW"
 panes = [ { cmd = "" } ]
+
+[[tabs]]
+name  = "BOXES"
+panes = [ { cmd = "phosphor containers", args = ["--select", "web", "db-box"] } ]
 ''')
 
 listing = {"tabs": [], "panes": []}
@@ -84,7 +89,7 @@ def state(prof):
 st, tabs = state(PROFILE)
 need("engine down: up is false", st.get("up") is False, st.get("up"))
 need("every profile tab, in order, tabs.d's after", [t["name"] for t in st["tabs"]]
-     == ["SYS", "NOTES", "MON", "AI", "BOX", "NEW", "EXTRA"], [t["name"] for t in st["tabs"]])
+     == ["SYS", "NOTES", "MON", "AI", "BOX", "NEW", "BOXES", "EXTRA"], [t["name"] for t in st["tabs"]])
 need("dash is the deck's cards", tabs["SYS"]["kind"] == "deck", tabs["SYS"])
 need("a container's panes are opened up", sorted(p["prog"] for p in tabs["SYS"]["panes"]) == ["btop", "dash", "gping"],
      tabs["SYS"]["panes"])
@@ -97,8 +102,11 @@ need("an editor from tabs.d is live", tabs["EXTRA"]["kind"] == "live")
 need("a live tab says the engine is down", tabs["AI"]["last"] == "the engine is down", tabs["AI"]["last"])
 need("no pane has an id to stream", all(p["id"] is None for t in st["tabs"] for p in t["panes"]))
 draws = {p["prog"]: p["draws"] for t in st["tabs"] for p in t["panes"]}
-need("btop is drawn from the brain's readings (#159), others aren't", draws.get("btop") == "system"
-     and draws.get("ctop") is None and draws.get("gping") is None and draws.get("dash") is None, draws)
+need("btop is drawn from the brain's readings (#159), ctop from its containers (#160), others aren't",
+     draws.get("btop") == "system" and draws.get("ctop") == "containers" and draws.get("gping") is None
+     and draws.get("dash") is None, draws)
+on = {p["prog"]: p["on"] for t in st["tabs"] for p in t["panes"] if p["draws"] == "containers"}
+need("ctop's are the brain's, `phosphor containers HOST`'s that host's", on == {"ctop": None, "containers": "db-box"}, on)
 
 # ── the engine up: zellij only says where each process is ───────
 PH = "/opt/phosphor/phosphor"

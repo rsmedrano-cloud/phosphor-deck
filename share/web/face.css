@@ -100,6 +100,12 @@ section h3 .sum { letter-spacing: 0; }
 .sys .n { text-align: right; width: 1%; }
 .sys td.name { max-width: 0; width: auto; overflow: hidden; text-overflow: ellipsis; }
 .sys tr.warn td.name { color: var(--warn); } .sys tr.bad td.name { color: var(--bad); }
+/* ctop's place: containers drawn (#160) */
+.sys .ctrs { grid-column: 1 / -1; }
+.sys tr.warn td.state { color: var(--warn); } .sys tr.bad td.state { color: var(--bad); }
+.sys tr.idle td { color: var(--mute); }
+.sys .ctrs td:not(.name) { width: 1%; }
+.sys .ctrs .image { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 28px; }
 .row { display: flex; align-items: center; gap: 8px; min-height: 25px; }
 .row .name { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -166,5 +172,6 @@ body.out #screen > nav, body.out #screen > main { visibility: hidden; }
   .sys .cores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
   .sys .meter .note { display: block; flex: 0 1 110px; font-size: .85em; }
   .sys .cores .note, .sys .wide { display: none; }
+  .sys .ctrs td.state { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

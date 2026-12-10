@@ -57,8 +57,9 @@ in a tab no screen has open.
   `phosphor notes` shows the notebook. Any other tab shows what its pane shows,
   as text with its colors. A tab with several panes has a button for each pane.
   A pane running btop, htop, top, glances or btm is drawn from the brain's own
-  system instead (see "btop's place" below).
-- **A viewer with no data of its own** (ctop, yazi, any tool) shows as a
+  system instead (see "btop's place" below). A pane running ctop, lazydocker or
+  oxker is drawn from the brain's own containers (see "ctop's place" below).
+- **A viewer with no data of its own** (yazi, any tool) shows as a
   read-only terminal through the engine, unless `terminal_views = false` in
   `[screens.web]`.
 - **btop's place.** The face draws the brain's own system itself: CPU total and
@@ -73,6 +74,19 @@ in a tab no screen has open.
   several panes, the pane row's "btop" button draws it; "TERMINAL ›" goes to the
   real btop pane, and "‹ DRAWN" comes back. Picking another pane from the row
   starts on that pane's own view.
+- **ctop's place.** A pane running ctop, lazydocker or oxker is drawn from the
+  brain's own containers: name, state (unhealthy in red, starting in amber),
+  CPU, memory, uptime and image. Running containers come first, busiest first,
+  then the stopped ones (an exit other than 0 in red). It fits the window:
+  columns on a computer, name, state, CPU and memory on a phone. It refreshes
+  every 5 seconds (every 15 seconds while the browser tab is hidden). A pane
+  running `phosphor containers HOST` is drawn the same way for that profile
+  host, over the same ssh; any other host is refused. The list is what
+  `phosphor containers` shows (docker, else podman), read only while a browser
+  looks, and CPU and memory come from one `stats` call, at most every 4 seconds
+  per machine. A stats call that hangs costs the numbers, not the list. It is
+  read only: no start or stop from the web. It works with the engine down.
+  "TERMINAL ›" goes to the real pane, and "‹ DRAWN" comes back.
 - **The engine is down.** The cards and the notebook still show. A tab with a
   live terminal (a shell, ssh, an editor, an assistant) says "the engine is
   down" and comes back by itself with the deck.

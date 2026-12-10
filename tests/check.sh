@@ -117,6 +117,7 @@ check "web: a browser logged in with Remember me stays in through restarts; revo
 check "web face: the deck's tabs behind zellij's login, a pane's text without a second copy of it" python3 tests/webface-check.py
 check "web face: its tabs from the profile, zellij only where a pane's process is; a door down to the real pane" python3 tests/webface-tabs-check.py
 check "web face: btop's place drawn from the brain's /proc, behind the login" python3 tests/sysview-check.py
+check "web face: ctop's place drawn from the containers' own listing, behind the login" python3 tests/ctrview-check.py
 check "web face: the deck's start points the browser address at the face" python3 tests/web-repoint-check.py
 check "the probe asks its zellij nothing before the session runs" python3 tests/zjprobe-check.py
 check "Esc steps back, q closes, ? lists the keys, on every screen" python3 tests/exit-keys-check.py

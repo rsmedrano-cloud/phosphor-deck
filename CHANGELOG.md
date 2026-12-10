@@ -6,9 +6,13 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.12 — web face: ctop's place drawn from data
+
+- **ctop's place: the web face draws ctop, lazydocker and oxker itself (#160).** Instead of streaming the pane, it shows the brain's containers: name, state (unhealthy in red, starting in amber), CPU, memory, uptime and image. Running containers come first, busiest first, then the stopped ones (an exit other than 0 in red). It fits the browser (every column on a computer; name, state, CPU and memory on a phone) and refreshes every 5 seconds (15 while the browser tab is hidden). A pane running `phosphor containers HOST` is drawn the same way for that profile host; other hosts are refused. It is read only, with no start or stop from the web, and works with the engine down. "TERMINAL ›" goes to the real pane.
+
 ## 2.9.11 — web face: btop's place drawn from the brain
 
-- **btop's place: the web face draws btop, htop, top, glances and btm itself (#159).** Instead of streaming the pane, it shows the brain's own system: CPU per core, load, memory and swap, the real disks (network mounts like ~/fleet's, tmpfs and overlay are left out, so a dead mount never hangs it), and the 12 busiest processes. Its bars take the profile's `[alerts]` cpu, ram and disk lines. It fits the browser (columns on a computer, stacked on a phone), updates every 2 seconds while on screen, and works with the engine down. In a tab with several panes, a "btop" button in the pane row draws it; "TERMINAL ›" goes to the real pane.
+- **btop's place: the web face draws btop, htop, top, glances and btm itself (#159).** Instead of streaming the pane, it shows the brain's own system: CPU per core, load, memory and swap, the real disks (network mounts like ~/fleet's, tmpfs and overlay are left out, so a dead mount never hangs it), and the 12 busiest processes. Its bars take the profile's `[alerts]` cpu, ram and disk lines. It fits the browser (every column on a computer; name, state, CPU and memory on a phone), updates every 2 seconds while on screen, and works with the engine down. In a tab with several panes, a "btop" button in the pane row draws it; "TERMINAL ›" goes to the real pane.
 
 ## 2.9.10 — Web face tabs from the profile
 

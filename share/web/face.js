@@ -168,27 +168,34 @@
     }
   }
 
-  // ── btop's place: the brain's own readings, drawn (#159) ────
-  // Asked every 2 s while it's on screen; the last reading is drawn at once
-  // when the view comes back, so switching tabs never shows it empty.
-  let sys = null, sysLast = null;
+  // ── viewers drawn from data: btop's place (#159), ctop's (#160) ──
+  // Asked every few seconds while on screen; the last reading of each is
+  // drawn at once when the view comes back, so switching tabs never shows it empty.
+  let sys = null;
+  const seen = {};
   function stopSys() { if (sys) { clearTimeout(sys.timer); sys.dead = true; sys = null; } }
-  function systemView(v) {
+  function dataView(v, url, draw, wait, every, hidden) {
     stopSys();
     const me = sys = {box: el("div", "sys"), timer: null, dead: false};
     me.box.setAttribute("aria-live", "off");
     v.append(me.box);
-    if (sysLast) drawSys(me.box, sysLast); else me.box.append(el("p", "empty", "reading the brain…"));
+    if (seen[url]) draw(me.box, seen[url]); else me.box.append(el("p", "empty", wait));
     const go = async () => {
       if (me.dead) return;
       try {
-        const r = await fetch("/face/api/system", {credentials: "same-origin", cache: "no-store"});
+        const r = await fetch(url, {credentials: "same-origin", cache: "no-store"});
         if (r.status === 401) { out(); return; }
-        if (r.ok) { sysLast = await r.json(); if (!me.dead) drawSys(me.box, sysLast); }
+        if (r.status === 404) { clear(me.box).append(el("p", "empty", "that host isn't in the profile")); return; }
+        if (r.ok) { seen[url] = await r.json(); if (!me.dead) draw(me.box, seen[url]); }
       } catch (_) { /* the face is restarting: the next look tells */ }
-      if (!me.dead) me.timer = setTimeout(go, document.hidden ? 10000 : 2000);
+      if (!me.dead) me.timer = setTimeout(go, document.hidden ? hidden : every);
     };
     go();
+  }
+  function systemView(v) { dataView(v, "/face/api/system", drawSys, "reading the brain…", 2000, 10000); }
+  function containersView(v, host) {
+    dataView(v, "/face/api/containers" + (host ? "?host=" + encodeURIComponent(host) : ""), drawCtr,
+             "reading the containers…", 5000, 15000);
   }
   function bytes(n) {
     const u = ["B", "K", "M", "G", "T", "P"]; let i = 0;
@@ -250,6 +257,43 @@
     }
     tb.append(body); ps.append(tb);
     frag.append(cpu, mem, dk, ps);
+    clear(box).append(frag);
+    box.dataset.host = s.host;
+  }
+
+  function drawCtr(box, s) {
+    const frag = document.createDocumentFragment();
+    const sum = s.engine ? s.running + " running of " + s.total + " · " + s.engine + " on " + s.host +
+      (s.cpu != null ? " · " + s.cpu.toFixed(1) + "% cpu · " + bytes(s.mem) : "") : s.host;
+    const sec = section("CONTAINERS", sum, "ctrs");
+    if (s.problem) sec.append(el("p", "why", s.problem));
+    else if (!s.containers.length) sec.append(el("p", "mute small", "no containers"));
+    else {
+      const tb = el("table");
+      const hr = el("tr");
+      for (const [t, c] of [["NAME", ""], ["STATE", ""], ["CPU", "n"], ["MEM", "n"], ["UP", "wide"], ["IMAGE", "wide"]]) {
+        const th = el("th", c, t); th.scope = "col"; hr.append(th);
+      }
+      const head = el("thead"); head.append(hr); tb.append(head);
+      const body = el("tbody");
+      for (const c of s.containers) {
+        const st = c.health === "unhealthy" || c.state === "dead" || (c.exit != null && c.exit !== 0) ? "bad"
+          : c.tag !== "running" && c.tag !== "exited" || c.health === "starting" ? "warn"
+          : c.tag === "exited" ? "idle" : "";
+        const tr = el("tr", st);
+        const run = c.state.toLowerCase() === "running";
+        tr.append(el("td", "name", c.name),
+                  el("td", "state", c.tag + (c.health && c.health !== "healthy" ? " · " + c.health : "")),
+                  el("td", "n", c.cpu == null ? (run ? "—" : "") : c.cpu.toFixed(1) + "%"),
+                  el("td", "n", c.mem == null ? (run ? "—" : "") : bytes(c.mem)),
+                  el("td", "wide mute", c.since), el("td", "wide mute"));
+        tr.lastChild.append(el("span", "image", c.image));
+        tr.title = c.status;
+        body.append(tr);
+      }
+      tb.append(body); sec.append(tb);
+    }
+    frag.append(sec);
     clear(box).append(frag);
     box.dataset.host = s.host;
   }
@@ -499,7 +543,11 @@
       });
       v.append(bar);
     }
-    if (p.draws && !terminal()) { stopPane(); systemView(v); return; }
+    if (p.draws && !terminal()) {
+      stopPane();
+      if (p.draws === "containers") containersView(v, p.on); else systemView(v);
+      return;
+    }
     if (p.id == null) {
       v.append(el("p", "empty", state.up ? "this pane isn't in the running deck yet: phosphor apply brings it"
                                           : "the engine is down: this pane comes back when the deck does"));
@@ -569,7 +617,11 @@
                                   live: cur.what + (canType ? "" : " · read-only here"), view: cur.what}[cur.kind] || cur.what;
     document.title = cur.name + " · Phosphor";
     if (low) $("tab-where").textContent = "its pane in the terminal deck";
-    else if (drawn(cur) && cur.kind !== "deck" && cur.kind !== "notes") $("tab-where").textContent = "drawn from the brain's own readings";
+    else if (drawn(cur) && cur.kind !== "deck" && cur.kind !== "notes") {
+      const p = chosen(cur);
+      $("tab-where").textContent = p.draws === "containers"
+        ? "drawn from " + (p.on ? p.on + "'s" : "the brain's") + " containers" : "drawn from the brain's own readings";
+    }
     if (low) paneView(v, cur);
     else if (cur.kind === "deck") { stopPane(); deckView(v); }
     else if (cur.kind === "notes") { stopPane(); notesView(v); }
@@ -579,9 +631,9 @@
   function viewKeyOf(cur) {
     const low = drawn(cur || {}) && terminal();
     return !cur ? "" : JSON.stringify([cur.name, cur.kind, low, state.up,
-      low ? [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws]), pickTab === cur.name && pick, canType]
+      low ? [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]
         : cur.kind === "deck" ? [state.cards, state.fleet] : cur.kind === "notes" ? state.notes
-        : [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws]), pickTab === cur.name && pick, canType]]);
+        : [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]]);
   }
   window.addEventListener("hashchange", () => render(true));
   window.addEventListener("resize", () => { if (pane && pane.term && pane.term.cols) fit(pane.term, pane.term.cols); });

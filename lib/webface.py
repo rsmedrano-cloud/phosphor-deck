@@ -69,7 +69,8 @@ DASH = {"panel", "dash", "home", "glance", "adjutant"}
 CARDS = ("fleet", "services", "ci", "screens", "usage", "web")
 # viewers the face draws from data of its own instead of streaming their pane
 DRAWS = {"btop": "system", "htop": "system", "top": "system", "glances": "system",
-         "btm": "system", "bottom": "system"}          # btop's place (#159)
+         "btm": "system", "bottom": "system",           # btop's place (#159)
+         "ctop": "containers", "lazydocker": "containers", "oxker": "containers"}   # ctop's (#160)
 MARKS = re.compile(r"(\s+(✎|●\d*))+\s*$")
 
 
@@ -246,6 +247,22 @@ def spec_kind(spec, prof):
         kind = "live" if apply.holds(cmd) else "view"
     return prog, tool, kind
 
+def draws(spec, k):
+    """(view, host) when the face draws this pane from data of its own:
+    btop's place, ctop's on the brain, `phosphor containers HOST` on HOST."""
+    if k[0] == "phosphor":
+        if k[1] != "containers":
+            return None, None
+        argv = str(spec.get("cmd") or "").split() + [str(a) for a in spec.get("args") or []]
+        rest = iter(argv[argv.index("containers") + 1:] if "containers" in argv else [])
+        for a in rest:
+            if a == "--select":        # its value is a container, not a host
+                next(rest, None)
+            elif not a.startswith("-"):
+                return "containers", a
+        return "containers", None
+    return DRAWS.get(k[0]), None
+
 def tab_kind(kinds):
     return next((k for k in ("deck", "notes", "live") if k in kinds), "view")
 
@@ -366,17 +383,17 @@ class Deck:
                 continue
             specs = [(sp, spec_kind(sp, prof)) for sp in leaves(t.get("panes"))]
             kind = tab_kind([k[2] for _, k in specs])
-            if kind == "view" and not lk["views"] and not any(DRAWS.get(k[0]) for _, k in specs):
+            if kind == "view" and not lk["views"] and not any(draws(sp, k)[0] for sp, k in specs):
                 continue
             zt = byname.get(name)
             mine = [p for p in zpanes if zt and p.get("tab_id") == zt.get("tab_id")]
             zs = self.match(specs, mine)
             panes = [{"id": z["id"] if z else None,
                       "prog": (k[1] if k[0] == "phosphor" else k[0]) or "shell",
-                      "keeps": k[2] == "live", "draws": DRAWS.get(k[0]), "rows": z.get("pane_content_rows") if z else None,
+                      "keeps": k[2] == "live", "draws": draws(sp, k)[0], "on": draws(sp, k)[1], "rows": z.get("pane_content_rows") if z else None,
                       "cols": z.get("pane_content_columns") if z else None,
                       "_area": (z.get("pane_rows", 0) * z.get("pane_columns", 0)) if z else -1}
-                     for (_, k), z in zip(specs, zs)]
+                     for (sp, k), z in zip(specs, zs)]
             panes.sort(key=lambda p: -p["_area"])     # the biggest first: the one a tab opens on
             for p in panes:
                 del p["_area"]
@@ -511,6 +528,14 @@ def handler_for(deck, gate, upstream, session):
                         r["limits"] = {m: limits.get(m, prof=deck.prof) for m in ("cpu", "ram", "disk")}
                     except Exception:
                         r["limits"] = {m: limits.DEFAULTS[m] for m in ("cpu", "ram", "disk")}
+                    return self.send(200, json.dumps(r))
+                if path == "/face/api/containers":
+                    import ctrview
+                    from urllib.parse import parse_qs, urlsplit
+                    host = (parse_qs(urlsplit(self.path).query).get("host") or [None])[0] or None
+                    r = ctrview.read(deck.prof if deck.prof is not None else deckconf.load()[0], host)
+                    if r is None:
+                        return self.send(404, '{"error":"no such host"}')
                     return self.send(200, json.dumps(r))
                 m = re.match(r"^/face/api/pane/(\d+)$", path)
                 if m:
