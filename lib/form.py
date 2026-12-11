@@ -196,6 +196,10 @@ def pager(text):
     """Text to read at leisure: less when there is one, else printed and
     back (q, Esc, Enter)."""
     leave()
+    if sys.stdout.isatty():
+        # leaving the alt screen can show what was drawn there before (a
+        # picker, a panel): the text starts on a clean one
+        sys.stdout.write("\x1b[H\x1b[2J"); sys.stdout.flush()
     less = shutil.which("less")
     if less and sys.stdout.isatty():
         subprocess.run([less, "-R", "-F", "-X", LESS_PROMPT], input=text.encode())

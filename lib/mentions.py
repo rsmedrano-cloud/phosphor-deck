@@ -298,6 +298,7 @@ def view():
     sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h")
     try:
         while True:
+            hush()
             cols, rows = shutil.get_terminal_size((70, 20))
             w = min(cols, 100)
             ents = list(reversed(entries()))

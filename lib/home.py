@@ -32,7 +32,7 @@ Tiles only take the theme's ink, paper and dim: a ! is what wants a look.
 """
 import copy, json, os, re, subprocess, sys, textwrap, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui import FG, DIM, RST, REPO, vcut, vlen, pad, getkey, mono_stdout, mono_term, paint
+from ui import FG, DIM, RST, REPO, vcut, vlen, pad, getkey, hush, mono_stdout, mono_term, paint
 import card, cli, deckconf
 
 PHOSPHOR = os.path.join(REPO, "phosphor")
@@ -534,6 +534,7 @@ def main():
     sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h"); sys.stdout.flush()
     try:
         while True:
+            hush()
             w, rows = shutil.get_terminal_size((80, 24))
             if typing is not None:
                 found = suggestions(items, typing)

@@ -20,7 +20,7 @@ touches a pane or a process.
 """
 import os, re, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui import FG, DIM, MUTE, PH, AMB, RED, RULE, RST, BLOOM, getkey, pad, vcut, cut, topbar, HEAD, emit
+from ui import FG, DIM, MUTE, PH, AMB, RED, RULE, RST, BLOOM, getkey, hush, pad, vcut, cut, topbar, HEAD, emit
 import deckconf, proc, reap, zoom
 
 EVERY = 5
@@ -197,6 +197,7 @@ def main():
     data, last, off = None, 0, 0
     try:
         while True:
+            hush()
             if time.time() - last >= EVERY:
                 data, last = collect(prof), time.time()
             cols, rows = shutil.get_terminal_size((80, 24))

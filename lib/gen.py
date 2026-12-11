@@ -62,6 +62,18 @@ class Ctx:
             return [h.get("ssh") or h["name"]] if h else []
         return [tok]
 
+def pane_title(sub):
+    """What a `phosphor ...` pane is called: its command, except cloudwatch's
+    views, which would all read CLOUDWATCH side by side."""
+    if sub[0] in ("cloudwatch", "cw"):
+        import cloudwatch
+        what = (cloudwatch.parse(sub[1:]) or (None, {}))[0]
+        if what in cloudwatch.VIEWS:
+            return what.upper()
+        if what:
+            return ("CW-" + what.rstrip("/").rsplit("/", 1)[-1]).upper()[:24]
+    return sub[0].upper()
+
 def pane_kdl(spec, ctx, ind):
     """One pane (or a container of panes) as KDL."""
     pad = " " * ind
@@ -117,7 +129,7 @@ def pane_kdl(spec, ctx, ind):
     if os.path.basename(exe) == "ctop" and "-i" not in args:
         args += ctop_extra_args(theme_name(ctx.prof))
     return run_pane(pad, sz, [path] + args, extra,
-                    name=(sub[0] if exe == "phosphor" and sub else os.path.basename(exe)).upper(),
+                    name=pane_title(sub) if exe == "phosphor" and sub else os.path.basename(exe).upper(),
                     wait=spec.get("needs_size"), alt=spec.get("alt"))
 
 def kdl_str(x):

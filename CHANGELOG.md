@@ -6,6 +6,22 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.19 — CloudWatch panes, no freeze; no echoed clicks
+
+- **The CloudWatch logs pane says what it means.** A group with no errors reads `no errors or warnings` instead of `clean` (it may well have activity: Enter shows all its lines), it asks every 30 seconds instead of every 2 minutes, and the header shows when it last asked. Opening a line now shows its group as far back as the pane goes, on that line, instead of only the last 10 minutes (which often looked empty).
+
+- **No more leftovers or stray characters on screen.** Anything opened in the pager (a log line, the `?` key list, an answer) starts on a clean screen instead of over the previous one, and a click or a wheel step while a screen is busy (the panels, DECK, fleet, the notes, home, the dashboards) no longer prints things like `^[[<65;41;5M` on it.
+
+- **Pick how far back, and which log.** `t` in the CloudWatch logs goes from the last 15 minutes to the last week (`--since` now applies to `logs` too), and `l` in a followed group switches to another one.
+
+- **Reading CloudWatch is easier.** Long log lines wrap and stack traces keep their lines (`w` toggles); `/` filters any of the panels by words; `z` expands a pane, or the picked box of the dashboard. Following a group is now a viewer you can scroll back and filter; piped, it's `aws logs tail` as before.
+
+- **CloudWatch panes you can lay out yourself.** `phosphor cloudwatch alarms`, `metrics [TEXT]`, `logs [TEXT]` and `tail GROUP` each fill a pane, so a tab can be a 2x2 grid or whatever you like (the commands manual has one to copy). `metrics` now draws the resources' graphs; `m` there still lists every metric.
+
+- **Switch AWS profile from the CloudWatch dashboard: `p`.** It lists the profiles `aws` knows and reloads on the one you pick; `--profile P` still sets which one it opens on.
+
+- **`phosphor cloudwatch` no longer freezes while it asks AWS.** It asks in the background: the last data stays on screen, keys and taps keep working, and the header says `refreshing…`. It also asks metric points only for the boxes it shows, so a large account loads sooner and makes fewer API calls.
+
 ## 2.9.18 — Web face: yazi's place, files out and in
 
 - **The web face has a file browser for yazi panes (#162).** A tab's yazi (also ranger, lf, nnn) opens as three columns: parent folder, folder, preview. Keys are yazi's, and Enter on a file downloads it. ↓ DOWNLOAD saves the selected file to the device; ↑ UPLOAD, or dropping files on the page, sends files into the folder you're looking at, after a confirm. A taken name gets -2, -3..., so nothing is overwritten. Only the tab's folder is reachable: a link out of it is listed, never followed. Any login can browse and download; upload needs a full login (not `--read-only`). It works with the deck down, and TERMINAL › still opens the real pane.

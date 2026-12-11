@@ -463,20 +463,54 @@ sidebar:
   left out), and below them every log group's newest errors and warnings. A narrow screen stacks
   the boxes. `Tab` or a number picks a box, `j`/`k` a line; Enter (or a second tap) opens it: an
   alarm shows why and its graph, a metric its numbers, a log line follows its group live (Ctrl-C
-  comes back). `e` reads a group's errors, `a` opens every alarm, `m` every metric. It asks again
-  every 2 minutes, metrics every 5 (`r`: now). It uses the `aws` CLI's own login (`aws sso login`,
+  comes back). `e` reads a group's errors, `a` opens every alarm, `m` every metric, and `p` switches to
+  another of your `aws` profiles. It asks again every 2 minutes, metrics every 5 (`r`: now),
+  in the background: keys keep working meanwhile. It uses the `aws` CLI's own login (`aws sso login`,
   keys, `AWS_PROFILE`; `--profile P`, `--region R`) and stores no credential. Also "cloudwatch" in
   the + menu, when `aws` is installed and `~/.aws` exists.
-- `phosphor cloudwatch GROUP [--since 10m] [--filter PATTERN]` — follow one log group. New lines
-  come every 5 seconds, from `aws logs tail --follow` (the `FilterLogEvents` API). It never starts
+- `phosphor cloudwatch [tail] GROUP [--since 10m] [--filter PATTERN]` — follow one log group. Long
+  lines wrap and a stack trace keeps its lines (a systemd journal entry shows as `program: message`); `j`/`k` or the wheel scrolls back (which pauses;
+  `G` follows again), Enter opens a line whole. `--filter` is CloudWatch's pattern, applied by AWS;
+  `/` filters what's already on screen. Piped, it's plain `aws logs tail`. New lines
+  come every 5 seconds (the `FilterLogEvents` API). It never starts
   a Live Tail session, billed per minute, or a Logs Insights query, billed per GB scanned. To keep
   one open, make it a tab: `cmd = "phosphor cloudwatch /aws/lambda/checkout --profile work"`.
-- `phosphor cloudwatch alarms` — every alarm, the firing ones first; Enter shows why. Refreshes
-  once a minute.
-- `phosphor cloudwatch metrics [TEXT]` — the metrics the account has (`TEXT` or `/` searches them);
-  Enter draws the picked one's last 3 hours. Nothing in `phosphor cloudwatch` uses `GetMetricData`,
-  which AWS bills from the first request; its calls count against CloudWatch's free monthly API
-  requests.
+- `phosphor cloudwatch alarms` (also `alerts`) — every alarm, the firing ones first; Enter shows
+  why, `p` switches profile. Refreshes once a minute.
+- `phosphor cloudwatch metrics [TEXT]` — the dashboard's metric boxes alone. `TEXT` keeps the
+  resources that match (`rds`, an instance's name, a metric's). `m` lists every metric the account
+  has, where `/` searches them; off a terminal it prints that list.
+- `phosphor cloudwatch logs [TEXT]` — the newest errors and warnings alone, of up to 6 log groups
+  whose name matches `TEXT`, asked again every 30 seconds. It's not every line: for that, Enter follows
+  a line's group, as far back as the pane goes and on that line.
+- How far back: `t`, where there are logs, picks from 15 minutes to a week (`--since` sets what it
+  opens on: 3 hours for `logs` and the dashboard, 10 minutes for a followed group). In a followed
+  group `l` switches to another of the account's log groups.
+- Reading any of them: `/` filters by words (all of them, any order or case; Esc shows everything
+  again), `w` turns line wrapping off and on, and `z` expands: a pane takes the whole tab (like
+  `Alt-z`, or a tap on `⤢`; `z` again gives it back), and on the dashboard the picked box takes
+  the screen.
+- Those views are made to sit side by side: a tab with several is your own layout, each pane with
+  its own profile if you like. Four of them, two by two:
+
+  ```toml
+  [[tabs]]
+  name = "AWS"
+  split = "cols"
+  panes = [
+    { split = "rows", panes = [
+      { cmd = "phosphor cloudwatch alarms --profile work" },
+      { cmd = "phosphor cloudwatch metrics rds --profile work" },
+    ] },
+    { split = "rows", panes = [
+      { cmd = "phosphor cloudwatch logs checkout --profile work" },
+      { cmd = "phosphor cloudwatch tail /ecs/api --profile work" },
+    ] },
+  ]
+  ```
+
+  Nothing in `phosphor cloudwatch` uses `GetMetricData`, which AWS bills from the first request;
+  its calls count against CloudWatch's free monthly API requests. Each pane asks on its own.
 - `phosphor triage [--assistant NAME] [HOST]` — a deeper, one-off look at a host (uptime and load,
   failed systemd units, memory, disk, recent kernel messages) collected over ssh and piped
   straight into `phosphor ask`, which shells it to whichever assistant CLI is installed with a

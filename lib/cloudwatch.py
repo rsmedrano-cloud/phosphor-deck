@@ -4,8 +4,17 @@
     phosphor cloudwatch /aws/lambda/checkout   # follow that one
     phosphor cloudwatch /aws/lambda/checkout --profile work --region eu-south-2
     phosphor cloudwatch /ecs/api --since 1h --filter ERROR
-    phosphor cloudwatch alarms                 # every alarm, the firing ones first
-    phosphor cloudwatch metrics [TEXT]         # the metrics there are; Enter: last 3 hours
+    phosphor cloudwatch tail /ecs/api          # the same as naming it alone
+    phosphor cloudwatch alarms                 # every alarm, the firing ones first (also: alerts)
+    phosphor cloudwatch metrics [TEXT]         # the dashboard's metric boxes alone, those matching TEXT
+    phosphor cloudwatch logs [TEXT]            # its errors and warnings alone, of the groups matching TEXT
+
+On a terminal a followed group is a viewer: long lines wrap, / filters, and
+what's above can be scrolled back to (lib/cwdash.py, TailBoard). Piped, it's
+`aws logs tail --follow` itself.
+
+Each of those is a screen of its own, to put in a pane: a tab with several
+makes the layout you want (doc/manual/commands.md has a 2x2 one).
 
 It uses the aws CLI and whatever it's logged in as (`aws sso login`, keys,
 AWS_PROFILE): phosphor reads and stores no credential of its own.
@@ -22,14 +31,15 @@ request. The dashboard asks again every 2 minutes while it's open (metrics every
 import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import BAD, DIM, RST, REPO, AMB, PH, RED
-import deckconf, proc, tui
+import deckconf, edit, proc, tui, zoom
 from sanitize import clean, clean_tree
 
 PHOSPHOR = os.path.join(REPO, "phosphor")
 SANITIZE = os.path.join(REPO, "lib", "sanitize.py")
-USAGE = ("usage: phosphor cloudwatch [GROUP] [--profile P] [--region R] [--since 10m] [--filter PATTERN]\n"
-         "       phosphor cloudwatch alarms | metrics [TEXT]   [--profile P] [--region R]")
-VIEWS = ("alarms", "metrics")
+USAGE = ("usage: phosphor cloudwatch [[tail] GROUP] [--profile P] [--region R] [--since 10m] [--filter PATTERN]\n"
+         "       phosphor cloudwatch alarms | metrics [TEXT] | logs [TEXT]   [--profile P] [--region R]")
+VIEWS = ("alarms", "metrics", "logs")
+SEARCHES = ("metrics", "logs")      # the views that take a word to narrow them
 STATES = {"ALARM": 0, "INSUFFICIENT_DATA": 1, "OK": 2}
 HOURS = 3           # of a metric's history, one point every 5 minutes
 TICKS = "▁▂▃▄▅▆▇█"
@@ -40,18 +50,24 @@ FLAGS = ("--profile", "--region", "--since", "--filter")
 
 def parse(a):
     """(group or None, {flag: value}), or None when it doesn't add up.
-    `metrics TEXT` comes back as ("metrics", {"search": TEXT, ...})."""
+    `metrics TEXT` comes back as ("metrics", {"search": TEXT, ...}),
+    `tail GROUP` as GROUP, `alerts` as "alarms"."""
     group, opts, a = None, {}, list(a)
+    tail = a[:1] == ["tail"]
+    if tail:
+        a = a[1:]
     while a:
         x = a.pop(0)
         if x in FLAGS and a:
             opts[x] = a.pop(0)
-        elif group == "metrics" and "search" not in opts and not x.startswith("-"):
+        elif group in SEARCHES and not tail and "search" not in opts and not x.startswith("-"):
             opts["search"] = x
         elif x.startswith("-") or group:
             return None
         else:
-            group = x
+            group = "alarms" if x == "alerts" and not tail else x
+    if tail and not group:
+        return None
     return group, opts
 
 
@@ -84,7 +100,7 @@ def login_hint(err, opts):
 def groups(aws, opts):
     """(log group names, None), or (None, why not)."""
     r = proc.run(aws_argv(aws, opts, "describe-log-groups", "--query", "logGroups[].[logGroupName]",
-                          "--output", "text"), timeout=60)
+                          "--output", "text"), timeout=60, start_new_session=True)
     if r.returncode != 0:
         return None, clean((r.stderr or "").strip()) or "aws exited %d" % r.returncode
     return [clean(l.strip()) for l in r.stdout.splitlines() if l.strip() and l.strip() != "None"], None
@@ -92,7 +108,7 @@ def groups(aws, opts):
 
 def ask_json(aws, opts, *cmd):
     """(an `aws cloudwatch` answer, None), or (None, why not in one line)."""
-    r = proc.run(aws_argv(aws, opts, *cmd, "--output", "json", service="cloudwatch"), timeout=60)
+    r = proc.run(aws_argv(aws, opts, *cmd, "--output", "json", service="cloudwatch"), timeout=60, start_new_session=True)
     if r.returncode == 0:
         try:
             return clean_tree(json.loads(r.stdout or "{}")), None
@@ -124,23 +140,114 @@ def alarm_detail(a):
     return "\n".join(out)
 
 
-class Alarms(tui.ListPanel):
+class Switches:
+    """p, on a panel: pick another aws profile and start over on it."""
+
+    def profiles(self):
+        r = proc.run([self.aws, "configure", "list-profiles"], timeout=15)
+        return [clean(l.strip()) for l in r.stdout.splitlines() if l.strip()] if r.returncode == 0 else []
+
+    def choose_profile(self):
+        names = self.profiles()
+        if not names:
+            self.say("no profiles: aws configure list-profiles gave none")
+            return
+        now = self.opts.get("--profile") or os.environ.get("AWS_PROFILE") or "default"
+        got = edit.pick("AWS profile", [(n, "in use" if n == now else "") for n in names])
+        tui.on()
+        if got and got[0] != now:
+            self.use_profile(got[0])
+
+    def use_profile(self, name):
+        """Nothing of the other account stays on screen."""
+        self.opts = dict(self.opts, **{"--profile": name})
+        self.SUB = name
+        self.restart()
+
+    def restart(self):
+        """Ask again from nothing: what's asked for changed."""
+        self.job, self.again = None, False       # an answer under way is for what was
+        self.rows, self.sel, self.msg, self.problem = [], 0, "", ""
+        self.last = 0.0
+        self.forget()
+
+    def forget(self):
+        pass
+
+    def key(self, k):
+        if k == "p":              # here and not in act(): it must work with a login that fails
+            self.choose_profile()
+            return True
+        return super().key(k)
+
+
+class Reads:
+    """/ filters a panel by words, Esc shows everything again; z gives its
+    pane the whole tab. `query` is the filter, matching() the panel's own."""
+    query = ""
+
+    def matches(self, text):
+        """Every word of the filter is in it, in any order and case."""
+        low = text.lower()
+        return all(word in low for word in self.query.lower().split())
+
+    def filter_by(self, text):
+        self.query, self.sel = text.strip(), 0
+        self.filtered()
+
+    def filtered(self):
+        pass
+
+    def expand(self):
+        zoom.toggle()
+
+    def key(self, k):
+        if k == "/":
+            text = self.line("filter:", self.query)
+            if text is not None:
+                self.filter_by(text)
+            return True
+        if k == "z":
+            self.expand()
+            return True
+        if k == "\x1b" and self.query:
+            self.filter_by("")
+            return True
+        return super().key(k)
+
+
+class Alarms(Reads, Switches, tui.ListPanel):
     TITLE, SUB, INTERVAL = "ALARMS", "CloudWatch", 60
-    KEYS = [("enter", "why"), ("r", "refresh"), ("q", "quit")]
+    BACKGROUND, WAITING = True, "asking AWS for the alarms…"
+    FETCHED = ("all",)
+    KEYS = [("enter", "why"), ("/", "filter"), ("z", "expand"), ("p", "profile"), ("r", "refresh"), ("q", "quit")]
+    all = ()
 
     def __init__(self, aws, opts):
         super().__init__()
         self.aws, self.opts = aws, opts
+        if "--profile" in opts:
+            self.SUB = opts["--profile"]
 
     def fetch(self):
         got, why = ask_json(self.aws, self.opts, "describe-alarms")
         if why:
             self.problem = why
             return []
-        rows = alarm_rows(got)
-        if not rows:
+        self.all = alarm_rows(got)
+        if not self.all:
             self.problem = "no alarms in this account and region (try --profile or --region)"
-        return rows
+        return self.shown()
+
+    def shown(self):
+        return [a for a in self.all if self.matches("%s %s" % (a.get("StateValue"), a.get("AlarmName")))]
+
+    def filtered(self):
+        self.rows = self.shown()
+        self.say("filter: %s  (Esc: all)" % self.query if self.query else "", DIM)
+
+    def forget(self):
+        self.all = ()
 
     def lines(self, w, sel):
         out = []
@@ -189,6 +296,7 @@ def metric_report(metric, data):
 
 class Metrics(tui.ListPanel):
     TITLE, SUB, INTERVAL = "METRICS", "CloudWatch", 3600
+    BACKGROUND, FETCHED, WAITING = True, ("all",), "asking AWS for the metrics…"
     KEYS = [("enter", "last 3h"), ("/", "search"), ("q", "quit")]
 
     def __init__(self, aws, opts):
@@ -230,23 +338,37 @@ class Metrics(tui.ListPanel):
 
 
 def view(which, aws, opts):
-    """The alarms or metrics panel; off a terminal, its rows once."""
-    panel = (Alarms if which == "alarms" else Metrics)(aws, opts)
-    if sys.stdin.isatty() and sys.stdout.isatty():
+    """One view alone; off a terminal, its rows once."""
+    import cwdash
+    live = terminal()
+    if which == "alarms":
+        panel = Alarms(aws, opts)
+    elif which == "logs":
+        panel = cwdash.LogsBoard(aws, opts)
+    else:                             # off a terminal: every metric's name, to grep
+        panel = (cwdash.MetricsBoard if live else Metrics)(aws, opts)
+    if live:
         return panel.run()
     rows = panel.fetch()
     if panel.problem:
         print(panel.problem)
         return 0 if panel.problem.startswith("no ") else 1
     for r in rows:
-        print("%s  %s" % (r.get("StateValue"), r.get("AlarmName")) if which == "alarms" else metric_label(r))
+        if which == "logs":
+            print(r["text"])
+        else:
+            print("%s  %s" % (r.get("StateValue"), r.get("AlarmName")) if which == "alarms" else metric_label(r))
     return 0
 
 
 def log_line(message):
-    """One log message in a line: a JSON one as level, msg and err."""
+    """One log message in a line: a JSON one as level, msg and err; one
+    from the systemd journal as who said it and what."""
     try:
         d = json.loads(message)
+        if d.get("MESSAGE"):
+            who = d.get("SYSLOG_IDENTIFIER") or d.get("_SYSTEMD_UNIT")
+            return clean(("%s: " % who if who else "") + str(d["MESSAGE"]))
         got = " ".join(str(d[k]) for k in ("level", "msg", "message", "route", "status", "err", "error") if d.get(k))
     except (ValueError, TypeError, AttributeError):
         got = ""
@@ -254,15 +376,22 @@ def log_line(message):
 
 
 def troubles(aws, opts, group, now=None):
-    """(the error and warning events of the last hours, oldest first, None) or
-    (None, why). AWS hands them oldest first, so a full batch means there are
-    newer ones: ask again from its last one, up to BATCHES times."""
-    start = int(((now or time.time()) - HOURS * 3600) * 1000)
+    """(the error and warning events since --since ago (3h), oldest first,
+    None) or (None, why)."""
+    back = seconds(opts["--since"]) if "--since" in opts else HOURS * 3600
+    return events_since(aws, opts, group, int(((now or time.time()) - back) * 1000), TROUBLE)
+
+
+def events_since(aws, opts, group, start, pattern=None):
+    """(a group's events from `start` (ms) on, oldest first, None) or (None,
+    why). AWS hands them oldest first, so a full batch means there are newer
+    ones: ask again from its last one, up to BATCHES times."""
     found = {}
+    narrow = ["--filter-pattern=" + pattern] if pattern else []
     for _ in range(BATCHES):
         r = proc.run(aws_argv(aws, opts, "filter-log-events", "--log-group-name", group,
-                              "--start-time", str(start), "--filter-pattern", TROUBLE,
-                              "--max-items", str(MOST), "--output", "json"), timeout=60)
+                              "--start-time", str(start), *narrow,
+                              "--max-items", str(MOST), "--output", "json"), timeout=60, start_new_session=True)
         if r.returncode != 0:
             return None, clean((r.stderr or "").strip()) or "aws exited %d" % r.returncode
         try:
@@ -274,6 +403,20 @@ def troubles(aws, opts, group, now=None):
             break
         start = events[-1]["timestamp"]
     return sorted(found.values(), key=lambda e: e.get("timestamp", 0)), None
+
+
+def log_text(message):
+    """A message as it reads: a JSON one in a line, any other with all its
+    lines (a stack trace)."""
+    if message.lstrip().startswith("{"):
+        return log_line(message)
+    return clean(message.rstrip().replace("\r\n", "\n").replace("\t", "    "), lines=True)
+
+
+def seconds(span):
+    """"90s", "10m", "3h", "2d" in seconds; 10 minutes when it's none of those."""
+    unit = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}.get(span[-1:])
+    return int(span[:-1]) * unit if unit and span[:-1].isdigit() else 600
 
 
 def when(event):
@@ -299,6 +442,10 @@ def metric_history(aws, opts, m, now=None):
     return why or metric_report(m, got)
 
 
+def terminal():
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
 def main():
     a = sys.argv[1:]
     if a[:1] in (["-h"], ["--help"]):
@@ -311,11 +458,11 @@ def main():
     if not aws:
         print(BAD + " the aws CLI isn't installed (it's what holds your login)" + RST)
         return 1
-    if group in VIEWS:
+    if group in VIEWS and a[:1] != ["tail"]:
         return view(group, aws, opts)
-    if not group and sys.stdin.isatty() and sys.stdout.isatty():
+    if terminal():
         import cwdash
-        return cwdash.Dashboard(aws, opts).run()
+        return (cwdash.TailBoard(aws, opts, group) if group else cwdash.Dashboard(aws, opts)).run()
     if not group:
         names, why = groups(aws, opts)
         if names is None:

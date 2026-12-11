@@ -400,6 +400,81 @@ try:
 finally:
     sys.stdin = real_stdin; os.close(gm)
 
+# what reaches the pane while a panel gathers is never echoed onto its frame:
+# a wheel step or a click came out as ^[[<65;41;5M
+import pty, select, time
+pid, fd = pty.fork()
+if pid == 0:
+    class Slow(tui.ListPanel):
+        def fetch(self):
+            print("gathering", flush=True)
+            time.sleep(1)
+            return []
+    Slow().run()
+    os._exit(0)
+seen = b""
+def hear(secs, until=None):
+    global seen
+    end = time.time() + secs
+    while time.time() < end and not (until and until in seen):
+        if select.select([fd], [], [], 0.05)[0]:
+            try: seen += os.read(fd, 4096)
+            except OSError: return
+hear(5, b"gathering")
+os.write(fd, b"\x1b[<65;41;5M")
+hear(1.5)
+os.write(fd, b"q")
+hear(2, b"\x1b[?1049l")
+os.waitpid(pid, 0)
+need("a click while a panel gathers isn't echoed", b"gathering" in seen and b"[<65;41" not in seen)
+
+# a page opens on a clean screen, not over what was there
+def in_pty(child, keys=b"", until=b""):
+    """What `child()` writes to its terminal; `keys` are typed once `until` shows."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        try:
+            child()
+        finally:
+            sys.stdout.flush()
+            os._exit(0)
+    out, end, typed = b"", time.time() + 8, False
+    while time.time() < end:
+        if not typed and until in out:
+            os.write(fd, keys); typed = True
+        if select.select([fd], [], [], 0.05)[0]:
+            try: out += os.read(fd, 4096)
+            except OSError: break
+    os.waitpid(pid, 0)
+    return out
+
+def paged():
+    import form
+    os.environ["PATH"] = ""               # no less: it prints and waits for a key
+    print("LEFTOVER")
+    form.pager("THE PAGE")
+out = in_pty(paged, b"q", b"THE PAGE")
+need("a page starts on a cleared screen",
+     b"THE PAGE" in out and b"\x1b[2J" in out[out.index(b"LEFTOVER"):out.index(b"THE PAGE")])
+
+# a screen that polls: no echo from hush() to its next key, echo again after it
+import termios
+def polls():
+    echo = lambda: bool(termios.tcgetattr(0)[3] & termios.ECHO)
+    ui.hush(); ui.hush()
+    print("quiet" if not echo() else "LOUD", flush=True)
+    time.sleep(0.5)
+    ui.getkey(2, typeahead=True)
+    print("after a key: %s" % echo())
+    ui.hush(); ui.getkey(0.05)
+    print("after a timeout: %s" % echo(), flush=True)
+out = in_pty(polls, b"\x1b[<65;41;5M", b"quiet")
+need("hush: what comes while it gathers isn't echoed", b"quiet" in out and b"[<65;41" not in out)
+need("hush: the next getkey gives the echo back", b"after a key: True" in out and b"after a timeout: True" in out)
+import glob, re
+for name in ("dash", "fleet", "home", "mem", "mentions", "notes", "panel", "rescue", "tour"):
+    need("%s.py hushes its loop" % name, "hush()" in open(os.path.join(ROOT, "lib", name + ".py")).read())
+
 if fails:
     print("tui-check FAILED:\n  " + "\n  ".join(fails)); sys.exit(1)
 print("tui-check ok")

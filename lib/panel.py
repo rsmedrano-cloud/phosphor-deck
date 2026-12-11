@@ -444,6 +444,7 @@ def main():
     prof, st, last, off = {}, None, 0, 0
     try:
         while True:
+            hush()
             if time.time() - last > 3:
                 prof = deckconf.load()[0] or {}
                 st = state(prof); last = time.time()

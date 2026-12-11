@@ -37,10 +37,10 @@ already on one with `--select NAME` on its command line: the shortcut a
 card or a script takes straight to it (exact name first, else the first
 that starts with it, any case).
 """
-import os, shutil, sys, time
+import copy, os, shutil, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui import DIM, AMB, PH, RED, RST, FG, getkey, HEAD, topbar
+from ui import DIM, AMB, PH, RED, RST, FG, getkey, HEAD, topbar, quiet
 import zoom
 
 INV = "\x1b[7m"                                     # the picked row, for a panel of yours
@@ -107,6 +107,9 @@ class ListPanel:
     INTERVAL = 5         # seconds between fetches
     TITLE, SUB = "", ""  # the default header(): a topbar with the row count
     OPENED = False       # True: always opened over something (a picker); Esc ends it
+    BACKGROUND = False   # True: fetch() runs on a thread, keys keep working (#171)
+    FETCHED = ()         # with BACKGROUND: the attributes fetch() sets, besides problem
+    WAITING = "loading…"  # with BACKGROUND: shown until the first answer
 
     def __init__(self):
         self.rows, self.sel, self.last = [], 0, 0.0
@@ -116,6 +119,8 @@ class ListPanel:
         self.layout = (0, 0, 0, [], {})   # first screen row, top line, lines shown, key spans, line -> row
         self.width, self.short = 80, False  # as last drawn: short, its summary instead
         self.want = selected()     # --select NAME: picked on the first fetch that has it
+        self.job, self.again = None, False  # the fetch under way; another asked meanwhile
+        self.closing = threading.Event()    # set when the panel quits: a long fetch can stop
 
     # ── what a panel says ─────────────────────────────────────
     def fetch(self):
@@ -168,7 +173,7 @@ class ListPanel:
         keys_help((self.TITLE or type(self).__name__).upper(), keys)
 
     def refresh(self):
-        self.last = 0.0
+        self.last, self.again = 0.0, self.job is not None
 
     def draw(self):
         cols, height = shutil.get_terminal_size((80, 24))
@@ -191,13 +196,57 @@ class ListPanel:
 
     # ── the loop ──────────────────────────────────────────────
     def update(self):
-        if time.time() - self.last >= self.INTERVAL:
+        if self.BACKGROUND:
+            self.collect()
+        elif time.time() - self.last >= self.INTERVAL:
             self.problem = ""
-            self.rows, self.last = self.fetch(), time.time()
-            self.sel = min(self.sel, max(0, len(self.rows) - 1))
-            if self.want is not None:
-                self.pick(self.want)
-                self.want = None
+            self.take(self.fetch())
+
+    def take(self, rows):
+        self.rows, self.last = rows, time.time()
+        self.sel = min(self.sel, max(0, len(self.rows) - 1))
+        if self.want is not None:
+            self.pick(self.want)
+            self.want = None
+
+    def collect(self):
+        """Start a fetch when one is due; take its answer once it's there.
+        It runs on a copy of the panel, so what's on screen doesn't change
+        halfway: fetch() must replace its attributes, not mutate them."""
+        if self.job is None:
+            if time.time() - self.last < self.INTERVAL:
+                return
+            if not self.last and not self.rows:
+                self.problem = self.WAITING
+            twin, got = copy.copy(self), {}
+            twin.problem = ""
+            def work():
+                try:
+                    got["rows"] = twin.fetch()
+                except BaseException as e:
+                    got["error"] = e
+            self.job = (threading.Thread(target=work, daemon=True), twin, got)
+            self.job[0].start()
+        elif not self.job[0].is_alive():
+            (_, twin, got), self.job = self.job, None
+            if "error" in got:
+                raise got["error"]
+            for name in ("problem",) + self.FETCHED:
+                setattr(self, name, getattr(twin, name))
+            self.take(got["rows"])
+            if self.again:
+                self.refresh()
+
+    def wait(self):
+        """The next key, or None when it's time to look at the data again."""
+        # typeahead: a key typed while it gathered is for this screen too (#120)
+        if self.job is None:
+            return getkey(max(0.2, self.INTERVAL - (time.time() - self.last)), typeahead=True)
+        while self.job[0].is_alive():
+            k = getkey(0.1, typeahead=True)
+            if k is not None:
+                return k
+        return None
 
     def pick(self, want):
         """Put the selection on the row named want; say so when there's none."""
@@ -307,13 +356,19 @@ class ListPanel:
         on()
         try:
             while True:
-                self.update()
-                self.draw()
-                k = getkey(max(0.2, self.INTERVAL - (time.time() - self.last)), typeahead=True)   # a key typed while it gathered is for this screen too (#120)
+                # nothing that comes while it gathers or draws is echoed onto the frame
+                hush = quiet()
+                try:
+                    self.update()
+                    self.draw()
+                    k = self.wait()
+                finally:
+                    hush()
                 if k is not None and not self.key(k):
                     break
         except KeyboardInterrupt:
             pass
         finally:
+            self.closing.set()
             sys.stdout.write(OFF + "\n"); sys.stdout.flush()
         return 0

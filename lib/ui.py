@@ -5,7 +5,7 @@ overrides it for a quick try. The names are the phosphors of old monitors:
 P31 green, P3 amber, P4 white. EGA is the one that isn't a phosphor: the
 16 colors of a PC's EGA card, so it's the only theme in more than one hue.
 """
-import os, re, select, shutil, sys, termios, time, tty
+import atexit, os, re, select, shutil, sys, termios, time, tty
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import deckconf
 
@@ -169,20 +169,44 @@ def getkey(timeout=None, text=False, mouse=False, typeahead=False):
         if not typeahead:
             _ahead = ""            # dropped with the rest of what was typed
         fd = sys.stdin.fileno(); old = termios.tcgetattr(fd)
+        data = None
         try:
             tty.setraw(fd, termios.TCSANOW if typeahead else termios.TCSAFLUSH)
-            if not select.select([fd], [], [], timeout)[0]:
-                return None
-            data = os.read(fd, 64)
-            while data.startswith(b"\x1b") and select.select([fd], [], [], 0.02)[0] and len(data) < 64:
-                data += os.read(fd, 64)                       # a sequence split in two writes
+            if select.select([fd], [], [], timeout)[0]:
+                data = os.read(fd, 64)
+                while data.startswith(b"\x1b") and select.select([fd], [], [], 0.02)[0] and len(data) < 64:
+                    data += os.read(fd, 64)                   # a sequence split in two writes
         finally:
             termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        if data is None:
+            unhush()
+            return None
         s = data.decode("utf-8", "ignore")
     k, n = _first_key(s, text, mouse)
     if typeahead:
         _ahead = s[n:]
+    unhush()
     return k
+
+_loud = None      # while hush() holds: what turns echo back on
+
+def hush():
+    """For a screen that polls: call it before gathering and drawing, and
+    nothing that reaches the pane meanwhile is echoed onto the frame (a
+    click would show as ^[[<0;41;5M). The next getkey() ends it, so
+    whatever a key starts finds the terminal as usual."""
+    global _loud
+    if _loud is None:
+        _loud = quiet()
+
+def unhush():
+    """End hush(), for a screen that leaves without reading a key."""
+    global _loud
+    if _loud:
+        loud, _loud = _loud, None
+        loud()
+
+atexit.register(unhush)
 
 def cursor_row():
     """Where the cursor is now (1-based), asking the terminal; None if it doesn't say.

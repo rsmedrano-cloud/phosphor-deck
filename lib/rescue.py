@@ -274,7 +274,9 @@ def screen(zj, sess, prof, live):
     msg, first = "", True
     try:
         while True:
+            hush()
             if live():
+                unhush()
                 form.leave(); print("  the deck is up: going in"); return True
             st = state(sess)
             pan = panics(log_tail(), (st or {}).get("started"))

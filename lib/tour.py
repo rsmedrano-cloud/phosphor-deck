@@ -17,7 +17,7 @@ a repro for issue #14, not a lost session.
 import fcntl, json, os, subprocess, sys, textwrap, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import deckconf, proc
-from ui import DIM, FG, MUTE, PH, AMB, RST, getkey
+from ui import DIM, FG, MUTE, PH, AMB, RST, getkey, hush
 
 STEPS = [
     {"id": "hello", "title": "a deck you can break",
@@ -137,6 +137,7 @@ def main():
     os.makedirs(deckconf.cache_dir(), exist_ok=True)
     shown, waiting, last_poll = None, False, 0.0
     while True:
+        hush()
         st = load()
         i = st["step"]
         if shown != (i, waiting):

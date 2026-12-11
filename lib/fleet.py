@@ -843,6 +843,7 @@ def main():
     sel, msg, msg_until, geo, hist = None, "", 0, None, None
     try:
         while True:
+            hush()
             if rust_poller is not None:
                 rust_poller.tick()
             cols, rows = shutil.get_terminal_size((80, 24))

@@ -32,7 +32,7 @@ phone), a + button at the end; a tap runs it the same way a card's does.
 import json, os, re, shutil, subprocess, sys, textwrap, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import *
-from ui import getkey
+from ui import getkey, hush
 import card, cli, deckconf, ui, zoom
 
 PHOSPHOR = os.path.join(REPO, "phosphor")
@@ -165,6 +165,7 @@ def gallery(have, rows=None, cols=None, enter="make the tab", cell=None):
     tip = first_times("gallery", "Space marks the cards you want [x], then Enter: %s · Esc changes nothing" % enter)
     try:
         while True:
+            hush()
             c, r = shutil.get_terminal_size((60, 30))
             w, rows_ = cols or c, rows or r
             lw, side, below = w, [], []
@@ -548,6 +549,7 @@ def main():
             live.set(names)
             msg = save(tab, [], names)
         while True:
+            hush()
             w, rows = shutil.get_terminal_size((60, 30))
             how = mode(names, w, rows, buttons)
             short = how == "short"
