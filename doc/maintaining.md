@@ -20,7 +20,7 @@ the context from them, so keep them current.
   `restart`, the profile, mounts), a new kind of outward step (announcing,
   a new public service), or a decision the issue leaves open for the
   maintainer.
-- **One topic per session, then stop.** Once it's closed (pushed, CI green,
+- **One topic per session, then stop.** Once it's closed (pushed, checks green,
   issue resolved, its `done` note), say so and suggest a fresh
   session. Don't pull a second topic in.
 - **Read by section:** `grep -n`, then a line range. Never paste whole files,
@@ -93,10 +93,16 @@ Spend the big model on judgment, not on reading or prose.
 
 ## Verify through CI
 
-- `sh tests/check.sh` locally (about two minutes), push `dev`, then
-  `python3 tests/ci.py`: one line per job, plus the end of a failed job's
-  log. Run long things in the background and wait for the notice; don't
-  poll.
+- Pipelines run only where stable moves (#168): a minor's tag, then main.
+  A push to `dev` and a patch release run none, so `sh tests/check.sh`
+  locally (about two minutes) is dev's gate: run it before every push, and
+  a changed crate's `cargo test` too (the `rust-test` job no longer runs
+  on dev). At a minor, `tests/release.py --main` waits on the tag's
+  pipeline before main moves; `python3 tests/ci.py REF` reads one: a line
+  per job, plus the end of a failed job's log. A pipeline on dev by hand
+  (`glab ci run -b dev`) only when a change needs the runner (zellij,
+  install, distros) before the minor. Run long things in the background
+  and wait for the notice; don't poll.
 - Don't click through the deck or drive screens to check a change: write
   the check into `tests/` (a throwaway zellij, like `tests/edit-check.py`).
   Trying it on real screens is the tester's part; what they find becomes a
@@ -111,8 +117,10 @@ CHANGELOG.md (under `## Unreleased`, written for users), README.md, the
 manual page in doc/manual it touches, and AGENTS.md (`phosphor docs`);
 `python3 doc/site/build.py` after a manual edit. English only. Before
 closing a topic, sweep the docs for the old names and behavior. The
-pipeline's docs job fails code changed without CHANGELOG.md
-(`[no-changelog]` for a refactor users never see).
+changelog guard (`tests/docs-check.py LAST_TAG HEAD`, run by
+`tests/release.py` at every release and by a minor's pipeline) fails code
+changed without CHANGELOG.md (`[no-changelog]` for a refactor users never
+see).
 
 ## Hard-won rules
 
@@ -125,6 +133,10 @@ Each of these cost a broken release or the maintainer's live deck.
 - **A temp HOME doesn't isolate /proc.** `restart`/`down`'s reaper and any
   test that kills processes must only touch pids it started (the live tabs
   closed 2026-10-02; the web daemon killed 2026-11-19).
+- **A temp HOME doesn't isolate systemd --user either:** a test's
+  `web off` disabled the live deck's web face at every `check.sh` run
+  (2026-12-10). check.sh points each step at a user bus that leads
+  nowhere; a test run outside it stubs every `systemctl`.
 - **Never run a list of tests grepped out of `tests/check.sh`:** its comments
   name `tests/audit.py`, which launches a real agy audit.
 - **Wait on a pid** (`while kill -0 PID`), never `pgrep -f pattern`: the

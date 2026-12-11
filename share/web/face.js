@@ -82,7 +82,8 @@
     const tabs = state.tabs || [];
     const t = key === "mentions"
       ? tabs.find((t) => (t.panes || []).some((p) => p.prog === "mentions" || p.prog === "matterhorn"))
-      : tabs.find((t) => t.kind === "deck");
+      : tabs.find((t) => (t.views || []).some((w) => w.view === key || (w.cards || []).includes(key)))
+        || tabs.find((t) => (t.views || []).some((w) => w.view === "panel"));
     return t ? {tab: t.name, card: key === "mentions" ? null : key} : null;
   }
   function door(node, key, says) {
@@ -146,46 +147,116 @@
     $("link").textContent = state.up ? "" : "the engine is down: live terminals come back with it, on their own within a minute";
   }
 
-  // ── a tab drawn natively: SYS from the cards ────────────────
-  function deckView(v) {
-    const c = state.cards || {};
-    const fleet = (c.fleet || {}).rows || [];
-    if (fleet.length) {
-      const s = el("section"); s.setAttribute("aria-label", "Fleet");
-      s.id = "card-fleet"; s.tabIndex = -1;
-      const h = el("h3", "", "FLEET");
-      const bad = fleet.filter((r) => r.st !== "ok").length;
-      h.append(el("span", "sum " + (bad ? "warn" : "mute"), fleet.length + " hosts" + (bad ? " · " + bad + " want a look" : "")));
-      s.append(h);
-      for (const r of fleet) {
-        const row = el("div", "host " + r.st);
-        const who = el("span", "who"); who.append(dot(r.st), el("span", "", r.name));
-        const bar = el("span", "bar"); bar.setAttribute("aria-hidden", "true");
-        const fill = el("i"); fill.style.width = (r.pct || 0) + "%"; bar.append(fill);
-        row.append(who, el("span", "mute", "cpu"), bar, el("span", "pct", r.pct != null ? r.pct + "%" : "—"), el("span", "note", r.note || ""));
+  // ── a tab drawn natively: each pane the web can draw, in the
+  // profile's order (#153): a row of cards, the fleet, the DECK's panel,
+  // the latest events. What it can't draw is behind TERMINAL ›. ──
+  function deckView(v, t) {
+    const c = state.cards || {}, ids = new Set();
+    const mark = (s, k) => { if (!ids.has(k)) { ids.add(k); s.id = "card-" + k; s.tabIndex = -1; } };
+    for (const w of t.views || []) {
+      if (w.view === "fleet") v.append(fleetView((c.fleet || {}).rows || [], mark));
+      else if (w.view === "panel") v.append(panelView(state.panel || []));
+      else if (w.view === "events") v.append(eventsView(state.events || []));
+      else if (w.view === "cards") {
+        const lists = el("div", "lists");
+        for (const k of w.cards) {
+          if (k === "fleet") { v.append(fleetView((c.fleet || {}).rows || [], mark)); continue; }
+          lists.append(cardView(k, c[k], mark));
+        }
+        if (lists.children.length) v.append(lists);
+      }
+    }
+    if (!v.children.length) v.append(el("p", "empty", "reading the deck's cards…"));
+  }
+  function fleetView(rows, mark) {
+    const bad = rows.filter((r) => r.st !== "ok").length;
+    const s = section("FLEET", rows.length ? rows.length + " hosts" + (bad ? " · " + bad + " want a look" : "")
+                               : "reading the fleet…", "fleet");
+    mark(s, "fleet");
+    if (bad) s.querySelector(".sum").classList.replace("mute", "warn");
+    const grid = el("div", "hosts");
+    const lim = [60, 90], dl = [80, 90];
+    for (const r of rows) {
+      const h = el("article", "hostcard " + r.st);
+      const top = el("div", "who");
+      top.append(dot(r.st), el("span", "name", r.name),
+                 el("span", "mute small", [r.load && "load " + r.load, r.up && "up " + r.up].filter(Boolean).join(" · ")));
+      h.append(top);
+      if (r.st === "bad" && r.pct == null) { h.append(el("p", "why small", r.note || "down")); grid.append(h); continue; }
+      h.append(meter("cpu", r.pct, lim, ""), meter("mem", r.mem, lim, ""));     // "": a size's column, the disks' bars line up
+      for (const d of r.disks || []) h.append(meter(d.mount, d.pct, dl, d.size, "disk"));
+      for (const line of [r.ctr, r.gpu && "gpu " + r.gpu]) if (line) h.append(el("p", "mute small", line));
+      if ((r.flags || []).length) h.append(el("p", "flags small", r.flags.join(" · ")));
+      grid.append(h);
+    }
+    s.append(grid);
+    return s;
+  }
+  function cardView(k, card, mark) {
+    const title = k.toUpperCase();
+    if (!card || (card.short == null && !card.rows.length && !card.line)) {    // an action, or not read yet
+      const s = section(title, "", "card small-card");
+      s.append(el("p", "mute small", "phosphor " + k));
+      mark(s, k);
+      return s;
+    }
+    const s = section(title, card.short || "", "card");
+    mark(s, k);
+    if (card.why) s.querySelector(".sum").classList.replace("mute", "warn");
+    for (const r of card.rows) {
+      if (r.windows && r.windows.length) {            // a plan: each window a bar, when it resets
+        const head = el("div", "row " + r.st);
+        head.append(dot(r.st), el("span", "name", r.name));
+        s.append(head);
+        for (const w of r.windows) {
+          const left = w.resets ? w.resets - Date.now() / 1000 : null;
+          s.append(meter(w.label, w.used, [70, 90], left > 0 ? "resets in " + since(left) : null, "window"));
+        }
+        continue;
+      }
+      const row = el("div", "row " + r.st);
+      row.append(dot(r.st), el("span", "name", r.name), el("span", "note", r.note || ""));
+      s.append(row);
+    }
+    if (!card.rows.length && card.line) s.append(el("p", "mute small", card.line));
+    const said = card.why && card.rows.some((r) => r.st !== "ok" && r.note && card.why.includes(r.note));
+    if (card.why && !said) s.append(el("p", "why small", card.why));      // a row that says it already
+    return s;
+  }
+  function panelView(groups) {
+    const box = el("div", "lists panel");
+    if (!groups.length) { box.append(el("p", "empty", "reading the deck…")); return box; }
+    for (const g of groups) {
+      const s = section(g.title.toUpperCase(), "", "group");
+      for (const r of g.rows) {
+        const row = el("div", "act " + r.st);
+        const head = el("div", "line");
+        if (r.st === "done" || r.st === "todo") head.append(el("span", "key", r.st === "done" ? "✓" : "·"));
+        else head.append(el("span", "key", r.key || ""));
+        head.append(el("span", "name", r.name));
+        if (r.value != null) head.append(el("span", "value" + (r.st === "warn" ? " warn" : ""), r.value));
+        row.append(head);
+        if (r.note || r.cmd) {
+          const more = el("div", "more small");
+          if (r.note) more.append(el("span", "mute", r.note));
+          if (r.cmd) more.append(el("code", "cmd", r.cmd));
+          row.append(more);
+        }
         s.append(row);
       }
-      v.append(s);
+      box.append(s);
     }
-    const lists = el("div", "lists");
-    for (const [k, title] of [["services", "SERVICES"], ["ci", "CI"], ["screens", "SCREENS"], ["usage", "USAGE"], ["web", "WEB"]]) {
-      const card = c[k];
-      if (!card || (card.short == null && !card.rows.length)) continue;
-      const s = el("section"); s.setAttribute("aria-label", title);
-      s.id = "card-" + k; s.tabIndex = -1;
-      const h = el("h3", "", title);
-      h.append(el("span", "sum " + (card.why ? "warn" : "mute"), card.short || ""));
-      s.append(h);
-      for (const r of card.rows) {
-        const row = el("div", "row " + r.st);
-        row.append(dot(r.st), el("span", "name", r.name), el("span", "note", r.note || ""));
-        s.append(row);
-      }
-      if (card.why) s.append(el("p", "why small", card.why));
-      lists.append(s);
+    return box;
+  }
+  function eventsView(evs) {
+    const s = section("LATEST", evs.length ? "what the adjutant announced" : "nothing announced this week", "events");
+    for (const e of evs) {
+      const row = el("div", "row");
+      row.append(el("span", "mute when", since(Date.now() / 1000 - e.when) + " ago"), el("span", "name", e.what));
+      if (e.tab) row.append(el("span", "note", e.tab));
+      s.append(row);
     }
-    v.append(lists);
-    if (!fleet.length && !lists.children.length) v.append(el("p", "empty", "reading the deck's cards…"));
+    return s;
   }
 
   function notesView(v) {
@@ -667,7 +738,8 @@
     dn.href = "#" + encodeURIComponent(cur.name) + (low ? "" : "/terminal");
     dn.title = low ? "back to the view the web draws" : "this tab's real pane, the one the terminal deck shows";
     $("tab-name").textContent = cur.name;
-    $("tab-where").textContent = {deck: "drawn from the deck's cards", notes: "the deck's notebook",
+    $("tab-where").textContent = {deck: (cur.views || []).length && cur.views.every((w) => w.view === "panel")
+                                   ? "the deck's own state, every action and its command" : "drawn from the deck's cards", notes: "the deck's notebook",
                                   live: cur.what + (canType ? "" : " · read-only here"), view: cur.what}[cur.kind] || cur.what;
     document.title = cur.name + " · Phosphor";
     if (low) $("tab-where").textContent = "its pane in the terminal deck";
@@ -677,7 +749,7 @@
         ? "drawn from " + (p.on ? p.on + "'s" : "the brain's") + " containers" : "drawn from the brain's own readings";
     }
     if (low) paneView(v, cur);
-    else if (cur.kind === "deck") { stopPane(); deckView(v); landed(); }
+    else if (cur.kind === "deck") { stopPane(); deckView(v, cur); landed(); }
     else if (cur.kind === "notes") { stopPane(); notesView(v); }
     else paneView(v, cur);
     viewKey = viewKeyOf(cur);              // after: paneView may have just picked the pane
@@ -686,7 +758,7 @@
     const low = drawn(cur || {}) && terminal();
     return !cur ? "" : JSON.stringify([cur.name, cur.kind, low, state.up,
       low ? [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]
-        : cur.kind === "deck" ? [state.cards, state.fleet] : cur.kind === "notes" ? state.notes
+        : cur.kind === "deck" ? [cur.views, state.cards, state.fleet, state.panel, state.events] : cur.kind === "notes" ? state.notes
         : [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]]);
   }
   window.addEventListener("hashchange", () => render(true));

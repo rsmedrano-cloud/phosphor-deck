@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.17 — Web face: SYS and DECK draw what their panes show
+
+- **The web face draws each pane the way the terminal deck does (#153).** A tab's panes come in the profile's order: a dash row or a card's command gives its cards, `fleet` gives the fleet, `panel` gives the DECK's panel, `adjutant` the latest events. SYS's fleet is one card per host (bars, load, every disk, containers, what wants a look); DECK lists every action with its key, live value and command. Cards are as tall as what they say: SCREENS says why it's empty, USAGE shows each plan's 5h and week windows with their resets. The rail's readouts and warnings open the tab that shows their card.
+
 ## 2.9.16 — web face: the rail's readouts open their card
 
 - **The web face's readouts and "wants a look" lines open what they count (#154).** Tap or click FLEET, CI, SVC, USAGE, SCREENS, WEB or a warning in the rail and the deck's card tab opens on that card; one with nowhere to go stays plain text.

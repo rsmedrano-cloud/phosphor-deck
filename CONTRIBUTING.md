@@ -29,10 +29,11 @@ Before a pull request:
 - `python3 tests/update-check.py` passes if you touched updates or channels
   (needs git).
 
-GitLab (`.gitlab-ci.yml`) runs all of them on the brain's own runner, and
-only for protected refs (main, dev, v* tags): nobody's code runs on the brain
-without the maintainer pushing it, so a merge request is checked locally
-first. After a push, `python3 tests/ci.py` waits for the pipeline and prints
+GitLab (`.gitlab-ci.yml`) runs all of them on the brain's own runner, only
+for protected refs, and only where stable moves (a minor's tag, main): a
+push to dev runs none, so the local checks are dev's gate. Nobody's code
+runs on the brain without the maintainer pushing it, so a merge request is
+checked locally first. `python3 tests/ci.py REF` waits for a pipeline and prints
 only what matters: a line per job, and the end of a failed job's log. A bug
 found by hand becomes a failing test before it's fixed. A test that fails
 now and then goes into `tests/flaky.json` with why: `tests/flaky.py` gives
@@ -79,7 +80,7 @@ just falls back silently: fetching them is best-effort, same as the other
 bundled binaries.
 Neither's `cargo test` is in `tests/check.sh` (its images, `python:3.12-slim`
 and `alpine`, carry no Rust toolchain, and adding one there is its own
-topic) -- but both do run in CI, on every push to a protected ref, as their
+topic) -- but both do run in CI, in every pipeline (a minor's tag, main), as their
 own `rust-test` job (`rust:1-bookworm`, no cross-compiling, so it's cheap
 enough to run every time unlike `rust-release` below). That job exists
 because its absence once let a real bug ship: the same fix landed in
@@ -112,6 +113,7 @@ and the "new version" notice only fires when VERSION changes.
 
 A release is one command from a dev checkout: `python3 tests/release.py
 1.0.1 "a short title"`. It checks where it stands, bumps VERSION, turns
-`## Unreleased` into the version, waits for dev's pipeline, pushes the tag
-and waits for its pipeline (`--main` for a minor: it fast-forwards main first);
-a tag's pipeline publishes its release notes from CHANGELOG.md once every test passed.
+`## Unreleased` into the version and pushes the tag; a patch runs no pipeline
+and glab publishes its notes. With `--main` (a minor) it waits for the tag's
+pipeline, whose release job publishes the notes from CHANGELOG.md once every
+test passed, and only then fast-forwards main to it.

@@ -38,12 +38,15 @@ heads-ups, not blockers.
 ## Cutting it
 
 `python3 tests/release.py X.Y.Z "title"` does a dev release from a dev
-checkout, stopping at the first problem: checks, VERSION and CHANGELOG,
-dev's pipeline, the tag, its pipeline; the pipeline's release job publishes
-the notes. Add `--main` for a minor: main is fast-forwarded on the remote
-first. Run it in the background with no `timeout`: it waits on two
-pipelines, and a run killed after the version commit can't be rerun (finish
-by hand: `tests/ci.py dev`, tag and push it, `tests/ci.py vX.Y.Z`,
+checkout, stopping at the first problem: checks, VERSION and CHANGELOG, the
+tag, the notes. A patch runs no pipeline (#168): dev and the tag are pushed
+with none, the local checks are its gate and glab publishes the notes. Add
+`--main` for a minor: the tag's pipeline runs everything and its release
+job publishes the notes; main is fast-forwarded to the tag only once it's
+green, so stable never moves on an untested commit. Run it in the
+background with no `timeout`: a minor waits on a pipeline, and a run killed
+after the version commit can't be rerun (finish by hand: tag and push it,
+`tests/ci.py vX.Y.Z`, `git push -o ci.skip gitlab HEAD:main`,
 `glab release view`, then the GitHub sync below).
 
 It never touches the live deck's checkout: the brain takes the release with

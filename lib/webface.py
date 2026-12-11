@@ -52,6 +52,7 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
 GATE_TTL = 30                     # seconds a cookie zellij accepted is believed
 TICK = 3                          # seconds between looks at the deck
 LAST_EVERY = 10                   # seconds between each tab's last line
+PANEL_EVERY = 15                  # seconds between looks at the DECK's own state
 IDLE = 60                         # no browser for this long: stop looking
 MAX_PANES = 8                     # pane streams at once
 PANE_EVERY = 1.0                  # seconds between looks at a streamed pane
@@ -205,18 +206,106 @@ def rows_of(name, v, n=8):
             continue
         r = {"name": what, "note": how, "st": state_of(how)}
         if name == "fleet" and isinstance(x, dict):
-            if isinstance(x.get("cpu"), (int, float)):
-                r["pct"] = int(x["cpu"])
-            m = x.get("memory") or {}
-            bits = []
-            if m.get("total_mb"):
-                bits.append("mem %d%%" % (100 * m.get("used_mb", 0) // m["total_mb"]))
-            if x.get("uptime"):
-                bits.append("up " + str(x["uptime"]))
-            r["note"] = " · ".join(bits) if x.get("ok", True) and bits else (how or "down")
-            r["st"] = "ok" if x.get("ok", True) else "bad"
+            r.update(host_of(x, how))
+        elif name == "usage" and isinstance(x, dict):
+            r.update(plan_of(x))
         out.append(r)
     return out[:n]
+
+def num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+def host_of(x, how=""):
+    """A fleet row as `phosphor fleet` draws its card: CPU and memory bars,
+    load, uptime, every disk, containers, GPU and what wants a look (#153)."""
+    r = {"st": "ok" if x.get("ok", True) else "bad"}
+    if not x.get("ok", True):
+        r["note"] = str(x.get("error") or how or "down")
+        return r
+    if num(x.get("cpu")) is not None:
+        r["pct"] = int(x["cpu"])
+    m = x.get("memory") or {}
+    if num(m.get("total_mb")) and num(m.get("used_mb")) is not None:
+        r["mem"] = 100 * int(m["used_mb"]) // int(m["total_mb"])
+    load = [v for v in (x.get("load") or []) if num(v) is not None]
+    if load:
+        r["load"] = " ".join("%.2f" % v for v in load[:3])
+    if x.get("uptime"):
+        r["up"] = str(x["uptime"])
+    r["disks"] = [{"mount": str(d.get("mount")), "pct": num(d.get("pct")), "size": str(d.get("size") or "")}
+                  for d in x.get("disks") or [] if isinstance(d, dict) and d.get("mount")]
+    c = x.get("containers") or {}
+    if num(c.get("running")) is not None:
+        r["ctr"] = "%s · %d up" % (c.get("engine") or "containers", c["running"]) \
+            + (" · %d exited" % c["exited"] if num(c.get("exited")) else "")
+    gs = [g for g in x.get("gpus") or [] if isinstance(g, dict) and num(g.get("util")) is not None]
+    if gs:              # a GPU with no reading is a driver's error message, not a GPU
+        r["gpu"] = ", ".join("%s %d%%" % (str(g.get("name") or "gpu")[:24], g["util"]) for g in gs)
+    flags, warn = [], any((d["pct"] or 0) >= 90 for d in r["disks"])
+    if num(x.get("failed_units")):
+        warn = True
+        flags.append("%d failed: %s" % (x["failed_units"], ", ".join(map(str, (x.get("failed_names") or [])[:3]))))
+    u = x.get("updates") or {}
+    if num(u.get("pending")):
+        flags.append("%d updates" % u["pending"] + (" (%d security)" % u["security"] if num(u.get("security")) else ""))
+    if x.get("reboot"):
+        flags.append("reboot pending")
+    sm = x.get("smart") or {}
+    if num(sm.get("failing")):
+        warn = True
+        flags.append("SMART: %d failing" % sm["failing"])
+    b = x.get("battery") or {}
+    if num(b.get("pct")) is not None:
+        flags.append("battery %d%%" % b["pct"] + (" " + str(b["status"]).lower() if b.get("status") else ""))
+    if num(x.get("temp")) is not None:
+        flags.append("%d°C" % x["temp"])
+    down = ["%s down" % c.get("name") for c in x.get("checks") or [] if isinstance(c, dict) and c.get("ok") is False]
+    r["flags"], warn = flags + down, warn or bool(down)
+    r["note"] = " · ".join(b for b in (r.get("mem") is not None and "mem %d%%" % r["mem"],
+                                       r.get("up") and "up " + r["up"]) if b)
+    if warn:
+        r["st"] = "warn"
+    return r
+
+def plan_of(x):
+    """A usage row: the plan's windows (5h, week) as shares used, when each
+    resets, or the error that keeps it from saying (#153)."""
+    if x.get("error"):
+        return {"note": str(x["error"]), "st": "warn", "windows": []}
+    ws = [{"label": str(w.get("label") or ""), "used": int(w["used"]),
+           "resets": int(w["resets_at"]) if num(w.get("resets_at")) else None}
+          for w in x.get("windows") or [] if isinstance(w, dict) and num(w.get("used")) is not None]
+    return {"note": " · ".join("%s %d%%" % (w["label"], w["used"]) for w in ws) or "no window open",
+            "st": "warn" if any(w["used"] >= 90 for w in ws) else "ok", "windows": ws}
+
+# what the face draws of a pane that runs one of phosphor's own screens (#153)
+OWN_VIEW = {"fleet": "fleet", "glance": "fleet", "panel": "panel", "home": "panel", "adjutant": "events"}
+
+def views_of(specs):
+    """What the face draws of a tab, pane by pane in the profile's order:
+    a row of cards (a dash pane, or one card's own command), the fleet, the
+    DECK's panel, the latest events. A pane it can't draw isn't here: its
+    door down to the terminal shows it (#153)."""
+    import cli
+    known = cli.entries()
+    out = []
+    for sp, (prog, tool, _k) in specs:
+        if "dash" in sp:
+            cs = sp["dash"]
+        elif prog == "phosphor" and tool == "dash":
+            argv = str(sp.get("cmd") or "").split() + [str(a) for a in sp.get("args") or []]
+            cs = [a for a in argv[argv.index("dash") + 1:] if not a.startswith("-")] if "dash" in argv else []
+        elif prog == "phosphor" and tool in OWN_VIEW:
+            out.append({"view": OWN_VIEW[tool]})
+            continue
+        elif prog == "phosphor" and ((known.get(tool) or {}).get("card") or {}).get("state"):
+            cs = [tool]
+        else:
+            continue
+        cs = [c for c in ([cs] if isinstance(cs, str) else cs or []) if isinstance(c, str)]
+        if cs:
+            out.append({"view": "cards", "cards": cs})
+    return out
 
 
 def leaves(panes):
@@ -279,7 +368,8 @@ class Deck:
         self.argv, self.last, self.last_t = {}, {}, {}
         self.pokes, self.pcond = {}, threading.Condition()
         self.glance = (0, None)
-        self.live = None
+        self.live, self.wanted = None, set()
+        self.plive, self.pdata, self.ev = None, (0, None), (0, [])
         self.thread = None
 
     def touch(self):
@@ -327,15 +417,54 @@ class Deck:
             self.last[pane_id], self.last_t[pane_id] = (lines[-1][:160] if lines else ""), now
         return self.last.get(pane_id, "")
 
-    def cards(self):
+    def cards(self, extra=()):
+        """The rail's cards and every one a tab shows: value, why, the
+        command's own line, rows."""
         import card
+        names = list(dict.fromkeys(list(CARDS) + list(extra)))
         if self.live is None:
-            self.live = card.Live(list(CARDS), every=15)
+            self.live = card.Live(names, every=15)
+        elif set(names) - set(self.live.names) and set(names) != self.wanted:
+            self.live.set(names)
+        self.wanted = set(names)
         out = {}
-        for n in CARDS:
+        for n in names:
             v, short, why = self.live.got.get(n, (None, None, None))
-            out[n] = {"short": short, "why": why, "rows": rows_of(n, v)}
+            out[n] = {"short": short, "why": why, "line": self.live.line(n),
+                      "rows": rows_of(n, v, 32 if n == "fleet" else 8)}
         return out
+
+    def events(self):
+        """The adjutant's latest announcements, newest first: read again
+        only when the file changed."""
+        import events
+        try:
+            m = os.stat(events.path()).st_mtime
+        except OSError:
+            m = None
+        if m != self.ev[0]:
+            self.ev = (m, [{"when": int(w), "tab": tb, "what": tx}
+                           for w, tb, tx in events.since(time.time() - 7 * 86400)[-8:]][::-1])
+        return self.ev[1]
+
+    def panel(self, prof):
+        """The DECK as `phosphor panel` lays it out: its groups, each action
+        with its live value, what it does and its command; looked at every
+        PANEL_EVERY seconds, and only while a tab shows it (#153)."""
+        import card, panel
+        if self.plive is None:
+            self.plive = card.Live(panel.live_names(), every=30)
+        if time.time() - self.pdata[0] >= PANEL_EVERY or self.pdata[1] is None:
+            groups = []
+            for title, items in panel.cards(prof, panel.state(prof), live=self.plive):
+                rows = []
+                for k, text, note, warn, val in items:
+                    st = "done" if warn is None else "todo" if warn == "todo" else "warn" if warn else "ok"
+                    rows.append({"key": k, "name": text, "note": note, "value": val if val not in (None, card.READING) else None,
+                                 "st": st, "cmd": panel.command(k) if k else ""})
+                groups.append({"title": title, "rows": rows})
+            self.pdata = (time.time(), groups)
+        return self.pdata[1]
 
     def match(self, specs, zpanes):
         """The zellij pane running each profile pane, or None: by what it
@@ -373,15 +502,18 @@ class Deck:
             except Exception:
                 self.glance = (time.time(), {"status": "unknown", "fleet": {"problems": []}, "mentions": 0, "todos": 0})
         g = self.glance[1]
-        cards = self.cards()
         want = lk["tabs"]
+        tabs = [(t, [(sp, spec_kind(sp, prof)) for sp in leaves(t.get("panes"))])
+                for t in deckconf.effective_tabs(prof)]
+        views = {id(t): views_of(specs) for t, specs in tabs}
+        shown = [v for vs in views.values() for v in vs]
+        cards = self.cards([c for v in shown for c in v.get("cards", [])])
         out = []
-        for t in deckconf.effective_tabs(prof):
+        for t, specs in tabs:
             name = t.get("name")
             if not isinstance(name, str) or not name or (want and name not in want) \
                     or any(x["name"] == name for x in out):
                 continue
-            specs = [(sp, spec_kind(sp, prof)) for sp in leaves(t.get("panes"))]
             kind = tab_kind([k[2] for _, k in specs])
             if kind == "view" and not lk["views"] and not any(draws(sp, k)[0] for sp, k in specs):
                 continue
@@ -419,7 +551,7 @@ class Deck:
                 last = self.last_line(main["id"]) if main else ""
             out.append({"id": zt.get("tab_id") if zt else None, "name": name, "kind": kind, "light": light,
                         "what": " · ".join(dict.fromkeys(p["prog"] for p in panes)) or "—", "last": last,
-                        "panes": panes})
+                        "panes": panes, "views": views[id(t)] if kind == "deck" else []})
         if want:
             out.sort(key=lambda t: want.index(t["name"]))
         alerts = [{"st": "bad" if p.get("down") else "warn", "who": p["host"], "what": p["detail"]}
@@ -434,6 +566,16 @@ class Deck:
                "notes": [{"kind": e["kind"], "when": e["when"], "by": e["by"], "tab": e["tab"],
                           "title": e["title"], "body": e["body"][:2000]} for e in es],
                "todos": g.get("todos", 0), "mentions": g.get("mentions", 0)}
+        drawn = [v["view"] for x in out for v in x["views"]]
+        if "panel" in drawn:
+            try:
+                new["panel"] = self.panel(prof)
+            except Exception as e:          # a DECK that can't be read, never a face that stops
+                import dlog
+                dlog.event_throttled("WEB", "face-panel-failed", str(e)[:80])
+                new["panel"] = []
+        if "events" in drawn:
+            new["events"] = self.events()
         with self.cond:
             if new != self.state:
                 self.state, self.version = new, self.version + 1

@@ -12,6 +12,17 @@
 #
 # install: a clean install in a systemd container, then a first-time user
 # driving it on a real terminal, on the brain's docker.
+
+# Pipelines run where stable moves (#168): a minor's tag (main is moved
+# only once it's green) or main itself. A push to dev runs nothing: local
+# tests/check.sh is dev's gate, and a patch tag is pushed with ci.skip by
+# tests/release.py. A run started by hand (web, API) still goes.
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "push"
+      when: never
+    - when: always
+
 check:
   tags: [homelab]
   rules:
@@ -127,10 +138,10 @@ install:
 
 # distros: the same install from zero (tests/from-zero.sh) on the other
 # distros the brain is meant to run on, one job each, in a systemd container.
-# Only at a tag or on main, plus a dev push that touches the install itself:
-# with one job at a time on the runner, three distros on every dev push kept
-# the pipeline waiting, for code that hardly ever breaks on one distro alone.
-# install (Debian) still runs on every push.
+# Only at a tag or on main (and a dev pipeline started by hand that touches
+# the install itself): with one job at a time on the runner, three distros
+# at every run kept the pipeline waiting, for code that hardly ever breaks on
+# one distro alone. install (Debian) runs in every pipeline.
 distros:
   tags: [homelab]
   image: docker:27-cli

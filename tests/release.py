@@ -8,10 +8,12 @@ that isn't right.
 1. dev, clean, pushed as it is; the version is newer; Unreleased says something
 2. the fast checks
 3. VERSION and CHANGELOG.md (`## Unreleased` becomes `## 1.0.1 — title`),
-   committed, dev pushed, its pipeline green
-4. the tag v1.0.1 pushed on dev and its pipeline green; with --main, main
-   fast-forwarded to it first on the remote. The pipeline's release job
-   publishes the notes (if it couldn't, this does it with glab)
+   committed, dev pushed (a push to dev runs no pipeline, #168)
+4. the tag v1.0.1 pushed. A patch: with ci.skip, no pipeline, the notes
+   published with glab. With --main: the tag's pipeline runs everything,
+   its release job publishes the notes, and only once it's green is main
+   fast-forwarded to it on the remote (ci.skip: the same commit, just
+   tested), so stable never moves on an untested commit
 
 Which releases go to main is the maintainer's policy: while the next minor or
 major is being built every release stays on dev, which is the nightly channel;
@@ -236,6 +238,14 @@ def main():
         show = sorted({j for i in hits for j in range(i, min(i + 6, len(lines)))}) or range(max(0, len(lines) - 15), len(lines))
         for j in show: print("    " + lines[j])
         stop("sh tests/check.sh fails")
+    # what dev's pipeline used to judge at every push (#168): code changed
+    # since the last release came with CHANGELOG.md
+    last = sh("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", check=False).stdout.strip()
+    if last:
+        r = subprocess.run([sys.executable, "tests/docs-check.py", last, "HEAD"], capture_output=True, text=True)
+        if r.returncode != 0:
+            print((r.stdout + r.stderr).strip())
+            stop("code changed since %s without CHANGELOG.md" % last)
 
     # 3. the version commit, on dev
     open("VERSION", "w").write(v + "\n")
@@ -243,31 +253,29 @@ def main():
                                     .replace("## Unreleased\n\n\n", "## Unreleased\n\n", 1))
     trailer = os.environ.get("RELEASE_TRAILER", "")
     sh("git", "commit", "-qam", v + ("\n\n" + trailer if trailer else ""))
-    sh("git", "push", "-q", rem, "dev")
-    print("release: dev pushed, waiting for its pipeline")
-    if subprocess.run([sys.executable, "tests/ci.py", "dev"]).returncode != 0:
-        stop("the dev pipeline failed: fix it on dev, then run this again with the next step's state "
-             "(VERSION is already %s: git revert HEAD, or fix and release %s by hand)" % (v, v))
+    sh("git", "push", "-q", rem, "dev")         # no pipeline: .gitlab-ci.yml's workflow skips dev pushes (#168)
+    print("release: dev pushed")
 
-    # 4. main (only if asked) and the tag
-    if to_main:
-        sh("git", "push", "-q", rem, "HEAD:main")        # the server refuses anything but a fast-forward
+    # 4. the tag; with --main, its pipeline is the gate before main moves
     sh("git", "tag", "-a", "v" + v, "-m", "%s — %s" % (v, title))
-    sh("git", "push", "-q", rem, "v" + v)
-    refs = (["main"] if to_main else []) + ["v" + v]
-    print("release: %s pushed, waiting for their pipelines" % " and ".join(refs))
-    failed = subprocess.run([sys.executable, "tests/ci.py"] + refs).returncode != 0
-    have = sh("glab", "release", "view", "v" + v, check=False).returncode == 0
-    if not have:
+    if to_main:
+        sh("git", "push", "-q", rem, "v" + v)
+        print("release: v%s pushed, waiting for its pipeline" % v)
+        if subprocess.run([sys.executable, "tests/ci.py", "v" + v]).returncode != 0:
+            stop("v%s's pipeline failed: main didn't move. Fix on dev and cut the next version "
+                 "(the tag stays, its notes weren't published)" % v)
+        sh("git", "push", "-q", "-o", "ci.skip", rem, "HEAD:main")   # the server refuses anything but a fast-forward
+        print("release: main moved to v%s" % v)
+    else:
+        sh("git", "push", "-q", "-o", "ci.skip", rem, "v" + v)
+        print("release: v%s pushed (no pipeline: a patch)" % v)
+    if sh("glab", "release", "view", "v" + v, check=False).returncode != 0:
         m = re.search(r"^## %s[^\n]*\n(.*?)(?=^## |\Z)" % re.escape(v), open("CHANGELOG.md").read(), re.S | re.M)
         notes = os.path.join(os.environ.get("TMPDIR", "/tmp"), "phosphor-release-%s.md" % v)
         open(notes, "w").write(m.group(1).strip() + "\n")
         sh("glab", "release", "create", "v" + v, "--name", "%s — %s" % (v, title), "--notes-file", notes)
         os.unlink(notes)
-        print("release: notes published with glab (the pipeline's release job didn't)")
-    if failed:
-        stop("%s is tagged and its notes are up, but a pipeline failed after it went out: "
-             "fix on dev and cut the next patch" % v)
+        print("release: notes published with glab" + (" (the pipeline's release job didn't)" if to_main else ""))
 
     # 5. the public GitHub mirror -- best-effort, see sync_github's own docstring
     sync_github(v, title, to_main)

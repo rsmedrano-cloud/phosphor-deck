@@ -112,7 +112,35 @@ section h3 .sum { letter-spacing: 0; }
 .sys tr.idle td { color: var(--mute); }
 .sys .ctrs td:not(.name) { width: 1%; }
 .sys .ctrs .image { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 28px; }
+/* SYS's fleet as `phosphor fleet` draws it: a card per host, every disk (#153) */
+.hosts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px 28px; }
+.hostcard { border-left: 2px solid var(--line); padding: 4px 0 6px 12px; }
+.hostcard.warn { border-left-color: var(--warn); } .hostcard.bad { border-left-color: var(--bad); }
+.hostcard .who { display: flex; align-items: baseline; gap: 8px; min-height: 30px; }
+.hostcard .who .name { font-size: 1.15em; }
+.hostcard .who .small { margin-left: auto; text-align: right; }
+.hostcard .host { min-height: 24px; gap: 10px; }
+.hostcard .meter .who { flex: 0 0 86px; display: block; font-size: 1em; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hostcard .meter .note { flex: 0 0 52px; }
+.hostcard p { margin: 4px 0 0; }
+.hostcard .flags { color: var(--warn); }
+/* a card earns its space: as tall as what it says (#153) */
+.lists .card .host { min-height: 24px; gap: 10px; }
+.lists .card .meter .who { flex: 0 0 52px; display: block; font-size: 1em; color: var(--mute); }
+.lists .card .meter .note { flex: 0 0 auto; }
+.lists .card p { margin: 4px 0 0; }
+/* DECK: the panel's groups, each action with its value and command (#153) */
+.panel .act { padding: 4px 0; }
+.panel .act .line { display: flex; align-items: baseline; gap: 10px; }
+.panel .act .key { flex: 0 0 1.4em; color: var(--ph); text-align: center; }
+.panel .act .name { flex: 1 1 auto; }
+.panel .act .value { color: var(--fg); } .panel .act .value.warn { color: var(--warn); }
+.panel .act .more { display: flex; flex-wrap: wrap; gap: 2px 12px; padding-left: calc(1.4em + 10px); }
+.panel .act .cmd { color: var(--dim); font-family: inherit; }
+.panel .act.done .name { color: var(--mute); }
+.events .when { flex: 0 0 10ch; white-space: nowrap; }
+.lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 28px; align-items: start; }
+.lists.panel { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 .row { display: flex; align-items: center; gap: 8px; min-height: 25px; }
 .row .name { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .note { color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
@@ -171,6 +199,9 @@ body.out #screen > nav, body.out #screen > main { visibility: hidden; }
   #view { padding: 10px 12px; }
   .host .who { flex-basis: 96px; }
   .host .note { display: none; }
+  .hosts, .lists.panel { grid-template-columns: minmax(0, 1fr); }
+  .hostcard .meter .note, .lists .card .meter .note { display: block; font-size: .85em; }
+  .panel .act .cmd { display: none; }
   .sys { grid-template-columns: minmax(0, 1fr); }
   .sys .cores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
   .sys .meter .note { display: block; flex: 0 1 110px; font-size: .85em; }

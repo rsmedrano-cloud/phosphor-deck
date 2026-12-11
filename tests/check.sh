@@ -1,6 +1,7 @@
 #!/bin/sh
-# The fast checks: about two minutes, no docker, no network. What CI runs on every
-# push and merge request, and what a release refuses to skip.
+# The fast checks: about two minutes, no docker, no network. Run locally, they're
+# dev's gate (a push to dev runs no pipeline, #168); a release refuses to skip
+# them, and a minor's pipeline runs them again.
 #
 #     sh tests/check.sh          one step per core, reported in order
 #     sh tests/check.sh -j1      one at a time (or -jN)
@@ -17,6 +18,10 @@ jobs=$(nproc 2>/dev/null || echo 4)
 case "$1" in -j[1-9]*) jobs=${1#-j} ;; "") ;; *) echo "usage: sh tests/check.sh [-jN]" >&2; exit 2 ;; esac
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
+# No test reaches this machine's own systemd --user: a temp HOME doesn't
+# isolate it, and a test's `web off` stopped the live deck's web face (#169).
+# systemctl --user finds no bus here and fails, harmlessly.
+mkdir -m 700 "$T/run" && export XDG_RUNTIME_DIR="$T/run" DBUS_SESSION_BUS_ADDRESS="unix:path=$T/run/no-bus"
 trap 'exit 130' INT TERM
 
 # The steps that aren't one python file

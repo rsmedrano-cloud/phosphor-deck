@@ -82,13 +82,17 @@ import web
 webprofile = os.path.join(tmp, "web-profile.toml")
 open(webprofile, "w").write("[deck]\nsession = \"probe\"\n")
 os.environ["PHOSPHOR_PROFILE"] = webprofile
-real_ts, real_zj = web.ts, web.zj
+# every step stubbed: a temp HOME doesn't isolate systemd --user, and the
+# real `disable --now` stopped the live deck's web face at every run (#169)
+real_ts, real_zj, real_sc, real_run = web.ts, web.zj, web.systemctl, web.subprocess.run
 web.ts = lambda *a: (_ for _ in ()).throw(OSError("no tailscale here"))
 web.zj = lambda *a: (_ for _ in ()).throw(OSError("no zellij here"))
+web.systemctl = lambda *a: (_ for _ in ()).throw(OSError("no systemd here"))
+web.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, "", "")      # phosphor gen
 try:
     web.off()
 finally:
-    web.ts, web.zj = real_ts, real_zj
+    web.ts, web.zj, web.systemctl, web.subprocess.run = real_ts, real_zj, real_sc, real_run
     os.environ.pop("PHOSPHOR_PROFILE", None)
 check("a failed 'web off' step lands in deck.log",
       sum(1 for l in dlog.tail(dlog.LOG, 20) if "WEB" in l and "off-step-failed" in l) >= 2)

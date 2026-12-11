@@ -63,18 +63,33 @@ in a tab no screen has open.
   tabs, each with its name, what runs in it, a light and its last line. Above
   the rail: a clock and readouts (FLEET, CI, SVC, USAGE, SCREENS, WEB). Under
   the tabs, "wants a look": fleet problems, warnings from the cards, unread
-  mentions. Each readout and each of those lines opens the tab that shows it,
-  scrolled to its card (unread mentions: the tab with the chat client, if
-  there is one). The selected tab fills the rest. It opens on the tab `land`
-  names.
+  mentions. Each readout and each of those lines opens the tab that shows its
+  card, scrolled to it, else the DECK tab's panel (unread mentions: the tab
+  with the chat client, if there is one). The selected tab fills the rest. It
+  opens on the tab `land` names.
 - **A phone** shows the tab list first. Tap a tab to open it full screen; "‹ TABS"
   (or the browser's Back) goes back.
-- **How a tab is drawn.** A tab with a deck card (fleet, services, ci, panel,
-  dash, glance, screens, usage...) is drawn from the card's own data: fleet hosts
-  with CPU bars, services, CI, screens, usage, the web state. A tab running
-  `phosphor notes` shows the notebook. Any other tab shows what its pane shows,
-  as text with its colors. A tab with several panes has a button for each pane,
-  and opens on one the web draws (btop, ctop) if it has one, else on the biggest.
+- **How a tab is drawn.** A tab is drawn pane by pane, in the profile's order,
+  each pane the way it shows in the terminal deck. A `dash` row (or `phosphor
+  dash A B`, or a card's own command such as `phosphor services`) gives those
+  cards. `phosphor fleet` (and glance) gives the fleet. `phosphor panel` (and
+  home) gives the DECK's panel. `phosphor adjutant` gives the latest events:
+  what the adjutant announced in the last week. A pane the web can't draw
+  (gping, for one) is only behind TERMINAL ›. A tab running `phosphor notes`
+  shows the notebook. Any other tab shows what its pane shows, as text with
+  its colors. A tab with several panes has a button for each pane, and opens
+  on one the web draws (btop, ctop) if it has one, else on the biggest.
+- **What the cards show.** SYS's fleet has one card per host, as `phosphor
+  fleet` draws it: CPU and memory bars, load, uptime, every disk with its bar
+  and size, containers, GPU, and what wants a look (failed units, updates, a
+  pending reboot, SMART, battery, temperature, checks that are down). A host
+  that's down says why. The DECK's panel has the deck's own groups: its lines
+  (watchdog, profile migrate), the next steps, and every action with its key,
+  live value, what it does and its command. Taps that run things come later;
+  the panel only reads. SCREENS shows the command's own line ("no screens
+  attached") instead of a bare 0. USAGE shows each plan's windows (5h, week)
+  as bars with when each resets, or the error that keeps it from saying. A
+  card is only as tall as what it says.
   A pane running btop, htop, top, glances or btm is drawn from the brain's own
   system instead (see "btop's place" below). A pane running ctop, lazydocker or
   oxker is drawn from the brain's own containers (see "ctop's place" below).
@@ -110,7 +125,7 @@ in a tab no screen has open.
   live terminal (a shell, ssh, an editor, an assistant) says "the engine is
   down" and comes back by itself with the deck.
 - **The "TERMINAL ›" door.** Every tab the web draws itself (the cards, the
-  notebook, btop's place) has it at the right of the tab's title. It opens that tab's real
+  DECK's panel, the notebook, btop's place) has it at the right of the tab's title. It opens that tab's real
   pane, the same live terminal the terminal deck shows, and typing works as in
   a live tab (a login may type). "‹ DRAWN" goes back. The address is
   `#NAME/terminal`, so the browser's Back works on a phone. A tab with a live

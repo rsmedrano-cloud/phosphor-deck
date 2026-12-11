@@ -183,11 +183,11 @@ What Phosphor does **not** control, honestly:
 | | |
 |---|---|
 | Debian 12 | end to end, as the brain and in a clean container |
-| Ubuntu 24.04 | as a remote fleet host; as the brain, a clean install in a systemd container (every push) |
-| Fedora | the same container install as the brain, every push; Fedora Atomic as a remote fleet host and a viewer |
+| Ubuntu 24.04 | as a remote fleet host; as the brain, a clean install in a systemd container (every release to stable) |
+| Fedora | the same container install as the brain, every release to stable; Fedora Atomic as a remote fleet host and a viewer |
 | Android (Termux) | as a viewer, with touch |
 | Raspberry Pi OS (Pi 4) | as a screen with a deck of its own: a 7" HDMI touch screen with no keyboard, and a 3.5" SPI LCD |
-| Arch Linux | as the brain, real use, and the systemd-container install on every push |
+| Arch Linux | as the brain, real use, and the systemd-container install at every release to stable |
 | Alpine, NixOS, macOS, BSD | **never** |
 
 Needs `systemd` for the watchdog and the mounts. Without it, `phosphor gen`

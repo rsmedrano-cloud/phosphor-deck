@@ -24,6 +24,10 @@ No zellij: its listings are stubbed, so the "engine" is up or down at will.
 - btop and its kin carry draws = "system" (#159): the page draws them from
   the brain's readings, zellij up or down. ctop and its kin carry
   "containers" (#160), on the brain; `phosphor containers HOST` on HOST.
+- a drawn tab says what it draws, pane by pane (#153): a dash row's cards,
+  the fleet (every disk, containers, what wants a look), the DECK's panel,
+  the adjutant's events; a pane it can't draw (gping) isn't among them.
+  USAGE shows each plan's windows, SCREENS the command's own line.
 """
 import os, re, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -86,7 +90,10 @@ hotswap.argv_of = lambda sess, pid: None
 
 def state(prof):
     d = webface.Deck("nosuch", prof)
-    d.cards = lambda: {}
+    d.cards = lambda *a: {}
+    d.panel = lambda prof: [{"title": "screens", "rows": [{"key": "v", "name": "screens", "value": "0", "st": "ok",
+                                                           "note": "", "cmd": "phosphor screens"}]}]
+    d.events = lambda: [{"when": 1, "tab": "SYS", "what": "db-box is back"}]
     d.refresh()
     return d.state, {t["name"]: t for t in d.state["tabs"]}
 
@@ -169,6 +176,88 @@ _, tabs = state(prof)
 need("...and a tab of streamed viewers only goes", "NET" not in tabs, list(tabs))
 need("terminal_views is on unless set", webface.look(PROFILE)["views"] is True)
 
+# ── what a drawn tab draws, pane by pane (#153) ─────────────────
+st, tabs = state(PROFILE)
+need("SYS draws its dash row; btop and gping aren't views", tabs["SYS"]["views"] == [{"view": "cards", "cards": ["fleet"]}],
+     tabs["SYS"]["views"])
+need("only a deck tab has views", all(t["views"] == [] for t in st["tabs"] if t["kind"] != "deck"))
+need("no panel or events when no tab shows them", "panel" not in st and "events" not in st)
+def kinds(*specs):
+    return webface.views_of([(sp, webface.spec_kind(sp, PROFILE)) for sp in specs])
+need("fleet, panel, adjutant, a card's own command, `phosphor dash A B`",
+     kinds({"cmd": "phosphor fleet"}, {"cmd": "phosphor panel"}, {"cmd": "phosphor adjutant"},
+           {"cmd": "phosphor services"}, {"cmd": "phosphor dash", "args": ["usage", "ci"]}, {"cmd": "gping"},
+           {"dash": ["version", "screens"]})
+     == [{"view": "fleet"}, {"view": "panel"}, {"view": "events"}, {"view": "cards", "cards": ["services"]},
+         {"view": "cards", "cards": ["usage", "ci"]}, {"view": "cards", "cards": ["version", "screens"]}],
+     kinds({"cmd": "phosphor fleet"}, {"cmd": "phosphor panel"}, {"cmd": "phosphor adjutant"}))
+prof = dict(PROFILE, tabs=PROFILE["tabs"] + [
+    {"name": "DECK", "panes": [{"cmd": "phosphor panel"}]},
+    {"name": "WATCH", "split": "rows", "panes": [{"cmd": "phosphor fleet"}, {"cmd": "phosphor adjutant"}]}])
+st, tabs = state(prof)
+need("SYS and DECK draw different things", tabs["DECK"]["views"] == [{"view": "panel"}]
+     and tabs["DECK"]["views"] != tabs["SYS"]["views"], (tabs["DECK"]["views"], tabs["SYS"]["views"]))
+need("a tab with the panel brings its groups, one with the adjutant its events",
+     st.get("panel", [{}])[0].get("title") == "screens" and st.get("events", [{}])[0].get("what") == "db-box is back",
+     (st.get("panel"), st.get("events")))
+need("a tab's cards are fetched with the rail's", "\n        cards = self.cards([c for v in shown" in open(webface.__file__).read())
+
+# the DECK as `phosphor panel` lays it out: its groups, read-only
+import card, panel as panelmod
+class FakeLive:
+    names = []
+    def __init__(self, names, every=15): pass
+    def get(self, n): return ("3", True) if n == "services" else (None, False)
+card_Live, panel_state = card.Live, panelmod.state
+card.Live = FakeLive
+panelmod.state = lambda prof: {"timer": False, "screens": 2, "web": True, "web_local": False, "web_mismatch": False,
+                               "tunnels": [], "migrate": 0, "offers": 0, "news": ""}
+try:
+    groups = webface.Deck("nosuch", PROFILE).panel(PROFILE)
+finally:
+    card.Live, panelmod.state = card_Live, panel_state
+titles = [g["title"] for g in groups]
+need("DECK: the panel's own groups, in its order", titles[0] == "deck" and titles[-len(panelmod.GROUPS):]
+     == [t for t, _ in panelmod.GROUPS], titles)
+rows = {r["name"]: r for g in groups for r in g["rows"]}
+need("...a stopped watchdog wants a look", rows["watchdog"]["st"] == "warn" and rows["watchdog"]["value"] == "OFF",
+     rows.get("watchdog"))
+need("...each action: its key, value, what it does, its command", rows["screens"]["key"] == "v"
+     and rows["screens"]["value"] == "2" and rows["screens"]["cmd"] == panelmod.command("v") and rows["screens"]["note"],
+     rows.get("screens"))
+need("...a value a command's --json gives, warn when its why says so", rows["services"]["value"] == "3"
+     and rows["services"]["st"] == "warn", rows.get("services"))
+need("...next steps, done or still to do", {r["st"] for g in groups if g["title"] == "next steps" for r in g["rows"]}
+     <= {"done", "todo"})
+
+# a host as `phosphor fleet` draws it
+h = webface.host_of({"ok": True, "cpu": 12, "memory": {"used_mb": 512, "total_mb": 2048}, "load": [0.5, 0.25, 1.0],
+                     "uptime": "3d", "disks": [{"mount": "/", "pct": 40, "size": "100G"},
+                                                {"mount": "/srv", "pct": 93, "size": "2T"}],
+                     "containers": {"engine": "podman", "running": 4, "exited": 2},
+                     "gpus": [{"name": "Failed to initialize NVML", "util": None}, {"name": "AMD", "util": 7}],
+                     "failed_units": 1, "failed_names": ["web.service"], "reboot": True,
+                     "updates": {"pending": 3, "security": 1}, "temp": 61,
+                     "checks": [{"name": "grafana", "ok": False}, {"name": "dns", "ok": True}]})
+need("a host: CPU, memory, load and uptime", (h["pct"], h["mem"], h["load"], h["up"]) == (12, 25, "0.50 0.25 1.00", "3d"), h)
+need("...every disk with its share and size", h["disks"] == [{"mount": "/", "pct": 40, "size": "100G"},
+                                                              {"mount": "/srv", "pct": 93, "size": "2T"}], h["disks"])
+need("...containers, a GPU that reads (a driver's error isn't one)", h["ctr"] == "podman · 4 up · 2 exited"
+     and h["gpu"] == "AMD 7%", (h.get("ctr"), h.get("gpu")))
+need("...what wants a look", h["flags"] == ["1 failed: web.service", "3 updates (1 security)", "reboot pending",
+                                           "61°C", "grafana down"] and h["st"] == "warn", h["flags"])
+need("a full disk alone wants a look", webface.host_of({"ok": True, "disks": [{"mount": "/", "pct": 95, "size": "1T"}]})["st"] == "warn")
+d = webface.host_of({"ok": False, "error": "no route to host"})
+need("a host that's down says why, no bars", d == {"st": "bad", "note": "no route to host"}, d)
+rows = webface.rows_of("fleet", {"db-box": {"ok": True, "cpu": 3, "disks": []}, "nimbus": {"ok": False}}, 32)
+need("fleet rows carry the host's detail", rows[0]["name"] == "db-box" and rows[0]["pct"] == 3 and rows[1]["st"] == "bad", rows)
+u = webface.rows_of("usage", [{"name": "claude", "windows": [{"label": "5h", "used": 26.0, "resets_at": 1800000000.5},
+                                                             {"label": "week", "used": 95}], "error": None},
+                              {"name": "agy", "windows": [], "error": "token expired"}])
+need("USAGE: each plan's windows, when they reset", u[0]["windows"] == [{"label": "5h", "used": 26, "resets": 1800000000},
+     {"label": "week", "used": 95, "resets": None}] and u[0]["note"] == "5h 26% · week 95%" and u[0]["st"] == "warn", u[0])
+need("...a plan that can't say, its error", u[1]["note"] == "token expired" and u[1]["windows"] == [], u[1])
+
 # ── the page: a door down to a drawn tab's real pane ────────────
 html = open(os.path.join(ROOT, "share", "web", "index.html")).read()
 js = open(os.path.join(ROOT, "share", "web", "face.js")).read()
@@ -192,9 +281,18 @@ need("the keyboard doesn't cover the screen", "interactive-widget=resizes-conten
 need("each readout and alert is a door to the tab that shows it",
      "box.append(door(s, key," in js and "ab.append(door(r, key," in js and 'el("a", node.className + " door")' in js)
 need("...nowhere to go, it stays text", "if (!d) return node;" in js)
-need("the deck view's cards can be landed on", 's.id = "card-" + k; s.tabIndex = -1;' in js and 's.id = "card-fleet"' in js)
+need("the deck view's cards can be landed on", 's.id = "card-" + k; s.tabIndex = -1;' in js and 'mark(s, "fleet")' in js)
+need("...on the tab that shows that card, else the DECK's panel",
+     "w.view === key || (w.cards || []).includes(key)" in js and 'w.view === "panel"' in js)
 need("...in view and focused once drawn, the same address too",
-     "deckView(v); landed();" in js and "s.focus({preventScroll: true})" in js and "render(true);    // the same address" in js)
+     "deckView(v, cur); landed();" in js and "s.focus({preventScroll: true})" in js and "render(true);    // the same address" in js)
+need("a drawn tab draws its views, each its own way (#153)", all(f in js for f in (
+     'w.view === "fleet"', 'w.view === "panel"', 'w.view === "events"', 'w.view === "cards"',
+     "function fleetView", "function panelView", "function eventsView", "function cardView")))
+need("...the fleet: a bar per disk, containers, flags", "for (const d of r.disks || []) h.append(meter(d.mount" in js
+     and "r.flags.join" in js and ".hosts {" in css)
+need("...a card as tall as what it says: USAGE's windows, SCREENS's line",
+     "for (const w of r.windows)" in js and "!card.rows.length && card.line" in js)
 need("a door looks like one", "a.door:hover" in css and "section.landed" in css)
 
 if fails:

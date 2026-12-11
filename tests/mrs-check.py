@@ -4,7 +4,7 @@ fast checks still pass once they're in.
 
     python3 tests/mrs-check.py [TARGET...]
 
-.gitlab-ci.yml only runs the pipeline on protected refs (main, dev, tags):
+.gitlab-ci.yml only runs the pipeline on protected refs (a minor's tag, main):
 a merge request's own branch is never run automatically, on purpose, so
 nobody's code runs on the runner before it's looked at. This is the
 stand-in for that pipeline, meant to run before merging one or cutting a
