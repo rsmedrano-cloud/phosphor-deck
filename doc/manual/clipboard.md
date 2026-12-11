@@ -107,7 +107,9 @@ The link is also printed as a clickable hyperlink (OSC 8: a tap or click opens i
 if your terminal supports it) and copied to the clipboard of every screen looking
 at the deck, so on a phone it's paste into the browser, no scanning or retyping.
 From yazi, `c` `s` does the same to the hovered file; `s` in the DECK tab,
-or the send card, walks your folders (and `~/fleet`) to pick one.
+or the send card, walks your folders (and `~/fleet`) to pick one. From a
+browser, the web face's file browser does the same: ↓ DOWNLOAD saves the
+selected file (web manual, "yazi's place").
 
 ## The other way: getting a file in
 
@@ -127,7 +129,9 @@ path on disk an assistant can `Read` directly, no detour through another
 device's mount or another copy step.
 
 From the DECK tab it's `R`. On an Android phone with the kit there's a
-shorter way still: Share, Termux, Edit (phones manual).
+shorter way still: Share, Termux, Edit (phones manual). From a browser, the
+web face's file browser does the same: ↑ UPLOAD sends files into the folder
+you're looking at (web manual, "yazi's place").
 
     phosphor receive                       # into ~/received, 180s to use it
     phosphor receive --dir ~/inbox --timeout 60

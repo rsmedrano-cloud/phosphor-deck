@@ -93,9 +93,9 @@ in a tab no screen has open.
   A pane running btop, htop, top, glances or btm is drawn from the brain's own
   system instead (see "btop's place" below). A pane running ctop, lazydocker or
   oxker is drawn from the brain's own containers (see "ctop's place" below).
-- **A viewer with no data of its own** (yazi, any tool) shows as a
-  read-only terminal through the engine, unless `terminal_views = false` in
-  `[screens.web]`.
+- **A viewer with no data of its own** (any tool but a file manager, see
+  "yazi's place") shows as a read-only terminal through the engine, unless
+  `terminal_views = false` in `[screens.web]`.
 - **btop's place.** The face draws the brain's own system itself: CPU total and
   a bar per core, load, tasks and uptime; memory, cache and swap; the disks that
   are real filesystems (ext4, xfs, btrfs, zfs, vfat, ntfs...); and the 12 busiest
@@ -121,6 +121,32 @@ in a tab no screen has open.
   per machine. A stats call that hangs costs the numbers, not the list. It is
   read only: no start or stop from the web. It works with the engine down.
   "TERMINAL ›" goes to the real pane, and "‹ DRAWN" comes back.
+- **yazi's place.** A pane running yazi, ranger, lf or nnn is drawn as a file
+  browser: three columns, the parent folder, the folder you're in, and a
+  preview. On a phone it's the folder, with the preview below it. It starts
+  where the profile starts the pane: its path argument, else the pane's
+  folder, else `mount_root` (~/fleet by default). It works with the engine
+  down. "TERMINAL ›" goes to the real yazi pane, and "‹ DRAWN" comes back.
+  - Keys are yazi's: j and k (or the arrows) move; l, → or Enter opens a
+    folder; h, ← or Backspace goes up; g and G go to the top and bottom;
+    PageUp and PageDown page; `.` shows hidden files. Enter on a file downloads
+    it. A click selects a row, and a second click (or a tap on the selected
+    row) opens it. The breadcrumbs at the top lead back up.
+  - The preview shows a folder's contents, the first 32 KB of a text file, an
+    image (PNG, JPEG, GIF or WebP up to 20 MB), or "binary" with the size.
+  - **↓ DOWNLOAD** saves the selected file to the device, like `phosphor send`
+    but from the browser. **↑ UPLOAD**, or dropping files onto the browser,
+    sends files from the device into the folder you're looking at, after a
+    confirm. A name that's taken gets -2, -3 and so on; nothing is
+    overwritten, as with `phosphor receive`. Up to 500 MB each.
+  - It shows only the tab's folder. The path can't go up (`..`) or leave that
+    folder. A link out of it is listed, marked "out" and dimmed, and never
+    followed. The exception is the brain's own disks that the profile links
+    under `mount_root/<brain>/` (its `[[hosts]] mounts`): those are followed,
+    as yazi shows them.
+  - Any login can browse, preview and download, a read-only token too. Upload
+    needs a full login (not `--read-only`), and only the face's own page can
+    send one. There's no delete, move or rename.
 - **The engine is down.** The cards and the notebook still show. A tab with a
   live terminal (a shell, ssh, an editor, an assistant) says "the engine is
   down" and comes back by itself with the deck.
@@ -149,7 +175,8 @@ in the profile turns them off for everyone who opens the face.
 makes the face an app that opens full screen.
 
 **Limits in phase one:** no MIC, no ASK, no buttons that run something, and no
-editing tabs.
+editing tabs. Besides typing into a pane, the one thing it changes is a file
+you upload.
 
 ## The live terminal
 

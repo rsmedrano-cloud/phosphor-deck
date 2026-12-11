@@ -3,13 +3,16 @@
 `phosphor web on` runs it (the user unit phosphor-web.service) on
 127.0.0.1:8083 and points `tailscale serve` at it: tailnet only, never
 funnel. It draws the deck at web quality; the only thing it changes is
-what you type into a pane it shows (#147).
+what you type into a pane it shows (#147) and a file you send it (#162).
 
     /                      the face (share/web), a page that holds no data
     /face/*                its script, style, manifest and icon
     /face/api/state        the deck as JSON: tabs, SYS's cards, the notebook
     /face/api/events       the same, pushed again when it changes (SSE)
     /face/api/pane/ID      what one pane shows, line by line (SSE)
+    /face/api/files, preview, file, upload
+                           a file manager's folder (#162): read with any
+                           login, an upload with one that may type
     anything else          zellij's web client, proxied unchanged (websockets
                            too): the live terminal at /SESSION, its login
 
@@ -34,7 +37,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import REPO, PALETTES, ALIASES
-import deckconf, proc
+import deckconf, fileview, proc
 
 PORT = 8083                       # the face; tailscale serve points here
 UPSTREAM = 8082                   # zellij's web client (lib/web.py's LOCAL)
@@ -71,7 +74,8 @@ CARDS = ("fleet", "services", "ci", "screens", "usage", "web")
 # viewers the face draws from data of its own instead of streaming their pane
 DRAWS = {"btop": "system", "htop": "system", "top": "system", "glances": "system",
          "btm": "system", "bottom": "system",           # btop's place (#159)
-         "ctop": "containers", "lazydocker": "containers", "oxker": "containers"}   # ctop's (#160)
+         "ctop": "containers", "lazydocker": "containers", "oxker": "containers",   # ctop's (#160)
+         **{f: "files" for f in fileview.PROGS}}                                     # yazi's (#162)
 MARKS = re.compile(r"(\s+(✎|●\d*))+\s*$")
 
 
@@ -336,9 +340,10 @@ def spec_kind(spec, prof):
         kind = "live" if apply.holds(cmd) else "view"
     return prog, tool, kind
 
-def draws(spec, k):
-    """(view, host) when the face draws this pane from data of its own:
-    btop's place, ctop's on the brain, `phosphor containers HOST` on HOST."""
+def draws(spec, k, prof=None):
+    """(view, on) when the face draws this pane from data of its own:
+    btop's place, ctop's on the brain, `phosphor containers HOST` on HOST
+    (on: the host), yazi's on the folder it starts in (on: that folder)."""
     if k[0] == "phosphor":
         if k[1] != "containers":
             return None, None
@@ -350,6 +355,8 @@ def draws(spec, k):
             elif not a.startswith("-"):
                 return "containers", a
         return "containers", None
+    if DRAWS.get(k[0]) == "files":
+        return "files", fileview.root_of(spec, prof)
     return DRAWS.get(k[0]), None
 
 def tab_kind(kinds):
@@ -515,14 +522,14 @@ class Deck:
                     or any(x["name"] == name for x in out):
                 continue
             kind = tab_kind([k[2] for _, k in specs])
-            if kind == "view" and not lk["views"] and not any(draws(sp, k)[0] for sp, k in specs):
+            if kind == "view" and not lk["views"] and not any(draws(sp, k, prof)[0] for sp, k in specs):
                 continue
             zt = byname.get(name)
             mine = [p for p in zpanes if zt and p.get("tab_id") == zt.get("tab_id")]
             zs = self.match(specs, mine)
             panes = [{"id": z["id"] if z else None,
                       "prog": (k[1] if k[0] == "phosphor" else k[0]) or "shell",
-                      "keeps": k[2] == "live", "draws": draws(sp, k)[0], "on": draws(sp, k)[1], "rows": z.get("pane_content_rows") if z else None,
+                      "keeps": k[2] == "live", "draws": draws(sp, k, prof)[0], "on": draws(sp, k, prof)[1], "rows": z.get("pane_content_rows") if z else None,
                       "cols": z.get("pane_content_columns") if z else None,
                       "_area": (z.get("pane_rows", 0) * z.get("pane_columns", 0)) if z else -1}
                      for (sp, k), z in zip(specs, zs)]
@@ -649,13 +656,16 @@ def handler_for(deck, gate, upstream, session):
                 return self.send(200, css, "text/css; charset=utf-8")
             if path.startswith("/face/api/"):
                 typing = re.match(r"^/face/api/pane/(\d+)/keys$", path)
-                if self.command != ("POST" if typing else "GET"):
+                posts = typing or path == "/face/api/upload"
+                if self.command != ("POST" if posts else "GET") and not (self.command == "HEAD" and not posts):
                     return self.send(405, '{"error":"not that way"}')
                 if not gate.ok(self.headers.get("Cookie")):
                     return self.send(401, '{"error":"log in"}')
                 deck.touch()
                 if typing:
                     return self.keys(int(typing.group(1)))
+                if path in ("/face/api/files", "/face/api/preview", "/face/api/file", "/face/api/upload"):
+                    return self.files(path.rsplit("/", 1)[1])
                 if path == "/face/api/me":
                     return self.send(200, json.dumps({"types": gate.types(self.headers.get("Cookie"))}))
                 if path == "/face/api/state":
@@ -725,6 +735,83 @@ def handler_for(deck, gate, upstream, session):
             except OSError:
                 return
 
+        def from_face(self, header):
+            """A request only the face's own page sends: its header (a
+            cross-site form can't send one without asking first, and nothing
+            here answers that), and an Origin, if any, that is this host."""
+            origin = urllib.parse.urlsplit(self.headers.get("Origin", "")).netloc
+            hosts = {self.headers.get("Host", ""), self.headers.get("X-Forwarded-Host", "")} - {""}
+            return self.headers.get("X-Phosphor-Face") == header and not (origin and origin not in hosts)
+
+        def files(self, what):
+            """yazi's place (#162): a folder, a preview, a file out, a file
+            in. The root is one a tab shows; the path stays inside it
+            (fileview). Any login reads; an upload takes one that may type."""
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            root, rel = (q.get("root") or [""])[0], (q.get("path") or [""])[0]
+            if deck.version == 0:
+                deck.wait(0, 8)
+            roots = {p["on"] for t in deck.state.get("tabs", []) for p in t["panes"] if p["draws"] == "files"}
+            if root not in roots:
+                return self.send(404, '{"error":"no tab shows that folder"}')
+            prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+            try:
+                if what == "files":
+                    return self.send(200, json.dumps(fileview.listing(root, rel, prof)))
+                if what == "preview":
+                    return self.send(200, json.dumps(fileview.preview(root, rel, prof)))
+                if what == "upload":
+                    return self.upload(root, rel, prof)
+                f, size, name, img = fileview.opened(root, rel, prof)
+            except fileview.Refused as e:
+                return self.send(e.code, json.dumps({"error": e.why}))
+            inline = (q.get("inline") or [""])[0] == "1" and img
+            with f:
+                self.send_response(200)
+                self.send_header("Content-Type", img if inline else "application/octet-stream")
+                self.send_header("Content-Length", str(size))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
+                self.send_header("Content-Disposition", "%s; filename*=UTF-8''%s"
+                                 % ("inline" if inline else "attachment", urllib.parse.quote(name)))
+                self.end_headers()
+                if self.command == "HEAD":
+                    return
+                left = size
+                try:
+                    while left > 0:
+                        b = f.read(min(fileview.CHUNK, left))
+                        if not b:
+                            break
+                        self.wfile.write(b)
+                        left -= len(b)
+                except OSError:
+                    pass
+                if left:                    # the file shrank under us: the length lied, end the connection
+                    self.close_connection = True
+
+        def upload(self, root, rel, prof):
+            if (not self.from_face("upload")
+                    or self.headers.get("Content-Type", "").split(";")[0].strip() != "application/octet-stream"):
+                return self.send(403, '{"error":"only from the face"}')
+            if not gate.types(self.headers.get("Cookie")):
+                return self.send(403, '{"error":"this login only watches"}')
+            try:
+                n = int(self.headers.get("Content-Length") or "-1")
+            except ValueError:
+                n = -1
+            if n < 0 or n > fileview.UPLOAD_MAX:
+                self.close_connection = True
+                raise fileview.Refused(413, "up to %d MB" % (fileview.UPLOAD_MAX // (1024 * 1024)))
+            name = urllib.parse.unquote(self.headers.get("X-File-Name") or "")
+            try:
+                got = fileview.save(root, rel, prof, name, self.rfile, n)
+            except fileview.Refused:
+                self.close_connection = True       # whatever's left of the body isn't read
+                raise
+            return self.send(200, json.dumps({"name": got}))
+
         def keys(self, pid):
             """Typing in a pane. Only from the face's own page: JSON with its
             header (a cross-site form can send neither without asking first,
@@ -732,10 +819,8 @@ def handler_for(deck, gate, upstream, session):
             this host."""
             n = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(n) if 0 < n <= 4 * TEXT_MAX + 1024 else b""
-            origin = urllib.parse.urlsplit(self.headers.get("Origin", "")).netloc
-            hosts = {self.headers.get("Host", ""), self.headers.get("X-Forwarded-Host", "")} - {""}
             if (self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json"
-                    or self.headers.get("X-Phosphor-Face") != "type" or (origin and origin not in hosts)):
+                    or not self.from_face("type")):
                 return self.send(403, '{"error":"only from the face"}')
             if not gate.types(self.headers.get("Cookie")):
                 return self.send(403, '{"error":"this login only watches"}')

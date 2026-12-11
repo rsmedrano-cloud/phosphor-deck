@@ -303,6 +303,237 @@
     dataView(v, "/face/api/containers" + (host ? "?host=" + encodeURIComponent(host) : ""), drawCtr,
              "reading the containers…", 5000, 15000);
   }
+  // ── yazi's place (#162): parent | folder | preview, keys like yazi's.
+  // Reads with any login; a file goes in only with one that may type, after
+  // a confirm, never over one that's there. Each folder's place is kept.
+  let fv = null;
+  const fmem = {};
+  function stopFiles() { if (fv) { fv.dead = true; fv = null; } }
+  function fq(root, path) { return "root=" + encodeURIComponent(root) + "&path=" + encodeURIComponent(path); }
+  function join(a, b) { return a ? a + "/" + b : b; }
+  function upOf(path) { const i = path.lastIndexOf("/"); return i < 0 ? "" : path.slice(0, i); }
+  async function fget(what, root, path) {
+    const r = await fetch("/face/api/" + what + "?" + fq(root, path), {credentials: "same-origin", cache: "no-store"});
+    if (r.status === 401) { out(); throw new Error("log in"); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "the face said " + r.status);
+    return j;
+  }
+  function when(t) {
+    if (!t) return "";
+    const d = new Date(t * 1000), two = (n) => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
+  }
+  function filesView(v, root) {
+    stopFiles();
+    const m = fmem[root] || (fmem[root] = {path: "", sel: {}, hidden: false});
+    const me = fv = {root, m, dead: false, list: null, items: [], i: 0, seq: 0};
+    const box = el("div", "files");
+    const top = el("div", "fbar"), crumbs = el("nav", "crumbs"), tools = el("div", "ftools");
+    crumbs.setAttribute("aria-label", "Folder");
+    const dl = el("button", "", "↓ DOWNLOAD"), ul = el("button", "", "↑ UPLOAD"), hid = el("button", "", ". HIDDEN");
+    for (const b of [dl, ul, hid]) b.type = "button";
+    dl.title = "the selected file, to this device (Enter)";
+    ul.title = canType ? "a file from this device into this folder: never over one that's there"
+                       : "this login only watches: a full login sends files in";
+    ul.disabled = !canType;
+    hid.title = "show the files whose name starts with a dot (.)";
+    const pick = el("input"); pick.type = "file"; pick.multiple = true; pick.hidden = true;
+    tools.append(dl, ul, hid, pick);
+    top.append(crumbs, tools);
+    const cols = el("div", "fcols");
+    const par = el("ul", "fcol par"), cur = el("ul", "fcol cur"), prev = el("div", "fcol prev");
+    cur.tabIndex = 0; cur.setAttribute("role", "listbox"); cur.setAttribute("aria-label", "Files");
+    par.setAttribute("aria-hidden", "true");
+    prev.setAttribute("aria-live", "polite");
+    cols.append(par, cur, prev);
+    const foot = el("p", "fstat mute small");
+    box.append(top, cols, foot);
+    v.append(box);
+    hid.setAttribute("aria-pressed", String(m.hidden));
+
+    const shown = (es) => es.filter((e) => m.hidden || !e.name.startsWith("."));
+    function row(e, on) {
+      const li = el("li", (e.dir ? "dir" : "file") + (e.out ? " out" : "") + (e.broken ? " broken" : "") + (on ? " on" : ""));
+      li.append(el("span", "fn", e.name + (e.dir ? "/" : "") + (e.link ? " →" : "")),
+                el("span", "fs", e.out ? "out" : e.dir || e.size == null ? "" : bytes(e.size)));
+      if (e.out) li.title = "a link out of this tab's folders: not followed";
+      return li;
+    }
+    function say(text, cls) { foot.className = "fstat small " + (cls || "mute"); foot.textContent = text; }
+    function crumb() {
+      clear(crumbs);
+      const ps = m.path ? m.path.split("/") : [];
+      const a = el("a", "", root); a.href = "#"; a.addEventListener("click", (e) => { e.preventDefault(); go(""); });
+      crumbs.append(a);
+      ps.forEach((p, i) => {
+        const b = el("a", "", p); b.href = "#";
+        b.addEventListener("click", (e) => { e.preventDefault(); go(ps.slice(0, i + 1).join("/")); });
+        crumbs.append(el("span", "mute", " / "), b);
+      });
+    }
+    function paint() {
+      clear(cur);
+      me.items = shown(me.list.entries);
+      if (!me.items.length) cur.append(el("li", "mute", me.list.entries.length ? "only hidden files: ." : "an empty folder"));
+      me.items.forEach((e, i) => {
+        const li = row(e, i === me.i);
+        li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === me.i));
+        li.addEventListener("click", () => { if (i === me.i) open(); else { me.i = i; mark(); } });
+        cur.append(li);
+      });
+      if (me.list.more) cur.append(el("li", "mute", "… " + me.list.more + " more"));
+      mark();
+    }
+    function mark() {
+      [...cur.children].forEach((li, i) => {
+        li.classList.toggle("on", i === me.i && !!me.items.length);
+        if (li.getAttribute("role")) li.setAttribute("aria-selected", String(i === me.i));
+      });
+      const e = me.items[me.i];
+      const li = cur.children[me.i];
+      if (li && li.scrollIntoView) li.scrollIntoView({block: "nearest"});
+      if (e) m.sel[m.path] = e.name;
+      dl.disabled = !e || e.dir || e.out;
+      say(e ? [e.name, e.dir ? "folder" : e.size != null ? bytes(e.size) : "", when(e.mtime)].filter(Boolean).join(" · ")
+            + (e.out ? " · a link out of this tab's folders" : "") : "");
+      look(e);
+    }
+    let lookT = null;
+    function look(e) {                 // the third column, a moment after the cursor stops
+      clearTimeout(lookT);
+      const n = ++me.seq;
+      clear(prev);
+      if (!e) return;
+      if (e.out) { prev.append(el("p", "mute", "a link out of this tab's folders: not followed")); return; }
+      lookT = setTimeout(async () => {
+        let r;
+        try { r = await fget("preview", root, join(m.path, e.name)); }
+        catch (err) { if (n === me.seq && !me.dead) clear(prev).append(el("p", "mute", err.message)); return; }
+        if (n !== me.seq || me.dead) return;
+        clear(prev);
+        if (r.kind === "dir") {
+          const ul2 = el("ul", "fcol in");
+          const es = shown(r.entries);
+          if (!es.length) ul2.append(el("li", "mute", "an empty folder"));
+          for (const x of es.slice(0, 300)) ul2.append(row(x, false));
+          prev.append(ul2);
+        } else if (r.kind === "image") {
+          const img = el("img"); img.alt = e.name;
+          img.src = "/face/api/file?" + fq(root, r.path) + "&inline=1";
+          prev.append(img);
+        } else if (r.kind === "text") {
+          prev.append(el("pre", "ftext", r.text));
+          if (r.more) prev.append(el("p", "mute small", "… the first " + bytes(r.text.length) + " of " + bytes(r.size)));
+        } else prev.append(el("p", "mute", "binary · " + bytes(r.size)));
+      }, 120);
+    }
+    async function go(path, sel) {
+      let r;
+      try { r = await fget("files", root, path); }
+      catch (err) { if (!me.dead) say(err.message, "warn"); return false; }
+      if (me.dead) return false;
+      m.path = r.path; me.list = r;
+      const want = sel != null ? sel : m.sel[m.path];
+      const es = shown(r.entries);
+      me.i = Math.max(0, es.findIndex((e) => e.name === want));
+      crumb(); paint();
+      clear(par);
+      if (m.path) {
+        const name = m.path.split("/").pop();
+        fget("files", root, upOf(m.path)).then((pr) => {
+          if (me.dead || me.list !== r) return;
+          for (const x of shown(pr.entries)) {
+            const li = row(x, x.name === name);
+            if (x.dir && !x.out) li.addEventListener("click", () => go(join(upOf(m.path), x.name)));
+            par.append(li);
+          }
+          const on = par.querySelector(".on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest"});
+        }).catch(() => {});
+      } else par.append(el("li", "mute", root));
+      return true;
+    }
+    function open() {
+      const e = me.items[me.i];
+      if (!e || e.out) return;
+      if (e.dir) go(join(m.path, e.name), null); else download(e);
+    }
+    function up() { if (m.path) go(upOf(m.path), m.path.split("/").pop()); }
+    function download(e) {
+      const a = el("a"); a.href = "/face/api/file?" + fq(root, join(m.path, e.name)); a.download = e.name;
+      document.body.append(a); a.click(); a.remove();
+      say("↓ " + e.name + " · to this device's downloads");
+    }
+    function send(f) {
+      return new Promise((done) => {
+        const x = new XMLHttpRequest();
+        x.open("POST", "/face/api/upload?" + fq(root, m.path));
+        x.setRequestHeader("Content-Type", "application/octet-stream");
+        x.setRequestHeader("X-Phosphor-Face", "upload");
+        x.setRequestHeader("X-File-Name", encodeURIComponent(f.name));
+        x.upload.onprogress = (ev) => { if (ev.lengthComputable) say("↑ " + f.name + " · " + Math.round(100 * ev.loaded / ev.total) + "%"); };
+        x.onload = () => {
+          let j = {}; try { j = JSON.parse(x.responseText); } catch (_) { /* not JSON */ }
+          if (x.status === 401) { out(); done(null); return; }
+          done(x.status === 200 ? {ok: j.name} : {err: j.error || "the face said " + x.status});
+        };
+        x.onerror = () => done({err: "the face isn't answering"});
+        x.send(f);
+      });
+    }
+    async function upload(files) {
+      files = [...files];
+      if (!files.length || !canType) return;
+      const where = root + (m.path ? "/" + m.path : "");
+      if (!confirm("Send " + (files.length === 1 ? files[0].name + " (" + bytes(files[0].size) + ")" : files.length + " files")
+                   + " into " + where + "?\nA name that's taken gets -2, -3…: nothing is overwritten.")) return;
+      let last = null;
+      for (const f of files) {
+        const r = await send(f);
+        if (!r || me.dead) return;
+        if (r.err) { say("↑ " + f.name + ": " + r.err, "warn"); return; }
+        last = r.ok;
+      }
+      await go(m.path, last);
+      say("↑ " + (files.length === 1 ? "arrived as " + last : files.length + " files arrived") + " in " + where, "ok");
+    }
+    dl.addEventListener("click", () => { const e = me.items[me.i]; if (e && !e.dir && !e.out) download(e); });
+    ul.addEventListener("click", () => pick.click());
+    pick.addEventListener("change", () => { upload(pick.files); pick.value = ""; });
+    hid.addEventListener("click", () => {
+      const e = me.items[me.i];
+      m.hidden = !m.hidden; hid.setAttribute("aria-pressed", String(m.hidden));
+      me.i = Math.max(0, shown(me.list.entries).findIndex((x) => e && x.name === e.name));
+      paint();
+    });
+    box.addEventListener("dragover", (e) => { if (canType && e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); box.classList.add("drop"); } });
+    box.addEventListener("dragleave", (e) => { if (e.target === box) box.classList.remove("drop"); });
+    box.addEventListener("drop", (e) => { box.classList.remove("drop"); if (!canType) return; e.preventDefault(); upload(e.dataTransfer.files); });
+    me.key = (e) => {
+      const n = me.items.length, page = Math.max(1, Math.floor(cur.clientHeight / 30));
+      const k = e.key;
+      if (k === "j" || k === "ArrowDown") me.i = Math.min(n - 1, me.i + 1);
+      else if (k === "k" || k === "ArrowUp") me.i = Math.max(0, me.i - 1);
+      else if (k === "PageDown") me.i = Math.min(n - 1, me.i + page);
+      else if (k === "PageUp") me.i = Math.max(0, me.i - page);
+      else if (k === "g" || k === "Home") me.i = 0;
+      else if (k === "G" || k === "End") me.i = Math.max(0, n - 1);
+      else if (k === "l" || k === "ArrowRight" || k === "Enter") { open(); return true; }
+      else if (k === "h" || k === "ArrowLeft" || k === "Backspace") { up(); return true; }
+      else if (k === ".") { hid.click(); return true; }
+      else return false;
+      mark();
+      return true;
+    };
+    go(m.path).then((ok) => { if (!ok && m.path && !me.dead) { m.path = ""; go(""); } });   // a folder that's gone: back to the top
+    cur.focus({preventScroll: true});
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!fv || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const t = e.target;
+    if (t && (["INPUT", "TEXTAREA", "BUTTON", "A"].includes(t.tagName) || t.isContentEditable)) return;
+    if (fv.key(e)) e.preventDefault();
+  });
   function bytes(n) {
     const u = ["B", "K", "M", "G", "T", "P"]; let i = 0;
     while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
@@ -670,7 +901,9 @@
     }
     if (p.draws && !terminal()) {
       stopPane();
-      if (p.draws === "containers") containersView(v, p.on); else systemView(v);
+      if (p.draws === "containers") containersView(v, p.on);
+      else if (p.draws === "files") filesView(v, p.on);
+      else systemView(v);
       return;
     }
     if (p.id == null) {
@@ -729,7 +962,7 @@
     if (!force && viewKeyOf(cur) === viewKey) return;
     refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
-    stopSys();
+    stopSys(); stopFiles();
     if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = true; return; }
     const low = drawn(cur) && terminal();
     const dn = $("down");     // every tab the web draws has a door down to its real pane, and back
@@ -746,7 +979,9 @@
     else if (drawn(cur) && cur.kind !== "deck" && cur.kind !== "notes") {
       const p = chosen(cur);
       $("tab-where").textContent = p.draws === "containers"
-        ? "drawn from " + (p.on ? p.on + "'s" : "the brain's") + " containers" : "drawn from the brain's own readings";
+        ? "drawn from " + (p.on ? p.on + "'s" : "the brain's") + " containers"
+        : p.draws === "files" ? "the files under " + p.on + (canType ? "" : " · read-only here")
+        : "drawn from the brain's own readings";
     }
     if (low) paneView(v, cur);
     else if (cur.kind === "deck") { stopPane(); deckView(v, cur); landed(); }

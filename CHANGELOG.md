@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.18 — Web face: yazi's place, files out and in
+
+- **The web face has a file browser for yazi panes (#162).** A tab's yazi (also ranger, lf, nnn) opens as three columns: parent folder, folder, preview. Keys are yazi's, and Enter on a file downloads it. ↓ DOWNLOAD saves the selected file to the device; ↑ UPLOAD, or dropping files on the page, sends files into the folder you're looking at, after a confirm. A taken name gets -2, -3..., so nothing is overwritten. Only the tab's folder is reachable: a link out of it is listed, never followed. Any login can browse and download; upload needs a full login (not `--read-only`). It works with the deck down, and TERMINAL › still opens the real pane.
+
 ## 2.9.17 — Web face: SYS and DECK draw what their panes show
 
 - **The web face draws each pane the way the terminal deck does (#153).** A tab's panes come in the profile's order: a dash row or a card's command gives its cards, `fleet` gives the fleet, `panel` gives the DECK's panel, `adjutant` the latest events. SYS's fleet is one card per host (bars, load, every disk, containers, what wants a look); DECK lists every action with its key, live value and command. Cards are as tall as what they say: SCREENS says why it's empty, USAGE shows each plan's 5h and week windows with their resets. The rail's readouts and warnings open the tab that shows their card.
