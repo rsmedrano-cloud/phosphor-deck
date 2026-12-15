@@ -6,6 +6,12 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.21 — The web face's notebook reads as prose; every theme looked over
+
+- **The web face's notebook reads as prose.** A note's text showed a comma wherever the notebook wrapped a line ("after every,restart"); it now flows as paragraphs at any width, list items and blank lines kept.
+
+- **The tab you're on reads sharp in every theme.** Its glow is on the name only: on the small lines under it, it smeared them (white on grey in p4). The face looked over in p4, EGA and paper too, on a computer and a phone.
+
 ## 2.9.20 — The web face looks the part; the site and its pictures, today's deck
 
 - **The web face looks the part.** It draws in the deck's own type, VT323, on every device (the face serves it itself, so the page still loads nothing from outside your tailnet), each part of a view is a pane with its title in the frame like the terminal deck's, and the logo in the header and the browser tab's icon take the theme's color.

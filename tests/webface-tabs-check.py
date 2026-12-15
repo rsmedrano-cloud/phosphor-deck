@@ -29,7 +29,7 @@ No zellij: its listings are stubbed, so the "engine" is up or down at will.
   the adjutant's events; a pane it can't draw (gping) isn't among them.
   USAGE shows each plan's windows, SCREENS the command's own line.
 """
-import os, re, sys, tempfile
+import json, os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 tmp = tempfile.mkdtemp()
@@ -294,6 +294,25 @@ need("...the fleet: a bar per disk, containers, flags", "for (const d of r.disks
 need("...a card as tall as what it says: USAGE's windows, SCREENS's line",
      "for (const w of r.windows)" in js and "!card.rows.length && card.line" in js)
 need("a door looks like one", "a.door:hover" in css and "section.landed" in css)
+
+# ── the page: a note's body flows as paragraphs (#177) ───────────
+# it comes as the notebook's ~72-column lines; set as text, a list shows
+# its commas ("every,restart")
+need("a note's body goes through prose(), never set as the list",
+     "const body = prose(n.body);" in js and 'el("p", "mute", n.body)' not in js)
+m = re.search(r"\n  function prose\(lines\) \{.*?\n  \}\n", js, re.S)
+node = shutil.which("node")
+if m and node:
+    r = subprocess.run([node, "-e", m.group(0) + "process.stdout.write(JSON.stringify(prose(JSON.parse(process.argv[1]))))",
+                        json.dumps(["tabs come back after every", "restart. Nothing", "", "- tick it off", "  with x", "- two"])],
+                       capture_output=True, text=True)
+    need("...wrapped lines joined, a blank line and a list item kept",
+         r.stdout == json.dumps("tabs come back after every restart. Nothing\n\n- tick it off with x\n- two"), r.stdout + r.stderr)
+else:
+    need("...prose() is there", bool(m))
+need("the selected tab's big glow is on its name only, the small lines stay sharp",
+     '.tab[aria-current="page"] .name { text-shadow: var(--glow-big); }' in css
+     and not re.search(r'\.tab\[aria-current="page"\] \{[^}]*glow-big', css))
 
 if fails:
     print("webface-tabs-check: %d failed" % len(fails)); sys.exit(1)

@@ -550,7 +550,7 @@ class Deck:
                 last = ("%s: %s" % (w["host"], w["detail"])) if w else "all well"
             elif kind == "notes":
                 es = notes.entries()
-                last = ("%s · %s" % (es[0]["kind"], es[0]["title"] or es[0]["body"][:120])) if es else "an empty notebook"
+                last = ("%s · %s" % (es[0]["kind"], es[0]["title"] or " ".join(es[0]["body"])[:120])) if es else "an empty notebook"
             elif not up:
                 last = "the engine is down"
             elif not zt:

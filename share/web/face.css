@@ -67,7 +67,9 @@ section.landed:focus { outline: 1px solid var(--ph); }
 .label.warn { color: var(--warn); margin-top: 10px; border-top: 1px solid var(--line); }
 .tab { display: flex; flex-direction: column; gap: 1px; width: 100%; min-height: 62px; padding: 7px 14px 8px 13px;
   border: 0; border-left: 3px solid transparent; background: none; text-align: left; cursor: pointer; text-shadow: inherit; text-decoration: none; color: var(--fg); }
-.tab[aria-current="page"] { border-left-color: var(--ph); background: color-mix(in srgb, var(--ph) 9%, transparent); color: var(--ph); text-shadow: var(--glow-big); }
+.tab[aria-current="page"] { border-left-color: var(--ph); background: color-mix(in srgb, var(--ph) 9%, transparent); color: var(--ph); }
+/* the big glow on the name only: on the small lines it smeared them, white on grey in p4 */
+.tab[aria-current="page"] .name { text-shadow: var(--glow-big); }
 .tab .top { display: flex; align-items: center; gap: 10px; width: 100%; }
 .tab .key { color: var(--mute); }
 .tab .name { font-size: 1.2em; letter-spacing: .08em; }

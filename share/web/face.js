@@ -270,6 +270,19 @@
     return s;
   }
 
+  // A note's body comes as the notebook's lines, wrapped at ~72 columns:
+  // joined back into paragraphs, so they flow at any width; a blank line
+  // and a list item still start a line of their own.
+  function prose(lines) {
+    const out = [];
+    let open = false;
+    for (const l of Array.isArray(lines) ? lines : String(lines || "").split("\n")) {
+      if (!l.trim()) { if (out.length) out.push(""); open = false; }
+      else if (!open || /^\s*([-*•]|\d+[.)])\s/.test(l)) { out.push(l.trimEnd()); open = true; }
+      else out[out.length - 1] += " " + l.trim();
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
   function notesView(v) {
     if (!state.notes.length) { v.append(el("p", "empty", "an empty notebook: phosphor note \"…\"")); return; }
     for (const n of state.notes) {
@@ -280,7 +293,8 @@
       if (n.by) m.append(el("span", "", n.by));
       a.append(m);
       if (n.title) a.append(el("p", "", n.title));
-      if (n.body) a.append(el("p", "mute", n.body));
+      const body = prose(n.body);
+      if (body) a.append(el("p", "mute", body));
       v.append(a);
     }
   }
