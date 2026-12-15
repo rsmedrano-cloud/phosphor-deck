@@ -20,12 +20,23 @@
   function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; }
 
   // ── the look: the deck's theme, the CRT layer ────────────────
+  // The tab's icon in the deck's colors, like the mark in the head.
+  function paintIcon(ph, bg) {
+    const svg = document.querySelector(".head .mark");
+    const link = document.querySelector('link[rel~="icon"]');
+    if (!svg || !link || !ph) return;
+    const inner = svg.innerHTML.replace(/currentColor/g, ph);
+    link.href = "data:image/svg+xml," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none"><rect width="96" height="96" rx="18" fill="' +
+      (bg || "#000") + '"/>' + inner + "</svg>");
+  }
   function applyLook(look) {
     const r = document.documentElement.style;
     for (const [k, v] of Object.entries(look.palette || {})) r.setProperty("--" + k, v);
     document.body.classList.toggle("paper", look.theme === "paper");
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta && look.palette) meta.content = look.palette.bg;
+    if (look.palette) paintIcon(look.palette.ph, look.palette.bg);
     const own = localStorage.getItem("phosphor-crt");
     const crt = own === null ? look.crt : own === "on";
     document.body.classList.toggle("flat", !crt || look.theme === "paper");
@@ -556,7 +567,8 @@
   }
   function section(title, sum, cls) {
     const s = el("section", cls || ""); s.setAttribute("aria-label", title);
-    const h = el("h3", "", title);
+    const h = el("h3");
+    h.append(el("span", "ttl", title));             // drawn in the panel's top edge, like a pane's title
     if (sum) h.append(el("span", "sum mute", sum));
     s.append(h);
     return s;

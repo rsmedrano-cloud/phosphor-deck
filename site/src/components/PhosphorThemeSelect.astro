@@ -8,16 +8,16 @@
 import Select from '@astrojs/starlight/components/Select.astro';
 
 const options = [
-	{ label: 'p31 -- green', value: 'p31', selected: true },
-	{ label: 'p3 -- amber', value: 'p3', selected: false },
-	{ label: 'p4 -- white', value: 'p4', selected: false },
-	{ label: 'ega -- 16 colors', value: 'ega', selected: false },
+	{ label: 'p31 green', value: 'p31', selected: true },
+	{ label: 'p3 amber', value: 'p3', selected: false },
+	{ label: 'p4 white', value: 'p4', selected: false },
+	{ label: 'ega', value: 'ega', selected: false },
 	{ label: 'paper', value: 'paper', selected: false },
 ];
 ---
 
 <phosphor-theme-select>
-	<Select icon="setting" label="Select screen color" options={options} width="6.5em" />
+	<Select icon="setting" label="Select screen color" options={options} width="7.5em" />
 </phosphor-theme-select>
 
 <script>
@@ -29,17 +29,43 @@ const options = [
 		THEMES.includes(v as PhosphorTheme) ? (v as PhosphorTheme) : 'p31';
 
 	function apply(theme: PhosphorTheme) {
+		const mode = theme === 'paper' ? 'light' : 'dark';
 		document.documentElement.dataset.phosphorTheme = theme;
+		document.documentElement.dataset.theme = mode;
 		localStorage.setItem(STORAGE_KEY, theme);
+		localStorage.setItem('starlight-theme', mode);
+		paintFavicon();
 		document.querySelectorAll('phosphor-theme-select select').forEach((el) => {
 			if (el instanceof HTMLSelectElement) el.value = theme;
 		});
 	}
 
+	// The tab's icon in the screen color too: the same logo, colored from
+	// the theme's own CSS variables (read once the styles have applied).
+	function paintFavicon() {
+		const css = getComputedStyle(document.documentElement);
+		const accent = css.getPropertyValue('--sl-color-text-accent').trim() || '#33ff44';
+		const bg = css.getPropertyValue('--sl-color-bg-nav').trim() || '#050b06';
+		const svg =
+			`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">` +
+			`<rect width="96" height="96" rx="18" fill="${bg}"/>` +
+			`<rect x="10" y="10" width="76" height="76" rx="12" stroke="${accent}" stroke-width="3"/>` +
+			`<rect x="18" y="18" width="34" height="60" rx="4" fill="${accent}"/>` +
+			`<rect x="58" y="18" width="20" height="26" rx="4" stroke="${accent}" stroke-width="3"/>` +
+			`<rect x="58" y="52" width="20" height="26" rx="4" stroke="${accent}" stroke-width="3"/></svg>`;
+		const href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+		document.querySelectorAll('link[rel~="icon"]').forEach((el) => el.setAttribute('href', href));
+	}
+
 	class PhosphorThemeSelect extends HTMLElement {
 		constructor() {
 			super();
-			this.querySelector('select')?.addEventListener('change', (e) => {
+			// Show the screen color in use (the head script applied the saved
+			// one before first paint), not always the first option.
+			const select = this.querySelector('select');
+			if (select) select.value = parse(document.documentElement.dataset.phosphorTheme);
+			paintFavicon();
+			select?.addEventListener('change', (e) => {
 				if (e.currentTarget instanceof HTMLSelectElement) apply(parse(e.currentTarget.value));
 			});
 		}

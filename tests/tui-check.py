@@ -420,12 +420,29 @@ def hear(secs, until=None):
         if select.select([fd], [], [], 0.05)[0]:
             try: seen += os.read(fd, 4096)
             except OSError: return
+def reap(pid, fd, key=b"", secs=10):
+    """Wait for a child we forked, typing `key` until it leaves: getkey()
+    drops what was typed before it reads (on purpose), so one key sent
+    while a loaded machine is still drawing is lost. Never waits forever:
+    past `secs` it kills that child, and only that one."""
+    global seen
+    end = time.time() + secs
+    while time.time() < end:
+        if os.waitpid(pid, os.WNOHANG)[0]:
+            return True
+        if key:
+            try: os.write(fd, key)
+            except OSError: pass
+        if select.select([fd], [], [], 0.3)[0]:
+            try: seen += os.read(fd, 4096)
+            except OSError: pass
+    os.kill(pid, 9); os.waitpid(pid, 0)
+    return False
+
 hear(5, b"gathering")
 os.write(fd, b"\x1b[<65;41;5M")
 hear(1.5)
-os.write(fd, b"q")
-hear(2, b"\x1b[?1049l")
-os.waitpid(pid, 0)
+need("a panel quits on q", reap(pid, fd, b"q"))
 need("a click while a panel gathers isn't echoed", b"gathering" in seen and b"[<65;41" not in seen)
 
 # a page opens on a clean screen, not over what was there
@@ -445,7 +462,8 @@ def in_pty(child, keys=b"", until=b""):
         if select.select([fd], [], [], 0.05)[0]:
             try: out += os.read(fd, 4096)
             except OSError: break
-    os.waitpid(pid, 0)
+    if not reap(pid, fd, keys if typed else b""):
+        fails.append("%s didn't leave" % child.__name__)
     return out
 
 def paged():

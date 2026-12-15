@@ -6,6 +6,14 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.20 — The web face looks the part; the site and its pictures, today's deck
+
+- **The web face looks the part.** It draws in the deck's own type, VT323, on every device (the face serves it itself, so the page still loads nothing from outside your tailnet), each part of a view is a pane with its title in the frame like the terminal deck's, and the logo in the header and the browser tab's icon take the theme's color.
+
+- **The site's first page says what the deck is today, and looks the part.** A title in the deck's own type with `$ deck` at a prompt, cards for the terminal, the browser face (inside your tailnet only), the fleet, its files, the notebook and privacy, the pictures with captions, the one-line install and `phosphor demo`, and the manual as cards. The README's first screen counts the browser among the faces. Its pictures are new, taken with `phosphor demo` from today's deck, and the browser face is in them: on the site, in the README and on the manual's web page.
+
+- **The online manual's code is readable on every screen color.** On a computer set to light mode, its code blocks were dark grey on the dark screen; the site's light or dark now follows the screen color picked (paper is light), and the picker shows the one in use. The logo, in the page and the tab's icon, takes the screen color too. Its fonts come from the site itself, never from a font service.
+
 ## 2.9.19 — CloudWatch panes, no freeze; no echoed clicks
 
 - **The CloudWatch logs pane says what it means.** A group with no errors reads `no errors or warnings` instead of `clean` (it may well have activity: Enter shows all its lines), it asks every 30 seconds instead of every 2 minutes, and the header shows when it last asked. Opening a line now shows its group as far back as the pane goes, on that line, instead of only the last 10 minutes (which often looked empty).

@@ -1,0 +1,157 @@
+---
+title: Phosphor Deck
+description: 'One always-on brain, many faces: your working session on a machine that
+  stays on, open from a terminal, a phone or a browser.'
+template: splash
+hero:
+  tagline: |
+    <p class="hero-prompt" aria-label="one word gets you in: deck"><span class="ps1">$</span> deck<span class="cursor" aria-hidden="true"></span></p>
+    <p>One always-on brain, many faces. Your tabs, your machines, your notebook
+    and your chat live on a machine that stays on; a terminal, a phone or a
+    browser is a window into them.</p>
+  image:
+    html: '<svg class="phosphor-logo" role="img" aria-label="Phosphor Deck" fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" rx="18" style="fill: var(--phosphor-logo-bg, #050b06)"/><rect x="10" y="10" width="76" height="76" rx="12" stroke="currentColor" stroke-width="3"/><rect x="18" y="18" width="34" height="60" rx="4" fill="currentColor"/><rect x="58" y="18" width="20" height="26" rx="4" stroke="currentColor" stroke-width="3"/><rect x="58" y="52" width="20" height="26" rx="4" stroke="currentColor" stroke-width="3"/></svg>'
+  actions:
+    - text: Try it
+      link: '#try-it'
+      icon: right-arrow
+    - text: Read the manual
+      link: manual/concepts/
+      icon: open-book
+      variant: minimal
+    - text: GitHub
+      link: https://github.com/rsmedrano-cloud/phosphor-deck
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard, Tabs, TabItem } from '@astrojs/starlight/components';
+
+{/* The site's first page. Hand-kept: edit it here, in doc/site/landing.mdx,
+    then run python3 doc/site/build.py, which writes it to
+    site/src/content/docs/index.mdx and fills in the manual's topics. */}
+
+## One session, every screen
+
+Your working session stops living inside a device. It lives on one machine,
+the brain, as a handful of tabs laid out once from one file. You come back to
+the same tabs, scrollback and half-typed text from wherever you are.
+
+<CardGrid>
+  <Card title="In a terminal" icon="laptop">
+    One word, `deck`, from anything with ssh: a desktop, a laptop, a phone with
+    Termux, a Pi, an e-ink reader. Leave mid-sentence; the text is still there.
+  </Card>
+  <Card title="In a browser" icon="window">
+    `phosphor web on`, inside your tailnet only: the same tabs drawn for the
+    page, a pane you can type into, the fleet's files to browse, send and receive.
+  </Card>
+  <Card title="Your fleet, at a glance" icon="server">
+    CPU, RAM, disks, containers, failed units, pending updates, temperatures,
+    SMART, the services you name. Over ssh: nothing is installed on them.
+  </Card>
+  <Card title="Their files, where they are" icon="seti:folder">
+    Every machine's files as folders under `~/fleet` on the brain. Nothing is
+    copied or moved.
+  </Card>
+  <Card title="A notebook and workspaces" icon="pencil">
+    `phosphor note` keeps what happened and what's next. A workspace is a tab
+    per idea: its folder, its assistants, its notebook.
+  </Card>
+  <Card title="Yours, and private" icon="padlock">
+    One file, `deck.toml`, describes all of it. No cloud: the chat feed is
+    read-only, the browser face never leaves your tailnet, every tool is a
+    static binary.
+  </Card>
+</CardGrid>
+
+## What it looks like
+
+Every picture here is `phosphor demo`: made-up machines and a made-up notebook.
+
+<figure class="shot">
+
+![The SYS tab: a row of cards on top, the fleet panel below, and the adjutant warning that a disk is filling up](../../assets/img/readme/sys-p31.png)
+
+<figcaption>The SYS tab in a terminal: the fleet at a glance, and what needs you.</figcaption>
+</figure>
+
+<div class="shots-row">
+<figure class="shot shot-phone">
+
+![The SYS tab narrowed to a phone: cards stack in one narrow column beside the adjutant](../../assets/img/readme/phone-p31.png)
+
+<figcaption>The same tab on a phone: the cards stack into one column.</figcaption>
+</figure>
+<figure class="shot">
+
+![The DECK tab: a did-you-know line, the next steps and every action, as cards](../../assets/img/readme/deck-tab.png)
+
+<figcaption>The DECK tab: every action a key or a tap away.</figcaption>
+</figure>
+</div>
+
+<div class="shots-row">
+<figure class="shot shot-phone">
+
+![The web face on a phone: SYS's panes in one column, ‹ TABS back to the list, TERMINAL to the pane itself](../../assets/img/web/face-phone.png)
+
+<figcaption>The browser on a phone: one column, the terminal a tap away.</figcaption>
+</figure>
+<figure class="shot">
+
+![The web face: the tabs and what wants a look on the left, SYS's version, screens and fleet drawn as panes with their title in the frame](../../assets/img/web/face-desktop.png)
+
+<figcaption>The same deck in a browser, only inside your tailnet.</figcaption>
+</figure>
+</div>
+
+## Try it
+
+Without touching anything of yours: a throwaway session over made-up machines.
+
+<Tabs>
+  <TabItem label="One line" icon="seti:shell">
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/rsmedrano-cloud/phosphor-deck/main/install.sh | sh
+    ```
+  </TabItem>
+  <TabItem label="From a copy of the repo" icon="github">
+    ```sh
+    git clone https://github.com/rsmedrano-cloud/phosphor-deck
+    sh phosphor-deck/install.sh
+    ```
+  </TabItem>
+</Tabs>
+
+```sh
+phosphor demo        # look around; Alt-x leaves
+phosphor demo --tour # the same, with a guide that has you try each thing
+phosphor demo --stop # kill it and clean up
+```
+
+No root, nothing beyond a POSIX shell: it downloads zellij, yazi, btop, gping,
+ctop and rclone into `~/.local/bin`. Then the real one, on the machine that
+will stay on: say yes to the installer's "set it up now?", or see
+[install](manual/install/).
+
+## The manual
+
+<CardGrid>
+  <LinkCard title="Concepts" description="The deck, the brain, the fleet, faces" href="manual/concepts/" />
+  <LinkCard title="What you get" description="What you get: every part of the deck in one read, and every command" href="manual/tour/" />
+  <LinkCard title="Install" description="From nothing to inside the deck, and how to remove it" href="manual/install/" />
+  <LinkCard title="Patterns" description="Which shape to pick, growing a deck, moving it to a new brain" href="manual/patterns/" />
+  <LinkCard title="The profile" description="Every setting in ~/.config/phosphor/deck.toml, and your own apps" href="manual/profile/" />
+  <LinkCard title="Commands" description="Every phosphor command" href="manual/commands/" />
+  <LinkCard title="Keys" description="Keys inside the deck, and what happens when a program ends" href="manual/keys/" />
+  <LinkCard title="Screens" description="Screens: phones, other computers, anything with ssh" href="manual/phones/" />
+  <LinkCard title="Workspaces" description="A tab per idea: its folder, its assistants, its notebook" href="manual/workspaces/" />
+  <LinkCard title="Mentions" description="The read-only chat feed and &quot;prepare notes&quot;" href="manual/mentions/" />
+  <LinkCard title="The deck in a browser" description="The deck in a browser, only inside your tailnet" href="manual/web/" />
+  <LinkCard title="Tunnels" description="Keeping your ssh config's LocalForward tunnels up" href="manual/tunnels/" />
+  <LinkCard title="Clipboard" description="One clipboard for every screen" href="manual/clipboard/" />
+  <LinkCard title="Privacy" description="What stays where, and checking a fork before you push" href="manual/privacy/" />
+  <LinkCard title="What's promised" description="What stays the same between versions, and how something goes away" href="manual/api/" />
+  <LinkCard title="Troubleshooting" description="When something doesn't work" href="manual/troubleshooting/" />
+</CardGrid>

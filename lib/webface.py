@@ -44,9 +44,11 @@ UPSTREAM = 8082                   # zellij's web client (lib/web.py's LOCAL)
 UNIT = "phosphor-web.service"
 WEB = os.path.join(REPO, "share", "web")
 FILES = {"/": "index.html", "/face/face.js": "face.js", "/face/face.css": "face.css",
-         "/face/manifest.webmanifest": "manifest.webmanifest", "/face/icon.svg": "icon.svg"}
+         "/face/manifest.webmanifest": "manifest.webmanifest", "/face/icon.svg": "icon.svg",
+         "/face/vt323-latin.woff2": "vt323-latin.woff2", "/face/vt323-latin-ext.woff2": "vt323-latin-ext.woff2"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".webmanifest": "application/manifest+json",
+         ".woff2": "font/woff2",
          ".svg": "image/svg+xml"}
 CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")

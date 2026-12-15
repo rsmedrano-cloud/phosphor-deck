@@ -6,11 +6,12 @@
    yazi/btop/gping/ctop from one setting. p31 (below, on bare :root) is the
    default -- the same screen the deck itself opens on. */
 
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
-
 :root {
 	--sl-font: 'IBM Plex Sans', system-ui, sans-serif;
 	--sl-font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Code', Menlo, monospace;
+	/* The deck's own type (the terminal's VT323), for the few places that
+	   should look like its screen: the landing's title and prompt. */
+	--phosphor-font-screen: 'VT323', 'IBM Plex Mono', ui-monospace, monospace;
 
 	/* Starlight's own default (45rem) reads like a phone-width column on a
 	   real monitor -- widened so the manual actually uses the screen. */
@@ -169,15 +170,77 @@ a {
 	text-decoration-thickness: 1px;
 }
 
-/* The hero image (the logo, a rounded square) shouldn't stretch to the
-   splash template's default width -- it's a mark, not a screenshot. */
-.hero img {
-	max-width: 220px;
+/* The logo, drawn inline in the screen color picked: strokes in the
+   accent, its square a shade off the page so it still reads as a tile. */
+.phosphor-logo {
+	color: var(--sl-color-text-accent);
+	--phosphor-logo-bg: var(--sl-color-bg-nav);
+}
+
+/* The hero's logo (a rounded square) shouldn't stretch to the splash
+   template's default width -- it's a mark, not a screenshot. */
+.hero .hero-html {
+	justify-content: center;
+}
+
+.hero .phosphor-logo {
+	width: min(220px, 50vw);
+	height: auto;
 	filter: drop-shadow(0 0 28px rgba(var(--phosphor-glow-rgb), 0.35));
 }
 
+:root[data-phosphor-theme='paper'] .hero .phosphor-logo {
+	filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.18));
+}
+
 .hero h1 {
-	text-shadow: 0 0 18px rgba(var(--phosphor-glow-rgb), 0.4);
+	font-family: var(--phosphor-font-screen);
+	font-weight: 400;
+	font-size: clamp(3rem, 2rem + 4vw, 5.25rem);
+	line-height: 1;
+	letter-spacing: 0.01em;
+	color: var(--sl-color-text-accent);
+	text-shadow: 0 0 18px rgba(var(--phosphor-glow-rgb), 0.45);
+}
+
+.hero .tagline p + p {
+	margin-top: 0.75rem;
+}
+
+/* `$ deck` and a block cursor: the one word that gets you in, typed at a
+   prompt. The cursor blinks like the terminal's, and holds still for anyone
+   who asked for less motion. */
+.hero-prompt {
+	font-family: var(--phosphor-font-screen);
+	font-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.4rem);
+	line-height: 1.1;
+	color: var(--sl-color-text-accent);
+	text-shadow: 0 0 10px rgba(var(--phosphor-glow-rgb), 0.5);
+}
+
+.hero-prompt .ps1 {
+	color: var(--sl-color-gray-3);
+	text-shadow: none;
+	margin-inline-end: 0.5ch;
+}
+
+.hero-prompt .cursor {
+	display: inline-block;
+	width: 0.55em;
+	height: 0.95em;
+	margin-inline-start: 0.15ch;
+	vertical-align: -0.12em;
+	background: var(--sl-color-text-accent);
+	box-shadow: 0 0 10px rgba(var(--phosphor-glow-rgb), 0.6);
+	animation: phosphor-blink 1.1s steps(1, end) infinite;
+}
+
+@keyframes phosphor-blink {
+	50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.hero-prompt .cursor { animation: none; }
 }
 
 /* A phosphor CRT screen, not a flat rectangle: scanlines across the whole
@@ -228,4 +291,76 @@ body {
 	border-radius: 0.375rem;
 	border: 1px solid var(--sl-color-hairline);
 	box-shadow: 0 0 0 1px rgba(var(--phosphor-glow-rgb), 0.15), 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* The landing's cards: one color, the screen's own, not Starlight's
+   rainbow of icon tiles; a lit edge on hover, like a pane taking focus. */
+.card,
+.card:nth-child(n) {
+	--sl-card-border: var(--sl-color-accent);
+	--sl-card-bg: var(--sl-color-accent-low);
+}
+
+.card .icon {
+	color: var(--sl-color-text-accent);
+}
+
+.card,
+.sl-link-card {
+	transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.card:hover,
+.sl-link-card:hover {
+	border-color: var(--sl-color-text-accent);
+	box-shadow: 0 0 18px rgba(var(--phosphor-glow-rgb), 0.18);
+}
+
+.card .title {
+	font-family: var(--sl-font-mono);
+	font-weight: 500;
+	letter-spacing: -0.01em;
+}
+
+/* Screenshots with a caption under them. On a wide screen the phone sits
+   narrow beside the DECK tab instead of filling the column on its own. */
+.sl-markdown-content figure.shot {
+	margin-block: 2rem;
+}
+
+.sl-markdown-content figure.shot figcaption {
+	margin-top: 0.75rem;
+	text-align: center;
+	font-size: var(--sl-text-sm);
+	color: var(--sl-color-gray-3);
+}
+
+.sl-markdown-content .shots-row {
+	display: grid;
+	gap: 2rem;
+	align-items: start;
+}
+
+@media (min-width: 50rem) {
+	.sl-markdown-content .shots-row {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+	}
+}
+
+.sl-markdown-content .shots-row figure.shot {
+	margin-block: 0;
+}
+
+.sl-markdown-content figure.shot-phone img {
+	max-height: 42rem;
+	width: auto;
+}
+
+/* Paper doesn't emit light: no glow on its dark type, which only smudged it. */
+:root[data-phosphor-theme='paper'] :is(.hero h1, .hero-prompt, .site-title) {
+	text-shadow: none;
+}
+
+:root[data-phosphor-theme='paper'] .hero-prompt .cursor {
+	box-shadow: none;
 }

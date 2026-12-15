@@ -1,7 +1,7 @@
 {
   "name": "Phosphor Deck",
   "short_name": "Phosphor",
-  "description": "The deck's tabs, read-only, inside your tailnet",
+  "description": "The deck's tabs, inside your tailnet",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",

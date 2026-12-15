@@ -6,5 +6,7 @@
   "mentions/comms-unread.png": {"shows": ["lib/tabmark.py"]},
   "mentions/mentions-feed.png": {"shows": ["lib/mentions.py"]},
   "profile/prometheus-panel.png": {"shows": ["lib/prom.py"]},
-  "workspaces/workspace-folder.png": {"shows": ["lib/workspace.py"]}
+  "workspaces/workspace-folder.png": {"shows": ["lib/workspace.py"]},
+  "web/face-desktop.png": {"shows": ["share/web/face.js", "share/web/face.css", "lib/webface.py"]},
+  "web/face-phone.png": {"shows": ["share/web/face.js", "share/web/face.css", "lib/webface.py"]}
 }

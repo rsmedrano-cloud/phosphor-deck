@@ -39,7 +39,7 @@ The same thing, without a note: the tab bar's `+` → **workspace**, or
 | two | two assistants side by side, each in its own part (`frontend/`, `backend/` or any two names) |
 | shell | an assistant and a shell next to it |
 
-![A two-part workspace: yazi on the folder, BRIEF.md and both parts' AGENTS.md on the right](../../../assets/img/workspaces/workspace-folder.png)
+![A two-part workspace, graph and theme: yazi on the folder, BRIEF.md and the graph part's AGENTS.md on the right](../../../assets/img/workspaces/workspace-folder.png)
 
 The tab is kept in your profile like any other, so it comes back after
 `phosphor restart`. What "comes back" means depends on the assistant:

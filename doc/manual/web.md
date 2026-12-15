@@ -27,6 +27,10 @@ profile tab the running deck doesn't have yet says so; `phosphor apply` brings i
 goes only to that pane: no other screen moves, and no tab changes focus, even
 in a tab no screen has open.
 
+![The web face on a computer: the tabs and what wants a look on the left, SYS's version, screens and fleet drawn as panes with their title in the frame](../img/web/face-desktop.png)
+
+![The web face on a phone: SYS's panes in one column, ‹ TABS back to the list, TERMINAL to the pane itself](../img/web/face-phone.png)
+
 - **On a computer** (a mouse and a real keyboard): rest the pointer on the
   pane (no click needed), click it, or Tab to it, and type. Pointing at it
   never takes the keys from another field you're typing in (the login, a
@@ -159,8 +163,10 @@ in a tab no screen has open.
   after a key you press.
 
 **Looks.** The face uses the deck's theme (`theme` in `[screens.web]`, or the
-deck's own). It uses VT323 when the device has it installed, and the system's
-monospace otherwise; no font is fetched from the internet. Scanlines and a
+deck's own) and its type, VT323, which the face serves itself: every device
+gets it, and the page loads nothing from outside your tailnet. Each part of a
+view is drawn as one of the deck's panes, its title in the frame, and the
+logo and the browser tab's icon take the theme's color. Scanlines and a
 vignette sit over the screen (on a phone the vignette is only a thin edge);
 there's no flicker or brightness animation. The
 "CRT" switch in the rail's header turns those off for that browser. `crt = false`

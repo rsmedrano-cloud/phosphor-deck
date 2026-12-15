@@ -64,47 +64,27 @@ def write(path, text):
 
 
 def build_index():
+    """The site's first page: doc/site/landing.mdx (hand-kept), with the
+    manual's topics filled in as cards from the manual's own index -- reused
+    instead of a second, hand-kept list of what the manual covers."""
     readme = open(os.path.join(docs.MAN, "README.md")).read()
-    # The topic table is the manual's own index -- reuse it instead of a
-    # second, hand-kept list of what the manual covers.
-    table = readme.split("| topic | what it covers |", 1)[1]
-    table = "| topic | what it covers |" + table.split("\n\n", 1)[0]
-    topic_alt = "|".join(re.escape(n) for n in docs.ORDER)
-    # Relative, not site-root-absolute (this page is the site root itself):
-    # see the note on IMG_LINK above -- a literal leading "/" here would
-    # skip astro.config.mjs's `base` and 404 once deployed.
-    table = re.sub(r"^\| (%s) \|" % topic_alt,
-                    lambda m: "| [%s](manual/%s/) |" % (m.group(1), m.group(1)), table, flags=re.M)
-    body = (
-        "---\n"
-        "title: Phosphor Deck\n"
-        "description: One terminal session as your whole command room.\n"
-        "template: splash\n"
-        "hero:\n"
-        "  tagline: One terminal session (zellij) as your whole command room --\n"
-        "    your machines, your notebook, your chat, from any screen.\n"
-        "  image:\n"
-        "    file: ../../assets/logo.svg\n"
-        "  actions:\n"
-        "    - text: Read the manual\n"
-        "      link: manual/concepts/\n"
-        "      icon: right-arrow\n"
-        "    - text: GitHub\n"
-        "      link: https://github.com/rsmedrano-cloud/phosphor-deck\n"
-        "      icon: external\n"
-        "      variant: minimal\n"
-        "---\n\n"
-        "## Install\n\n"
-        "On the machine that will be the brain:\n\n"
-        "```sh\n"
-        "sh install.sh\n"
-        "```\n\n"
-        "No root, no dependencies beyond a POSIX shell: it downloads zellij,\n"
-        "yazi, btop, gping, ctop and rclone into `~/.local/bin` and asks\n"
-        '"set it up now?" -- see [install](manual/install/) for what it does by hand.\n\n'
-        "## Manual\n\n" + table + "\n"
-    )
-    write(os.path.join(SITE, "src", "content", "docs", "index.md"), body)
+    table = readme.split("| topic | what it covers |", 1)[1].split("\n\n", 1)[0]
+    cards = []
+    for line in table.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 2 or cells[0] not in docs.ORDER:
+            continue
+        name, what = cells
+        # A relative link (no leading "/"): this page is the site root, and a
+        # literal "/" would skip astro.config.mjs's `base` (see IMG_LINK).
+        cards.append('  <LinkCard title="%s" description="%s" href="manual/%s/" />'
+                     % (TOPIC_TITLES[name], (what[:1].upper() + what[1:]).replace("`", "").replace('"', "&quot;"), name))
+    landing = open(os.path.join(HERE, "landing.mdx")).read()
+    assert "{/* MANUAL */}" in landing, "doc/site/landing.mdx lost its {/* MANUAL */} marker"
+    assert "__LOGO_SVG__" in landing, "doc/site/landing.mdx lost its __LOGO_SVG__ marker"
+    body = landing.replace("{/* MANUAL */}", "\n".join(cards))
+    body = body.replace("__LOGO_SVG__", themed_logo().replace("'", "''"))
+    write(os.path.join(SITE, "src", "content", "docs", "index.mdx"), body)
 
 
 def build_pages():
@@ -125,14 +105,26 @@ def copy_images():
         shutil.copytree(src, dst)
 
 
+def themed_logo():
+    """doc/img/logo/logo.svg drawn in the screen color picked on the site
+    instead of fixed p31 green: its strokes take currentColor (the CSS sets
+    it to the theme's accent) and its square the theme's background."""
+    svg = open(os.path.join(REPO, "doc", "img", "logo", "logo.svg")).read()
+    assert "#050b06" in svg and "#33ff44" in svg, "logo.svg's colors changed: update themed_logo()"
+    svg = svg.replace('fill="#050b06"', 'style="fill: var(--phosphor-logo-bg, #050b06)"')
+    svg = svg.replace('"#33ff44"', '"currentColor"')
+    svg = svg.replace("<svg ", '<svg class="phosphor-logo" role="img" aria-label="Phosphor Deck" fill="none" ', 1)
+    return re.sub(r"\n\s*", "", svg).strip()
+
+
 def copy_logo():
-    """The hero image and the sidebar/nav logo Starlight's own config
-    (site/astro.config.mjs) points at -- copied, not symlinked, so `npm run
-    build` needs nothing outside site/ once this script has run."""
-    src = os.path.join(REPO, "doc", "img", "logo", "logo.svg")
+    """The logo, in the theme's colors (themed_logo), where the site's own
+    title (src/components/PhosphorSiteTitle.astro) imports it from: written
+    here, so `npm run build` needs nothing outside site/ once this script
+    has run. The landing's hero inlines the same SVG (build_index)."""
     dst = os.path.join(SITE, "src", "assets", "logo.svg")
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    shutil.copy(src, dst)
+    write(dst, themed_logo() + "\n")
 
 
 def main():

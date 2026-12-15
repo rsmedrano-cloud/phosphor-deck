@@ -170,6 +170,15 @@ try:
         man = json.loads(body) if st == 200 else {}
         need("installable: a manifest, full screen, an icon", man.get("display") == "fullscreen" and man.get("icons"))
         need("its icon is served", req(FACEP, "GET", "/face/icon.svg")[0] == 200)
+        # the deck's type comes from the face itself, never from outside (#177)
+        css = req(FACEP, "GET", "/face/face.css")[2].decode()
+        fonts = re.findall(r'url\("([^"]+\.woff2)"\)', css)
+        need("the deck's type is the face's own: VT323, served from /face/",
+             fonts and all(u.startswith("/face/") for u in fonts)
+             and all(req(FACEP, "GET", u)[:2][0] == 200 and req(FACEP, "GET", u)[1].get("content-type") == "font/woff2"
+                     for u in fonts), fonts)
+        need("and nothing the page uses comes from outside", "http" not in re.sub(r"/\*.*?\*/", "", css, flags=re.S), None)
+        need("VT323's license ships with it", os.path.exists(os.path.join(ROOT, "share", "web", "VT323-OFL.txt")))
         st, h, body, _ = req(FACEP, "GET", "/face/look.css")
         need("the deck's theme is a stylesheet, before the login too", st == 200 and b"--ph:#" in body, body[:80])
         need("no state without a login", req(FACEP, "GET", "/face/api/state")[0] == 401)

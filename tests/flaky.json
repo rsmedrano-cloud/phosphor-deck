@@ -5,5 +5,7 @@
   "tests/ask-key-check.py": "#132's step ('nothing is left over it') waits for the count now and never failed in 32 runs at ~3x check.sh's load; there (16 at once on 8 cores + 4 CPU burners, 26/32) the ASK screen and its answers still time out now and then, as #113's tap screens",
   "tests/fleet-updates-check.py": "'the first poll doesn't wait for the count' failed once inside check.sh (2026-12-04, during #116), passed 3 of 3 alone right after; a timing step under check.sh's load",
   "tests/edit-check.py": "failed once on the zellij job (pipeline 3175433979, dev e4c321d, a web-face-only change): every check from 'saving reloads the tab as it was drawn' on, as if the probe stopped answering; passed locally on the same commit",
-  "tests/webface-check.py": "'every key in the list is zellij's (32-)' failed once inside check.sh (release 2.9.7's run, 2026-12-09): the 32-key send-keys hit its 8 s timeout under load; passed 3 of 3 alone and in the check.sh run before it"
+  "tests/webface-check.py": "'every key in the list is zellij's (32-)' failed once inside check.sh (release 2.9.7's run, 2026-12-09): the 32-key send-keys hit its 8 s timeout under load; passed 3 of 3 alone and in the check.sh run before it",
+  "tests/reload-check.py": "failed once in check.sh on dev (2026-12-15, a site-only change, #163): 'a client attaching after the change has the new keys', every other check ok; passed run alone right after, same tree",
+  "tests/rescue-check.py": "'screen: w restarts with PHOSPHOR_WEB=0, then unsets it' and 'w, up, it goes in' failed once inside check.sh on dev (2026-12-15, #177, a web-face-only change) while tui-check sat hung in the same run; passed 3 of 3 alone right after, same tree"
 }

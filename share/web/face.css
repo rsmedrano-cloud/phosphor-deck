@@ -1,6 +1,13 @@
 /* The deck's face in a browser (lib/webface.py). Colors come from the
    deck's theme, set by face.js as --fg, --ph, ... from ui.PALETTES. */
-@font-face { font-family: "PhosphorVT"; src: local("VT323"), local("VT323 Regular"), local("VT323-Regular"); }
+/* The deck's type, VT323 (SIL OFL 1.1, share/web/VT323-OFL.txt), served by the face
+   itself: every device gets it, and the page still loads nothing from outside. */
+@font-face { font-family: "PhosphorVT"; font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  src: local("VT323"), local("VT323 Regular"), local("VT323-Regular"), url("/face/vt323-latin.woff2") format("woff2"); }
+@font-face { font-family: "PhosphorVT"; font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+  src: local("VT323"), local("VT323 Regular"), local("VT323-Regular"), url("/face/vt323-latin-ext.woff2") format("woff2"); }
 :root {
   --fg: #a8e5b0; --dim: #4a6e53; --mute: #6b9a76; --ph: #33ff44; --bloom: #66ff77;
   --warn: #ffb000; --bad: #ff3344; --rule: #1b3226; --bg: #050b06;
@@ -40,6 +47,11 @@ body.flat #crt { display: none; }
 #rail { flex: 0 0 330px; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); overflow-y: auto; }
 .head { flex: none; display: flex; align-items: baseline; gap: 10px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
 .head h1, #login h1 { margin: 0; font-size: 1.7em; font-weight: 400; letter-spacing: .18em; color: var(--ph); text-shadow: var(--glow-big); }
+.head h1 { letter-spacing: .1em; }
+.head { gap: 8px; }
+.head .mark { flex: none; align-self: center; width: 1.7em; height: 1.7em; color: var(--ph);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ph) 45%, transparent)); }
+body.paper .head .mark { filter: none; }
 #clock { margin-left: auto; color: var(--ph); }
 .quiet { background: none; border: 0; cursor: pointer; color: var(--mute); padding: 0 4px; min-height: 32px; }
 .quiet[aria-pressed="true"] { color: var(--ph); }
@@ -81,9 +93,17 @@ body.paper .dot { box-shadow: none; }
 #back { display: none; min-height: 40px; padding: 8px 10px 8px 0; text-decoration: none; }
 #view { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 24px; display: flex; flex-direction: column; gap: 18px; }
 
-section h3 { display: flex; justify-content: space-between; gap: 10px; margin: 0 0 6px; padding-bottom: 4px; font-weight: 400; font-size: 1em;
-  border-bottom: 1px solid var(--line); letter-spacing: .14em; color: var(--mute); }
+/* a section is a pane of the deck: a frame, its title set in the top edge
+   (and what it sums up at the other end), like zellij draws a pane */
+#view section { position: relative; flex: none; margin-top: .6em; padding: 16px 16px 12px; border: 1px solid var(--line); border-radius: 6px;
+  --panel: color-mix(in srgb, var(--ph) 3%, var(--bg)); background: var(--panel); }
+section h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0; font-weight: 400; font-size: 1em;
+  letter-spacing: .14em; color: var(--mute); position: absolute; top: -.62em; left: 10px; right: 10px; line-height: 1.15; pointer-events: none; }
+section h3 > span { background: var(--panel); padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+section h3 .ttl { flex: none; color: var(--ph); text-shadow: var(--glow-big); }
 section h3 .sum { letter-spacing: 0; }
+/* a pane with nothing in it yet still reads as a pane, not a rule */
+#view section { min-height: 3em; }
 .host { display: flex; align-items: center; gap: 14px; min-height: 34px; }
 .host .who { flex: 0 0 140px; display: flex; align-items: center; gap: 8px; font-size: 1.1em; overflow: hidden; }
 .host .bar { flex: 1 1 auto; min-width: 50px; height: 10px; background: color-mix(in srgb, var(--dim) 35%, transparent); }
@@ -139,7 +159,7 @@ section h3 .sum { letter-spacing: 0; }
 .panel .act .cmd { color: var(--dim); font-family: inherit; }
 .panel .act.done .name { color: var(--mute); }
 .events .when { flex: 0 0 10ch; white-space: nowrap; }
-.lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 28px; align-items: start; }
+.lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px 18px; align-items: start; }
 .lists.panel { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 .row { display: flex; align-items: center; gap: 8px; min-height: 25px; }
 .row .name { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

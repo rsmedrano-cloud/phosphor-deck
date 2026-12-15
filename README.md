@@ -12,17 +12,18 @@ half-typed message still in the box.
 
 The only thing you carry is one command. No launcher, no apps to open and
 close: a handful of tabs, arranged once, with the tools you actually use.
-A browser can show the same tabs, and type into them, on your tailnet
-(`phosphor web on`). Everything is text, every tool a static binary.
+A browser shows the same tabs, drawn for the page, and types into them,
+only inside your tailnet (`phosphor web on`). Everything is text, every
+tool a static binary.
 
 ```
               ╔═══════════════════════════════════╗
               ║   BRAIN — the persistent session  ║
               ║   COMMS · WORK · SYS · CLOUD ...  ║
               ╚═════════════════╤═════════════════╝
-                                │  ssh (or mosh)
-        ┌──────────┬────────────┼────────────┬──────────┐
-     desktop     tablet       phone         Pi        e-ink
+                                │  ssh (or mosh) · https, tailnet only
+     ┌──────────┬──────────┬────┴─────┬──────────┬──────────┐
+  desktop     tablet     phone       Pi       e-ink    browser
 ```
 
 Every screenshot here is `phosphor demo`: a throwaway session over
@@ -40,6 +41,11 @@ And the DECK tab: every action a key or a tap away, as cards that follow
 the screen's width.
 
 ![The DECK tab: a did-you-know line, the next steps and every action, as cards](doc/img/readme/deck-tab.png)
+
+And the same deck in a browser (`phosphor web`, only inside your tailnet):
+each tab drawn for the page, here SYS, and a terminal a click away.
+
+![The web face: the tabs and what wants a look on the left, SYS's version, screens and fleet drawn as panes with their title in the frame](doc/img/web/face-desktop.png)
 
 ## Quick start
 
@@ -230,4 +236,5 @@ modified. Full credit and thanks to their authors and every contributor.
 
 ## License
 
-MIT
+MIT. The web face ships the VT323 font (SIL Open Font License 1.1,
+`share/web/VT323-OFL.txt`).

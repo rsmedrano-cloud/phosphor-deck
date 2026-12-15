@@ -4,8 +4,9 @@ rsmedrano-cloud.github.io/phosphor-deck. The repo's own top-level AGENTS.md
 inside `site/` specifically.
 
 **`src/content/docs/` and `src/assets/img/` are generated** by
-`../doc/site/build.py` from `../doc/manual/*.md` and `../doc/img/` -- never
-edit a page or image there by hand, edit the manual and rerun that script
+`../doc/site/build.py` from `../doc/manual/*.md`, `../doc/site/landing.mdx`
+(the first page) and `../doc/img/` -- never edit a page or image there by
+hand, edit those and rerun that script
 (`python3 doc/site/build.py` from the repo root). `astro.config.mjs`,
 `src/styles/phosphor.css` and everything else here is hand-kept.
 

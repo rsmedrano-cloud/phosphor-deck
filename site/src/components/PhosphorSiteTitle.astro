@@ -1,0 +1,38 @@
+---
+// Replaces Starlight's SiteTitle only to draw the logo inline instead of
+// as an <img>: inline, it takes the screen color picked (an image would
+// stay p31 green on every screen). src/assets/logo.svg is written by
+// doc/site/build.py (themed_logo) from doc/img/logo/logo.svg.
+import logo from '../assets/logo.svg?raw';
+const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
+---
+
+<a href={siteTitleHref} class="site-title sl-flex">
+	<span class="site-logo" aria-hidden="true" set:html={logo} />
+	<span translate="no">{siteTitle}</span>
+</a>
+
+<style>
+	.site-title {
+		align-items: center;
+		gap: var(--sl-nav-gap);
+		font-size: var(--sl-text-h4);
+		font-weight: 600;
+		color: var(--sl-color-text-accent);
+		text-decoration: none;
+		white-space: nowrap;
+		min-width: 0;
+	}
+	.site-title span {
+		overflow: hidden;
+	}
+	.site-logo {
+		display: flex;
+		height: calc(var(--sl-nav-height) - 2 * var(--sl-nav-pad-y));
+		aspect-ratio: 1;
+	}
+	.site-logo :global(svg) {
+		width: 100%;
+		height: 100%;
+	}
+</style>
