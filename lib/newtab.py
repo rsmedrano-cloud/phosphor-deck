@@ -508,15 +508,8 @@ def here():
         return 1
     import edit
     at = edit.where_am_i()
-    cwd = None
-    if at and at[3] is not None:
-        for p in sorted(edit.pane_procs(at[3]), reverse=True):     # the newest first
-            try:
-                f = open("/proc/%d/stat" % p).read().rsplit(")", 1)[1].split()
-                if f[2] == f[5]:                                   # its group owns the terminal
-                    cwd = os.readlink("/proc/%d/cwd" % p); break
-            except (OSError, IndexError):
-                continue
+    fg = edit.foreground(at[3]) if at and at[3] is not None else None
+    cwd = fg[1] if fg else None
     zj("new-tab", *(["--cwd", cwd] if cwd else []))
     return 0
 

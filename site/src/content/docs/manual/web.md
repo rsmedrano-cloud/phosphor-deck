@@ -206,8 +206,9 @@ in the profile turns them off for everyone who opens the face.
 makes the face an app that opens full screen.
 
 **Limits in phase one:** no editing tabs. Besides typing into a pane, asking an
-assistant, dictating into a pane, running a DECK action, and uploading a file, it
-changes nothing (SAVE AS REQUEST writes a notebook idea when you ask for it).
+assistant, dictating into a pane, running a DECK action, uploading a file, and
+writing to an assistant in a pane (see the live terminal), it changes nothing
+(SAVE AS REQUEST writes a notebook idea when you ask for it).
 
 ### LAB
 
@@ -275,6 +276,28 @@ with their key and command, and runs nothing.
 face but not type. The face reads zellij's token store to tell the two apart;
 if it can't tell, it refuses to type. Typing is accepted only from the face's
 own page: a request from another site is refused.
+
+**Talking to an assistant:** with a login that may type, a pane that runs an
+assistant in its foreground (claude, gemini, codex, opencode, aider or agy,
+started directly or typed in a shell) gets a box under it. Only a local pane
+gets one; an assistant over ssh shows as ssh. On a computer, Enter sends and
+Shift+Enter makes a new line; Ctrl+Enter sends from anywhere. On a phone, the
+SEND button sends. The message goes into the pane the way a terminal pastes,
+so several lines arrive as one message, up to 16 000 characters, and then
+Enter. The draft stays when the screen redraws.
+
+**Pictures and files:** paste a picture into the box, drop a file on it, or
+use + FILE. The file goes into the assistant's folder (its working directory)
+under `inbox/`, and never over a file that's already there (name-2, name-3...).
+`inbox/` is made with a `.gitignore` of `*`, so a repo never takes it in. Its
+path, relative to the folder, goes into the message at the cursor, so the
+assistant reads it. The size limit is the file browser's upload limit. A
+pasted picture is named `paste-YYYYMMDD-HHMMSS.png`.
+
+**Permission prompts:** when the pane shows a numbered prompt (a question, then
+"❯ 1. Yes" and "2. ..."), buttons over the box type the number, and an ESC
+button cancels. This works for any pane the login may type into, ssh included,
+because the choices are read from the screen.
 
 **Colors:** `phosphor gen` writes the deck's palette into zellij's config.kdl
 (between the PHOSPHOR WEB markers, only where the deck keeps its keys; a

@@ -13,6 +13,9 @@ what you type into a pane it shows (#147) and a file you send it (#162).
     /face/api/files, preview, file, upload
                            a file manager's folder (#162): read with any
                            login, an upload with one that may type
+    /face/api/agent, say, attach
+                           the assistant in a pane (#183): what and where it
+                           is, a message for it, a file into its inbox/
     anything else          zellij's web client, proxied unchanged (websockets
                            too): the live terminal at /SESSION, its login
 
@@ -70,6 +73,8 @@ KEYS = (("Enter", "Esc", "Tab", "Shift Tab", "Backspace", "Delete", "Insert", "U
         + tuple("Ctrl " + c for c in "abcdefghijklmnopqrstuvwxyz")
         + tuple("Alt " + c for c in "abcdefghijklmnopqrstuvwxyz"))
 TEXT_MAX = 4096
+SAY_MAX = 16000                   # a message for an agent, in characters (#183)
+INBOX = "inbox"                   # where a file for an agent lands, in its folder (#183)
 ASK_SECS = 300                    # an ASK from the face waits this long for its answer (#148)
 VOICE_MAX = 16 * 1024 * 1024      # a MIC recording, at most (the browser's opus: minutes)
 CONFIRM = {"r": "restart the deck? every screen comes back by itself",
@@ -674,6 +679,56 @@ class Deck:
         return None
 
 
+# ── the agent in a pane (#183) ───────────────────────────────
+def agent_of(pane_id, sess):
+    """(name, folder) of the assistant (ask.ORDER's) in a pane's
+    foreground, past an interpreter (node, bun, python); (None, None) when
+    something else runs there."""
+    import ask, edit
+    fg = edit.foreground(pane_id, sess)
+    if not fg or not fg[0]:
+        return None, None
+    argv = fg[0]
+    if re.match(r"(node|bun|deno|python[\d.]*)$", os.path.basename(argv[0])) and len(argv) > 1:
+        argv = argv[1:]
+    name = os.path.basename(argv[0])
+    return (name, fg[1]) if name in ask.ORDER else (None, None)
+
+
+# a numbered choice on an agent's screen: "❯ 1. Yes", "  2) No, and tell..."
+CHOICE = re.compile(r"^[\s│┃|]*([❯›>●◉]\s*)?([1-9])[.)]\s+(\S.*?)[\s│┃|]*$")
+SGR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def choices_of(lines):
+    """The choices of a prompt waiting at the bottom of a pane, [(n, text)]:
+    numbered lines 1, 2, 3... (a wrapped line or two between them allowed),
+    one of them under the prompt's cursor (❯ › > ●: a plain numbered list
+    has none), a line that asks something just above, and little under
+    them. [] when there's none."""
+    plain = [SGR.sub("", l).rstrip() for l in lines][-24:]
+    while plain and not plain[-1].strip():
+        plain.pop()
+    best = []
+    for i, l in enumerate(plain):
+        m = CHOICE.match(l)
+        if not (m and m.group(2) == "1"):
+            continue
+        run, cursor, j, gap, end = [(m.group(2), m.group(3)[:80])], bool(m.group(1)), i + 1, 0, i
+        while j < len(plain) and gap <= 2:
+            m = CHOICE.match(plain[j])
+            if m and int(m.group(2)) == len(run) + 1:
+                run.append((m.group(2), m.group(3)[:80])); cursor = cursor or bool(m.group(1))
+                gap, end = 0, j
+            else:
+                gap += 1
+            j += 1
+        under = sum(1 for x in plain[end + 1:] if x.strip())
+        if len(run) >= 2 and cursor and under <= 8 and any("?" in plain[k] for k in range(max(0, i - 6), i)):
+            best = run
+    return best
+
+
 # ── the server ─────────────────────────────────────────────────
 def handler_for(deck, gate, upstream, session, runs=None):
     streams = threading.BoundedSemaphore(MAX_PANES)
@@ -720,7 +775,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 run = re.match(r"^/face/api/run(?:/([0-9a-f]{8})(?:/(keys|stop))?)?$", path)
                 wpane = re.match(r"^/face/api/web/([a-z0-9-]+)/pane/(\d+)(/keys)?$", path)
                 posts = typing or path in ("/face/api/upload", "/face/api/tabs", "/face/api/tabs/send",
-                                           "/face/api/ask", "/face/api/ask/request", "/face/api/voice") \
+                                           "/face/api/ask", "/face/api/ask/request", "/face/api/voice",
+                                           "/face/api/say", "/face/api/attach") \
                     or (run and (not run.group(1) or run.group(2))) or (wpane and wpane.group(3))
                 if self.command != ("POST" if posts else "GET") and not (self.command == "HEAD" and not posts):
                     return self.send(405, '{"error":"not that way"}')
@@ -739,6 +795,12 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     return self.ask_request()
                 if path == "/face/api/voice":
                     return self.voice()
+                if path == "/face/api/agent":
+                    return self.agent()
+                if path == "/face/api/say":
+                    return self.say()
+                if path == "/face/api/attach":
+                    return self.attach()
                 if path == "/face/api/tabs":
                     return self.tab_add()
                 if path == "/face/api/tabs/send":
@@ -906,11 +968,11 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 raise
             return self.send(200, json.dumps({"name": got}))
 
-        def asked(self, header):
+        def asked(self, header, most=TEXT_MAX):
             """The JSON body of a request only a login that may type sends
             from the face's own page (from_face), or None once refused."""
             n = int(self.headers.get("Content-Length") or 0)
-            body = self.rfile.read(n) if 0 < n <= 4 * TEXT_MAX + 1024 else b""
+            body = self.rfile.read(n) if 0 < n <= 6 * most + 1024 else b""
             if (self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json"
                     or not self.from_face(header)):
                 self.send(403, '{"error":"only from the face"}'); return None
@@ -997,6 +1059,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     if text and text != last:
                         last, quiet = text, 0.0
                         msg = {"pane_id": pid, "viewport": text.rstrip("\n").split("\n")}
+                        if not run:                         # a prompt's choices, for buttons (#183)
+                            msg["choices"] = [{"n": n, "text": t} for n, t in choices_of(msg["viewport"])]
                         self.wfile.write(b"data: " + json.dumps(msg).encode() + b"\n\n")
                         self.wfile.flush()
                     elif quiet >= 15:
@@ -1141,6 +1205,102 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 if why:
                     return self.send(502, json.dumps({"error": why, "text": text}))
             return self.send(200, json.dumps({"text": text}))
+
+        def query_pane(self):
+            """The pane ?pane=N[&web=slug] names, as pane_of gives it, or
+            None once refused."""
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                m = {"pane": int(qs["pane"][0]) if "pane" in qs else None, "web": qs.get("web", [None])[0]}
+            except ValueError:
+                self.send(400, '{"error":"which pane"}'); return None
+            where = self.pane_of(m)
+            if not where:
+                self.send(404, '{"error":"no such pane"}'); return None
+            return where
+
+        def agent(self):
+            """The assistant in a pane, if one runs in its foreground, and
+            its folder (#183): the face shows a composer for it. Only to a
+            login that may type: the composer is all it's for."""
+            if not gate.types(self.headers.get("Cookie")):
+                return self.send(403, '{"error":"this login only watches"}')
+            where = self.query_pane()
+            if not where:
+                return
+            name, folder = agent_of(where[1], where[0])
+            return self.send(200, json.dumps({"agent": name, "folder": folder}))
+
+        def say(self):
+            """A message for the agent in a pane (#183): pasted the way a
+            terminal pastes (bracketed: its lines arrive as one message, not
+            one Enter each), then Enter."""
+            m = self.asked("say", SAY_MAX)
+            if m is None:
+                return
+            where = self.pane_of(m)
+            if not where:
+                return self.send(404, '{"error":"no such pane"}')
+            text = m.get("text")
+            if not isinstance(text, str):
+                return self.send(400, '{"error":"text to send"}')
+            text = text.replace("\r\n", "\n").replace("\r", "\n")
+            if (not text.strip() or len(text) > SAY_MAX
+                    or any((ord(c) < 32 and c not in "\n\t") or 127 <= ord(c) < 160 for c in text)):
+                return self.send(400, json.dumps({"error": "printable text, up to %d characters" % SAY_MAX}))
+            sess, pid = where[0], where[1]
+            pane = "terminal_%d" % pid
+            for args in (("paste", "-p", pane, "--", text), ("send-keys", "-p", pane, "Enter")):
+                r = proc.action(sess, args, 8)
+                if r.returncode != 0:
+                    return self.send(502, json.dumps({"error": (r.stderr or r.stdout or "zellij said no").strip()[:200]}))
+                time.sleep(0.15)          # the paste lands before its Enter: an agent reads it whole first
+            deck.poke(pid if sess == session else sess)
+            return self.send(200, '{"ok":true}')
+
+        def attach(self):
+            """A file for the agent in a pane (#183): a pasted picture, a
+            dropped or picked file. Into its folder's inbox/ (made with a
+            .gitignore of *, so it never lands in a repo), never over one
+            that's there; its path from that folder comes back, for the
+            message."""
+            if (not self.from_face("attach")
+                    or self.headers.get("Content-Type", "").split(";")[0].strip() != "application/octet-stream"):
+                self.close_connection = True
+                return self.send(403, '{"error":"only from the face"}')
+            if not gate.types(self.headers.get("Cookie")):
+                self.close_connection = True
+                return self.send(403, '{"error":"this login only watches"}')
+            try:
+                n = int(self.headers.get("Content-Length") or "-1")
+            except ValueError:
+                n = -1
+            if not 0 < n <= fileview.UPLOAD_MAX:
+                self.close_connection = True
+                return self.send(413, json.dumps({"error": "up to %d MB" % (fileview.UPLOAD_MAX // (1024 * 1024))}))
+            where = self.query_pane()
+            if not where:
+                self.close_connection = True
+                return
+            name, folder = agent_of(where[1], where[0])
+            if not name or not folder or not os.path.isdir(folder):
+                self.close_connection = True
+                return self.send(409, '{"error":"no assistant runs in that pane now"}')
+            box = os.path.join(folder, INBOX)
+            try:
+                if not os.path.isdir(box):
+                    os.mkdir(box, 0o755)
+                    with open(os.path.join(box, ".gitignore"), "w") as f:
+                        f.write("# files sent from the web face (#183): kept out of git\n*\n")
+                got = fileview.write_into(box, urllib.parse.unquote(self.headers.get("X-File-Name") or ""),
+                                          self.rfile, n)
+            except fileview.Refused as e:
+                self.close_connection = True
+                return self.send(e.code, json.dumps({"error": e.why}))
+            except OSError as e:
+                self.close_connection = True
+                return self.send(503, json.dumps({"error": e.strerror or "can't write there"}))
+            return self.send(200, json.dumps({"path": INBOX + "/" + got, "name": got}))
 
         def run_start(self):
             """A DECK action, in a session of its own (lib/webrun.py, #148).

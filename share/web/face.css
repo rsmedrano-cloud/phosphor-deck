@@ -330,3 +330,20 @@ dialog.picker section { width: min(520px, 92vw); }
 dialog.picker .entries { max-height: 60vh; overflow-y: auto; }
 dialog.picker button.act { display: block; width: 100%; min-height: 40px; text-align: left; background: none; border: 0; border-radius: 3px; padding: 4px 8px; cursor: pointer; color: var(--fg); }
 dialog.picker button.act:hover, dialog.picker button.act:focus-visible { background: color-mix(in srgb, var(--ph) 10%, transparent); color: var(--ph); outline: none; }
+/* an assistant in the pane (#183): its prompt's choices, a box to write to it */
+.prompt-choices { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; align-items: center; }
+.prompt-choices button { min-height: 44px; padding: 4px 12px; background: none; border: 1px solid var(--ph); border-radius: 2px;
+  color: var(--ph); text-shadow: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
+.prompt-choices button:last-of-type { border-color: var(--line); color: var(--fg); }
+.agent { flex: none; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; }
+.agent.over .say { border-color: var(--ph); background: color-mix(in srgb, var(--ph) 8%, transparent); }
+.say { width: 100%; box-sizing: border-box; resize: none; min-height: 44px; max-height: 220px; background: none; color: inherit;
+  font: inherit; font-size: max(16px, 1em); border: 1px solid var(--line); border-radius: 2px; padding: 6px 8px; }
+.say:focus-visible { outline: 1px solid var(--ph); }
+.say-row { display: flex; gap: 6px; justify-content: flex-end; }
+.say-row button { min-height: 44px; padding: 0 14px; background: none; border: 1px solid var(--line); border-radius: 2px;
+  color: var(--fg); text-shadow: inherit; cursor: pointer; letter-spacing: .08em; }
+.say-row button.send { border-color: var(--ph); color: var(--ph); background: color-mix(in srgb, var(--ph) 9%, transparent); }
+.say-row button:disabled { opacity: .45; cursor: default; }
+.agent .note { margin: 0; color: var(--mute); } .agent .note.warn { color: var(--warn); }
+.agent .note:empty { display: none; }

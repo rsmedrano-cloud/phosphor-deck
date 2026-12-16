@@ -184,6 +184,14 @@ def save(root, rel, prof, name, stream, length):
     d, _ = resolve(root, rel, prof)
     if not os.path.isdir(d):
         raise Refused(400, "not a folder")
+    return write_into(d, name, stream, length)
+
+
+def write_into(d, name, stream, length):
+    """length bytes of stream into the folder d, as save() names them
+    (an agent's inbox too, #183). Returns the name it got."""
+    if length < 0 or length > UPLOAD_MAX:
+        raise Refused(413, "up to %d MB" % (UPLOAD_MAX // (1024 * 1024)))
     base, ext = os.path.splitext(clean_name(name))
     for i in range(1, 1000):
         n = base + ext if i == 1 else "%s-%d%s" % (base, i, ext)

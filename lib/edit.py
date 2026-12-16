@@ -282,6 +282,20 @@ def pane_procs(pane_id, session=None):
             out.append(int(d))
     return out
 
+def foreground(pane_id, session=None):
+    """(argv, folder) of what runs in a pane's foreground: the newest of its
+    processes whose group owns its terminal (a shell's, or the assistant
+    typed in it, #183). None if there's none."""
+    for p in sorted(pane_procs(pane_id, session), reverse=True):     # the newest first
+        try:
+            f = open("/proc/%d/stat" % p).read().rsplit(")", 1)[1].split()
+            if f[2] == f[5]:                                         # its group owns the terminal
+                argv = [a for a in open("/proc/%d/cmdline" % p).read().split("\0") if a]
+                return argv, os.readlink("/proc/%d/cwd" % p)
+        except (OSError, IndexError):
+            continue
+    return None
+
 def run_later(argv, caller):
     """`edit --later restore TAB_ID POS NAME`: the tab again from the layout
     gen wrote for it, at the same place, once this screen is gone."""

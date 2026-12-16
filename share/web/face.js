@@ -1264,7 +1264,142 @@
     const fitView = () => { root.setProperty("--vvh", vv.height + "px"); root.setProperty("--vvt", vv.offsetTop + "px"); };
     vv.addEventListener("resize", fitView); vv.addEventListener("scroll", fitView); fitView();
   }
-  function stopPane() { if (pane) { pane.close(); pane = null; } paneId = null; }
+  function stopPane() { if (pane) { pane.close(); pane = null; } paneId = null; stopAgent(); }
+
+  // ── an assistant in the pane (#183): a box to write to it, a picture
+  // pasted or a file sent into its folder's inbox/, the choices of its
+  // prompts as buttons. The brain says whether one runs there, and where. ──
+  const drafts = {};                 // what was being written, per pane: a redraw keeps it
+  let agentUI = null;                // the box under the pane on screen
+  function stopAgent() { if (agentUI) { clearTimeout(agentUI.timer); agentUI.dead = true; agentUI = null; } }
+  function slugOf(p) { return p.src ? p.src.split("/")[4] : null; }
+  function agentBox(term, p) {
+    stopAgent();
+    const key = "pane=" + p.id + (p.src ? "&web=" + encodeURIComponent(slugOf(p)) : "");
+    const ui = agentUI = {key, dead: false, agent: null, keysAt: p.src ? p.src + "/keys" : p.id};
+    const choices = ui.choices = el("div", "prompt-choices");
+    choices.setAttribute("role", "group"); choices.setAttribute("aria-label", "The prompt's choices");
+    choices.hidden = true;
+    const box = el("div", "agent"); box.hidden = true;
+    const ta = el("textarea", "say"); ta.rows = 2; ta.value = drafts[key] || "";
+    ta.spellcheck = true;
+    const file = el("input"); file.type = "file"; file.multiple = true; file.hidden = true;
+    const att = el("button", "", "+ FILE"); att.type = "button";
+    att.title = "a file from this device into the agent's folder (inbox/): its path goes in the message";
+    const send = el("button", "send", "SEND ⏎"); send.type = "button";
+    const why = el("p", "note small"); why.setAttribute("role", "status");
+    const row = el("div", "say-row"); row.append(att, file, send);
+    box.append(ta, row, why);
+    term.after(choices, box);
+    const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 220) + "px"; };
+    const tell = (t, ok) => { why.textContent = t || ""; why.classList.toggle("warn", !ok); };
+    ta.addEventListener("input", () => { drafts[key] = ta.value; grow(); });
+    async function say() {
+      const text = ta.value;
+      if (!text.trim() || send.disabled) return;
+      send.disabled = true; tell("");
+      const {r, m} = await post("/face/api/say", "say", {pane: p.id, web: slugOf(p), text});
+      send.disabled = false;
+      if (r && r.status === 401) return out();
+      if (!r || !r.ok) return tell(r ? m.error || "the deck said " + r.status : "the deck isn't answering");
+      ta.value = ""; delete drafts[key]; grow();
+    }
+    send.addEventListener("click", say);
+    ta.addEventListener("keydown", (e) => {     // a computer: Enter sends, Shift+Enter a new line; Ctrl+Enter anywhere
+      if (e.key !== "Enter" || e.isComposing || e.shiftKey) return;
+      if (e.ctrlKey || e.metaKey || computer()) { e.preventDefault(); say(); }
+    });
+    function insert(path) {
+      if (/\s/.test(path)) path = '"' + path + '"';
+      const a = ta.selectionStart == null ? ta.value.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
+      const before = ta.value.slice(0, a), after = ta.value.slice(b);
+      const t = (before && !/\s$/.test(before) ? " " : "") + path + (/^\s/.test(after) ? "" : " ");
+      ta.value = before + t + after;
+      ta.selectionStart = ta.selectionEnd = (before + t).length;
+      drafts[key] = ta.value; grow();
+    }
+    let sending = 0;
+    async function upload(f) {
+      let name = f.name || "";
+      if (!name || /^image\.\w+$/.test(name)) {     // a pasted picture: named by when
+        const d = new Date(), z = (n) => String(n).padStart(2, "0");
+        name = "paste-" + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + "-" + z(d.getHours()) + z(d.getMinutes())
+          + z(d.getSeconds()) + "." + ((f.type || "").split("/")[1] || "png").replace("jpeg", "jpg").replace(/\W.*/, "");
+      }
+      sending++; tell("sending " + name + "…", true);
+      let said, ok = false;
+      try {
+        const r = await fetch("/face/api/attach?" + key, {method: "POST", credentials: "same-origin", body: f,
+          headers: {"Content-Type": "application/octet-stream", "X-Phosphor-Face": "attach", "X-File-Name": encodeURIComponent(name)}});
+        if (r.status === 401) return out();
+        let m = {}; try { m = await r.json(); } catch (_) { /* not JSON */ }
+        if (!r.ok) said = name + ": " + (m.error || "the deck said " + r.status);
+        else {
+          if (!ui.dead) insert(m.path);
+          said = "in " + (ui.folder || "its folder") + "/" + m.path + " · the agent reads it from the message"; ok = true;
+        }
+      } catch (_) { said = "the deck isn't answering"; }
+      finally { sending--; }
+      if (!ui.dead) tell(said, ok);
+    }
+    att.addEventListener("click", () => file.click());
+    file.addEventListener("change", () => { [...file.files].forEach(upload); file.value = ""; });
+    ta.addEventListener("paste", (e) => {        // a picture (or a file) pasted: into its inbox, its path here
+      const fs = [...((e.clipboardData && e.clipboardData.files) || [])];
+      if (!fs.length) return;                    // text: the box takes it
+      e.preventDefault(); fs.forEach(upload);
+    });
+    box.addEventListener("dragover", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); box.classList.add("over"); } });
+    box.addEventListener("dragleave", () => box.classList.remove("over"));
+    box.addEventListener("drop", (e) => {
+      box.classList.remove("over");
+      if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+      e.preventDefault(); [...e.dataTransfer.files].forEach(upload);
+    });
+    async function look() {                      // an agent may start, or end, in a shell: asked now and then
+      if (ui.dead) return;
+      if (!document.hidden) {
+        try {
+          const r = await fetch("/face/api/agent?" + key, {credentials: "same-origin"});
+          const m = r.ok ? await r.json() : {};
+          if (ui.dead) return;
+          const was = ui.agent;
+          ui.agent = m.agent || null; ui.folder = m.folder || null;
+          box.hidden = !ui.agent;
+          if (ui.agent !== was) {
+            ta.placeholder = "write to " + ui.agent + (computer() ? " · Enter sends, Shift+Enter a new line" : "")
+              + " · paste a picture or drop a file: it lands in its folder";
+            ta.setAttribute("aria-label", "A message for " + ui.agent);
+            grow();
+          }
+        } catch (_) { /* the next look */ }
+      }
+      if (!ui.dead) ui.timer = setTimeout(look, 10000);
+    }
+    look();
+    if (pane && pane.choices) showChoices(pane.choices);
+  }
+  function showChoices(list) {                   // the prompt on screen, as buttons that type its numbers
+    if (pane) pane.choices = list;
+    const ui = agentUI;
+    if (!ui) return;
+    const k = JSON.stringify(list);
+    if (ui.ck === k) return;
+    ui.ck = k;
+    clear(ui.choices);
+    ui.choices.hidden = !list.length;
+    if (!list.length) return;
+    const why = el("span", "warn small"); why.setAttribute("role", "alert");
+    for (const c of list) {
+      const b = el("button", "", c.n + " · " + c.text); b.type = "button";
+      b.title = "types " + c.n + " into the pane";
+      b.addEventListener("click", () => typeInto(ui.keysAt, c.n, [], why));
+      ui.choices.append(b);
+    }
+    const esc = el("button", "", "ESC"); esc.type = "button"; esc.title = "Esc: cancel the prompt";
+    esc.addEventListener("click", () => typeInto(ui.keysAt, "", ["Esc"], why));
+    ui.choices.append(esc, why);
+  }
   function paneView(v, t) {
     const panes = t.panes || [];
     if (!panes.length) { v.append(el("p", "empty", "no pane in this tab")); return; }
@@ -1312,7 +1447,9 @@
       v.append(...parts);
       if (refocus) sink.focus({preventScroll: true});
     }
-    if (paneId === p.id && pane) { if (pane.last) draw(term, pane.last, p); pane.term = term; return; }
+    const keep = paneId === p.id && pane;
+    if (canType) agentBox(term, p);            // under it, for an assistant (#183)
+    if (keep) { if (pane.last) draw(term, pane.last, p); pane.term = term; showChoices(pane.choices || []); return; }
     paneId = p.id; paneTab = t.name;
     pane = new EventSource(p.src || "/face/api/pane/" + p.id);
     pane.term = term;
@@ -1321,6 +1458,7 @@
       if (!m.viewport) return;
       pane.last = m.viewport;
       draw(pane.term, m.viewport, p);
+      if (m.choices) showChoices(m.choices);
     };
     pane.addEventListener("gone", () => { clear(pane.term).append(el("div", "mute", "the pane closed")); stopPane(); });
     pane.onerror = () => { if (pane && pane.readyState === 2) clear(pane.term).append(el("div", "mute", "lost the pane: it comes back with the tab")); };
@@ -1355,7 +1493,7 @@
     if (!force && viewKeyOf(cur) === viewKey) { stripActs(cur); return; }
     refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
-    stopSys(); stopFiles();
+    stopSys(); stopFiles(); stopAgent();
     if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = $("send").hidden = true; stripActs(null); return; }
     const low = drawn(cur) && terminal();
     $("send").hidden = !(cur.web && canType);   // a web-only tab can go to the terminal deck (#180)

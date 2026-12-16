@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.29 — Web face: talk to an agent
+
+- **The web face can talk to an assistant in a pane (#183).** When an assistant (claude, gemini, codex, opencode, aider, agy) runs in the foreground of a local pane the face shows, a login that may type gets a box under the pane. On a computer Enter sends and Shift+Enter makes a new line; on a phone the SEND button sends. Several lines arrive as one message. Pictures and files go to the assistant's folder under `inbox/`, and the message gets their path. A numbered permission prompt gets buttons that type the number, and an ESC button cancels it. Watch-only logins see none of it.
+
 ## 2.9.28 — Web face: ASK and MIC
 
 - **The web face can ask an assistant and dictate into a pane (#148).** Two buttons in the tab strip, for a login that may type: `? ASK` asks an assistant a question about the tab on screen, read-only, and the answer shows in the box; SAVE AS REQUEST keeps a "can't do it yet" answer as a notebook idea. `◉ MIC` records your voice, and the words are typed into the pane without Enter. MIC shows only while voice is on. Nothing new to install or configure.
