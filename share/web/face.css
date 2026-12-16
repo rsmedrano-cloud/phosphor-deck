@@ -146,6 +146,17 @@ section h3 .sum { letter-spacing: 0; }
 .hostcard .meter .who { flex: 0 0 86px; display: block; font-size: 1em; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hostcard .meter .note { flex: 0 0 52px; }
 .hostcard p { margin: 4px 0 0; }
+/* the fleet's day (#185): a sparkline per series, a red tick where it was down */
+.sparks { margin-top: 6px; } .sparks.one { margin-top: 2px; }
+.spk-head { margin-bottom: 1px; }
+.spk { display: flex; align-items: center; gap: 10px; min-height: 18px; }
+.spk .who { flex: 0 0 86px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sparks.one .spk .who { flex-basis: 52px; }
+.spk svg { flex: 1 1 auto; min-width: 0; height: 16px; overflow: visible; }
+.spk svg path { fill: none; stroke: var(--ph); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.spk.warn svg path { stroke: var(--warn); } .spk.bad svg path { stroke: var(--bad); }
+.spk svg .down { fill: var(--bad); }
+.spk .note { flex: 0 0 6.6em; text-align: right; color: var(--mute); font-size: .85em; white-space: nowrap; }
 .hostcard .flags { color: var(--warn); }
 /* a card earns its space: as tall as what it says (#153) */
 .lists .card .host { min-height: 24px; gap: 10px; }
@@ -253,6 +264,7 @@ body.out #screen > nav, body.out #screen > main { visibility: hidden; }
 .fstat.ok { color: var(--ph); }
 
 @media (max-width: 759px) {
+  .spk .who { flex-basis: 52px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }       /* LAB on a phone: services two by two */
   .tiles.agents, .tiles.fleet { grid-template-columns: minmax(0, 1fr); }
   .fcols { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }

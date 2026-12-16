@@ -32,7 +32,7 @@ for the details; this is the tour.
   Nothing gets installed on the other side. A host going down (or a service
   failing or not answering on one that's still up) pushes and speaks up on its own, the same
   as any other notification. Missed it? `h` over a machine's card draws its
-  last 24 hours (CPU, RAM, temperature, disk, when it was down), no
+  last 24 hours (CPU, RAM, temperature, disk, latency, when it was down), no
   Prometheus needed. Already know? `z` snoozes it for a day, on every
   screen at once (`phosphor snooze`); it wakes early if it gets worse. See something worth a closer look? `phosphor
   tail HOST` streams that machine's `journalctl` (or `docker`/`podman logs`)

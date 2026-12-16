@@ -1,6 +1,7 @@
 """The fleet's last 24 hours, without Prometheus: every 5 minutes, each
-host's peak CPU, RAM, temperature and fullest disk in that window go into
-history.json next to fleet.json, and `h` over a FLEET card draws them.
+host's peak CPU, RAM, temperature, fullest disk and latency (how long its
+poll took over ssh) in that window go into history.json next to fleet.json;
+`h` over a FLEET card draws them, and so does the web face (`web()`).
 
 The deck's own fleet process records it out of fleet.json (whichever poller
 wrote that, Python or Rust), so nothing new runs anywhere. A slot written
@@ -11,15 +12,15 @@ import deckconf
 
 STEP   = 300                    # seconds per slot
 KEEP   = 24 * 3600 // STEP      # 288 slots: a day
-SERIES = (("CPU", "%"), ("RAM", "%"), ("TEMP", "°C"), ("DISK", "%"))
+SERIES = (("CPU", "%"), ("RAM", "%"), ("TEMP", "°C"), ("DISK", "%"), ("LAT", "ms"))
 TICKS  = "▁▂▃▄▅▆▇█"
 
 def path():
     return os.path.join(deckconf.cache_dir(), "history.json")
 
 def reading(d):
-    """[cpu %, ram %, temp °C or None, fullest disk % or None] from one
-    host's poll, or None when it's down. Never trusts a type: fleet.json can
+    """[cpu %, ram %, temp °C or None, fullest disk % or None, latency ms
+    or None] from one host's poll, or None when it's down. Never trusts a type: fleet.json can
     come from either poller, of any age."""
     if not d or not d.get("ok"):
         return None
@@ -31,14 +32,21 @@ def reading(d):
     ram = int(round((num(d.get("MEMU")) or 0) * 100.0 / mt)) if mt else 0
     disks = [num(m[1]) for m in d.get("mnt") or [] if isinstance(m, (list, tuple)) and len(m) > 1]
     disks = [p for p in disks if p is not None]
-    return [cpu, ram, num(d.get("TEMP")), max(disks) if disks else None]
+    return [cpu, ram, num(d.get("TEMP")), max(disks) if disks else None, num(d.get("ms"))]
+
+def at(r, i):
+    """Series i of a reading; None where it has none (a reading written
+    before that series existed is shorter)."""
+    return r[i] if r and i < len(r) else None
 
 def peak(a, b):
     """Two readings of the same slot -> the higher of each; down only when
     both were."""
     if a is None: return b
     if b is None: return a
-    return [y if x is None else x if y is None else max(x, y) for x, y in zip(a, b)]
+    n = max(len(a), len(b))
+    return [y if x is None else x if y is None else max(x, y)
+            for x, y in ((at(a, i), at(b, i)) for i in range(n))]
 
 def load():
     try:
@@ -129,7 +137,7 @@ def spark(cols, i, top):
             out.append((" ", None))
         elif c is None:
             out.append(("·", None))
-        elif c[i] is None:
+        elif at(c, i) is None:
             out.append((" ", None))
         else:
             v = c[i]
@@ -140,7 +148,7 @@ def summary(rows, i, now_slot):
     """(peak, when it was, latest) of series i over the day, or None."""
     best, when, last = None, None, None
     for s, r in rows:
-        if s < now_slot - KEEP + 1 or not r or r[i] is None:
+        if s < now_slot - KEEP + 1 or at(r, i) is None:
             continue
         if best is None or r[i] >= best:
             best, when = r[i], s
@@ -150,6 +158,39 @@ def summary(rows, i, now_slot):
 def downtime(rows, now_slot):
     """Minutes the host spent down in the last day, as far as recorded."""
     return sum(STEP // 60 for s, r in rows if r is None and s >= now_slot - KEEP + 1)
+
+def web(hosts, width=96, now=None, prof=None):
+    """The day for the web face's sparklines: per host, `marks` (a char a
+    column: "d" a reading, "x" down, " " nothing recorded) and per series
+    its column values (None where it has none), its peak, when, its latest
+    reading and its [warn, bad] lines (None for latency, which has none)."""
+    import limits
+    now = now if now is not None else time.time()
+    ns = int(now // STEP)
+    width = max(12, min(KEEP, int(width)))
+    out = {}
+    for name, rows in sorted((hosts or {}).items()):
+        if not isinstance(rows, list):
+            continue
+        cols = columns(rows, ns, width)
+        marks = "".join(" " if c == "" else "x" if c is None else "d" for c in cols)
+        series = []
+        for i, (label, unit) in enumerate(SERIES):
+            s = summary(rows, i, ns)
+            if s is None:
+                continue
+            best, when, last = s
+            key = label.lower()
+            try:
+                lines = list(limits.get(key, name, prof)) if key in limits.DEFAULTS else None
+            except Exception:
+                lines = list(limits.DEFAULTS[key]) if key in limits.DEFAULTS else None
+            series.append({"key": key, "label": label, "unit": unit,
+                           "vals": [None if c in ("", None) else at(c, i) for c in cols],
+                           "peak": best, "at": time.strftime("%H:%M", time.localtime(when * STEP)),
+                           "now": last, "lines": lines})
+        out[name] = {"marks": marks, "down": downtime(rows, ns), "series": series}
+    return {"step": STEP, "width": width, "hosts": out}
 
 def seed_demo(names, base, now=None):
     """A believable day for `phosphor demo`, so `h` has something to show on
@@ -174,7 +215,8 @@ def seed_demo(names, base, now=None):
             mnt = [p for _, p, _ in b.get("mnt", [])]
             r = [int(max(1, min(100, cpu))),
                  int(max(1, min(99, b.get("mem", 0.3) * 100 + 6 * day + rnd.uniform(-2, 2)))),
-                 temp, max(mnt) if mnt else None]
+                 temp, max(mnt) if mnt else None,
+                 int(b.get("ms", 40 + 30 * k) * (1 + 0.3 * day) + rnd.uniform(-5, 5))]
             if n == "relay" and 40 < ns - s < 47:
                 r = None                                # its short outage
             rows.append([s, r])
@@ -197,6 +239,8 @@ def view(name, rows, cols, lines, now=None):
                 DIM + " a reading goes in every %d minutes while the deck runs" % (STEP // 60) + RST]
     import limits
     def tone(label, v):
+        if label.lower() not in limits.DEFAULTS:
+            return DIM if v is None else FG       # latency: no line of its own
         return DIM if v is None else limits.color(label.lower(), v, name)
     for i, (label, unit) in enumerate(SERIES):
         s = summary(rows, i, ns)

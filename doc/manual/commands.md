@@ -228,7 +228,7 @@
   (the card names them: `● media-remount failed`, or the first ones and `+2`). The keys show on the
   bottom line and tapping them works too; none of them changes anything on the host by itself: `u`,
   `b`, `a` and `f` say what they'll run and wait for you there. `h` stays in the pane and draws that machine's last 24 hours:
-  CPU, RAM, temperature and its fullest disk, one sparkline each, with the day's peak and when it was,
+  CPU, RAM, temperature, its fullest disk and its latency (LAT, the ms its poll took over ssh), one sparkline each, with the day's peak and when it was,
   and a red `·` where it was down (arrows or Tab go to the next machine, Esc back to the cards). The
   deck's own fleet keeps it, from the readings it already has -- nothing new runs on the hosts: every
   5 minutes, each host's peaks of that window go into `~/.cache/phosphor/history.json`, a day's worth,

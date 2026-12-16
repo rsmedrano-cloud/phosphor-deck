@@ -16,17 +16,20 @@ def need(what, ok):
         fails.append(what)
 plain = lambda s: re.sub(r"\x1b\[[0-9;]*m", "", s)
 
-# reading(): one poll -> [cpu, ram %, temp, fullest disk], down -> None
+# reading(): one poll -> [cpu, ram %, temp, fullest disk, latency ms], down -> None
 up = {"ok": True, "CPU": 40, "MEMU": 2048, "MEMT": 8192, "TEMP": "61",
-      "mnt": [["/", 41, "512G"], ["/data", 88, "4T"]]}
-need("a poll's reading", history.reading(up) == [40, 25, 61, 88])
+      "mnt": [["/", 41, "512G"], ["/data", 88, "4T"]], "ms": 120}
+need("a poll's reading", history.reading(up) == [40, 25, 61, 88, 120])
 need("a down host reads None", history.reading({"ok": False}) is None)
 need("strings and missing fields don't break it",
-     history.reading({"ok": True, "CPU": "x", "MEMT": 0, "TEMP": None}) == [0, 0, None, None])
+     history.reading({"ok": True, "CPU": "x", "MEMT": 0, "TEMP": None}) == [0, 0, None, None, None])
 
 # peak(): the higher of each; down only when both were
 need("peaks", history.peak([10, 50, None, 3], [20, 40, 60, None]) == [20, 50, 60, 3])
 need("a down poll and an ok one: ok", history.peak(None, [1, 2, 3, 4]) == [1, 2, 3, 4])
+need("a reading from before latency peaks with a new one",
+     history.peak([10, 50, None, 3], [5, 60, 40, 2, 300]) == [10, 60, 40, 3, 300])
+need("a short reading has no latency", history.at([1, 2, 3, 4], 4) is None)
 
 # Recorder: peaks of a slot, written once the slot is over; a stale file records nothing
 S = history.STEP
@@ -38,13 +41,13 @@ r.feed({"db-box": dict(up, CPU=5)}, t0 + 20, now=t0 + 30)     # same fleet.json:
 need("nothing written mid-slot", history.load() == {})
 r.feed({"db-box": dict(up, CPU=1)}, t0 - 500, now=t0 + S + 1)   # next slot, stale file
 h = history.load()
-need("the slot's peak went in", h.get("db-box") == [[1000, [90, 25, 61, 88]]])
+need("the slot's peak went in", h.get("db-box") == [[1000, [90, 25, 61, 88, 120]]])
 need("a host down all slot is recorded down", h.get("relay") == [[1000, None]])
 need("a stale fleet.json adds nothing to the new slot", r.acc == {})
 
 # a second writer of the same slot keeps the higher reading
 history.save(history.merge(history.load(), 1000, {"db-box": [95, 10, 50, 80]}))
-need("two writers: peaks kept", history.load()["db-box"] == [[1000, [95, 25, 61, 88]]])
+need("two writers: peaks kept", history.load()["db-box"] == [[1000, [95, 25, 61, 88, 120]]])
 
 # merge(): older than a day goes
 hosts = history.merge({"db-box": [[1, [1, 1, 1, 1]]]}, 1 + history.KEEP, {"db-box": [2, 2, 2, 2]})

@@ -10,6 +10,7 @@ what you type into a pane it shows (#147) and a file you send it (#162).
     /face/api/state        the deck as JSON: tabs, SYS's cards, the notebook
     /face/api/events       the same, pushed again when it changes (SSE)
     /face/api/pane/ID      what one pane shows, line by line (SSE)
+    /face/api/history      the fleet's last 24 hours, for sparklines (#185)
     /face/api/files, preview, file, upload
                            a file manager's folder (#162): read with any
                            login, an upload with one that may type
@@ -301,6 +302,19 @@ def plan_of(x):
             "st": "warn" if any(w["used"] >= 90 for w in ws) else "ok", "windows": ws}
 
 # what the face draws of a pane that runs one of phosphor's own screens (#153)
+def fleet_day(prof, w=96):
+    """/face/api/history: history.json's last 24 hours for the profile's
+    fleet hosts, `w` columns wide (a host gone from the profile is gone
+    here too)."""
+    import history
+    try:
+        w = int(w)
+    except (TypeError, ValueError):
+        w = 96
+    names = {h[0] for h in deckconf.fleet_hosts(prof)} if prof else None
+    hosts = {n: r for n, r in history.load().items() if names is None or n in names}
+    return history.web(hosts, w, prof=prof)
+
 OWN_VIEW = {"fleet": "fleet", "glance": "fleet", "panel": "panel", "home": "panel", "adjutant": "events"}
 
 def views_of(specs):
@@ -844,6 +858,11 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     except Exception:
                         r["limits"] = {m: limits.DEFAULTS[m] for m in ("cpu", "ram", "disk")}
                     return self.send(200, json.dumps(r))
+                if path == "/face/api/history":     # the fleet's day, for sparklines (#185)
+                    from urllib.parse import parse_qs, urlsplit
+                    w = (parse_qs(urlsplit(self.path).query).get("w") or ["96"])[0]
+                    prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+                    return self.send(200, json.dumps(fleet_day(prof, w)))
                 if path == "/face/api/containers":
                     import ctrview
                     from urllib.parse import parse_qs, urlsplit

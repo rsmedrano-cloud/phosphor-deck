@@ -118,7 +118,11 @@ as Alt-m does. No phone link is needed.
   fleet` draws it: CPU and memory bars, load, uptime, every disk with its bar
   and size, containers, GPU, and what wants a look (failed units, updates, a
   pending reboot, SMART, battery, temperature, checks that are down). A host
-  that's down says why. The DECK's panel has the deck's own groups: its lines
+  that's down says why. Each card also has "last 24h" with a sparkline per
+  series (CPU, memory, temperature, disk, latency), each with its peak and
+  when it was; a line goes amber or red when its peak crossed `[alerts]`, and
+  a down stretch is a gap with a red tick. A host with no history yet has none.
+  The DECK's panel has the deck's own groups: its lines
   (watchdog, profile migrate), the next steps, and every action with its key,
   live value, what it does and its command. With a login that may type,
   its actions run from the web (see "Running the DECK's actions" below). SCREENS shows the command's own line ("no screens
@@ -234,8 +238,8 @@ list (`#~lab`), and a wide screen opens on it unless `land` in
   the tab, the assistant, its folder, and whether it's waiting on you (the tab
   rang its bell), working (its screen changed in the last few seconds), idle
   for how long, or not running. A click goes into the tab.
-- **FLEET**: a compact tile per host (CPU, RAM, the fullest disk, its flags).
-  ALL › opens the fleet's full card.
+- **FLEET**: a compact tile per host (CPU, RAM, the fullest disk, its flags),
+  and one CPU sparkline for the last 24h. ALL › opens the fleet's full card.
 
 The rail's LAB entry reads "N services · M agents", and its line says what
 wants you first: an agent waiting on you, a service not answering, or else

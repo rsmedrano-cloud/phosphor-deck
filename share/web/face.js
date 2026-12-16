@@ -240,15 +240,85 @@
       top.append(dot(r.st), el("span", "name", r.name),
                  el("span", "mute small", [r.load && "load " + r.load, r.up && "up " + r.up].filter(Boolean).join(" · ")));
       h.append(top);
-      if (r.st !== "ok" && r.pct == null) { h.append(el("p", "why small", r.note || "down")); grid.append(h); continue; }
+      if (r.st !== "ok" && r.pct == null) { h.append(el("p", "why small", r.note || "down"), sparks(r.name, "all")); grid.append(h); continue; }
       h.append(meter("cpu", r.pct, lim, ""), meter("mem", r.mem, lim, ""));     // "": a size's column, the disks' bars line up
       for (const d of r.disks || []) h.append(meter(d.mount, d.pct, dl, d.size, "disk"));
       for (const line of [r.ctr, r.gpu && "gpu " + r.gpu]) if (line) h.append(el("p", "mute small", line));
       if ((r.flags || []).length) h.append(el("p", "flags small", r.flags.join(" · ")));
+      h.append(sparks(r.name, "all"));
       grid.append(h);
     }
     s.append(grid);
+    wantHist();
     return s;
+  }
+
+  // ── the fleet's day (#185): history.json's last 24 hours (the deck's FLEET
+  // records a peak every 5 minutes) as sparklines under each host, asked
+  // at most once a minute while a FLEET view is on screen ──
+  const hist = {data: null, at: 0, busy: false};
+  function wantHist() {
+    if (hist.busy || Date.now() - hist.at < 60000) return;
+    hist.busy = true;
+    fetch("/face/api/history?w=96", {credentials: "same-origin", cache: "no-store"})
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d && d.hosts) { hist.data = d; document.querySelectorAll(".sparks").forEach(fillSparks); } })
+      .catch(() => { /* the face is restarting: the next look asks again */ })
+      .finally(() => { hist.busy = false; hist.at = Date.now(); });
+  }
+  function sparks(name, mode) {         // "all": a line per series (a card); "one": CPU only (a tile)
+    const box = el("div", "sparks " + mode);
+    box.dataset.host = name;
+    fillSparks(box);
+    return box;
+  }
+  const SPARK_WHO = {cpu: "cpu", ram: "mem", temp: "temp", disk: "disk", lat: "lat"};
+  function sparkTone(s) {
+    const l = s.lines;
+    return !l || s.peak == null ? "ok" : s.peak >= l[1] ? "bad" : s.peak >= l[0] ? "warn" : "ok";
+  }
+  function fillSparks(box) {
+    const h = hist.data && (hist.data.hosts || {})[box.dataset.host], tile = box.classList.contains("one");
+    clear(box);
+    const series = h ? (h.series || []).filter((x) => !tile || x.key === "cpu") : [];
+    box.hidden = !series.length;
+    if (!series.length) return;
+    if (!tile) box.append(el("div", "spk-head mute small", "last 24h · peak, when" + (h.down ? " · down about " + h.down + " min" : "")));
+    for (const x of series) {
+      const row = el("div", "spk " + sparkTone(x));
+      const peak = x.peak + x.unit + " at " + x.at;
+      row.append(el("span", "who", tile ? "24h" : SPARK_WHO[x.key] || x.key), sparkSvg(x, h.marks || ""));
+      if (!tile) row.append(el("span", "note", x.peak + x.unit + " " + x.at));
+      row.title = (SPARK_WHO[x.key] || x.key) + " over the last 24 hours: peak " + peak + ", now " + x.now + x.unit;
+      row.setAttribute("aria-label", row.title + (h.down ? ", down about " + h.down + " minutes" : ""));
+      box.append(row);
+    }
+  }
+  function sparkSvg(x, marks) {         // a line per run of readings; a down column is a red tick on the floor
+    const NS = "http://www.w3.org/2000/svg", vals = x.vals || [], n = Math.max(1, vals.length), H = 16;
+    const seen = vals.filter((v) => v != null);
+    const top = x.unit === "%" ? 100 : Math.max(x.unit === "°C" ? 90 : 1, ...seen);
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + n + " " + H);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const runs = [];
+    let run = null;
+    vals.forEach((v, i) => {
+      if (v == null) { run = null; return; }
+      if (!run) runs.push(run = []);
+      run.push((i + 0.5) + " " + (H - 1 - Math.min(v, top) / top * (H - 2)).toFixed(1));
+    });
+    const d = runs.map((r) => "M" + r.join("L") + (r.length === 1 ? "h0.9" : "")).join("");
+    if (d) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); svg.append(p); }
+    for (let i = 0; i < marks.length; i++) {
+      if (marks[i] !== "x") continue;
+      const t = document.createElementNS(NS, "rect");
+      t.setAttribute("x", i); t.setAttribute("y", H - 5); t.setAttribute("width", 1); t.setAttribute("height", 5);
+      t.setAttribute("class", "down");
+      svg.append(t);
+    }
+    return svg;
   }
   function cardView(k, card, mark) {
     const title = k.toUpperCase();
@@ -336,13 +406,15 @@
       const top = el("div", "who");
       top.append(dot(r.st), el("span", "name", r.name), el("span", "mute small", r.up ? "up " + r.up : ""));
       t.append(top);
-      if (r.st !== "ok" && r.pct == null) { t.append(el("span", "why small", r.note || "down")); ft.append(t); continue; }
+      if (r.st !== "ok" && r.pct == null) { t.append(el("span", "why small", r.note || "down"), sparks(r.name, "one")); ft.append(t); continue; }
       const disk = (r.disks || []).reduce((m, d) => (d.pct != null && (!m || d.pct > m.pct) ? d : m), null);
       t.append(meter("cpu", r.pct, lim, null), meter("mem", r.mem, lim, null));
       if (disk) t.append(meter(disk.mount, disk.pct, dl, null, "disk"));
       if ((r.flags || []).length) t.append(el("span", "flags small", r.flags.join(" · ")));
+      t.append(sparks(r.name, "one"));
       ft.append(t);
     }
+    if (rows.length) wantHist();
     if (rows.length) s3.append(ft);
     const all = door(el("span", "small", "ALL ›"), "fleet", "the fleet's card: every disk, containers, what wants a look");
     if (all.tagName === "A") s3.querySelector("h3").append(all);
@@ -1541,6 +1613,7 @@
   }
   window.addEventListener("hashchange", () => render(true));
   setInterval(() => { const c = state && current(); if (c && c.kind === "lab") render(); }, 30000);   // its idle times
+  setInterval(() => { if (!document.hidden && document.querySelector(".sparks")) wantHist(); }, 60000);   // the fleet's day
   window.addEventListener("resize", () => { if (pane && pane.term && pane.term.cols) fit(pane.term, pane.term.cols); });
 
   // ── logging in: zellij's own login, Remember me on ──────────

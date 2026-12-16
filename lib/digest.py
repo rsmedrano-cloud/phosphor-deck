@@ -95,10 +95,13 @@ def fleet(since, now=None, hosts=None):
         if down:
             out.append("%s: down about %d min" % (name, down))
         for i, (label, unit) in enumerate(history.SERIES):
+            if label.lower() not in limits.DEFAULTS:      # latency: no red line
+                continue
             best = None
             for s, r in rows:
-                if r and r[i] is not None and (best is None or r[i] > best[1]):
-                    best = (s, r[i])
+                v = history.at(r, i)
+                if v is not None and (best is None or v > best[1]):
+                    best = (s, v)
             if best and limits.red(label.lower(), best[1], name):
                 out.append("%s: %s peaked at %d%s at %s" % (
                     name, label, best[1], unit,

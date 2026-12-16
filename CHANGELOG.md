@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.32 — the fleet's last 24 hours in the web face
+
+- **FLEET keeps each host's latency, and the web face draws the day (#185).** The 24-hour history now has a latency line too: how long a host's poll took over ssh, in ms. `h` over a FLEET card shows it as LAT. On the web face, every host card in FLEET shows "last 24h" with a sparkline per series (CPU, memory, temperature, disk, latency), each with its peak and when it was; a line goes amber or red when its peak crossed the `[alerts]` line, and a down stretch shows as a gap with a red tick. LAB's fleet tiles get a CPU sparkline. Nothing new runs on the hosts: it's the same history, read at most once a minute while FLEET is on screen. A host with nothing recorded yet has no sparklines.
+
 ## 2.9.31 — Web-only tabs go down with the deck
 
 - **Web-only tabs go down with the deck (#190).** `phosphor down` ends them, and they stay down until `phosphor up`; `web off` ends them too and `web on` brings them back. `phosphor restart` leaves them running. Only this deck's own sessions are touched.
