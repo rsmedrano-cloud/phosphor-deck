@@ -160,7 +160,7 @@
 
   // ── a tab drawn natively: each pane the web can draw, in the
   // profile's order (#153): a row of cards, the fleet, the DECK's panel,
-  // the latest events. What it can't draw is behind TERMINAL ›. ──
+  // the latest events. What it can't draw is behind RAW PANE ›. ──
   function deckView(v, t) {
     const c = state.cards || {}, ids = new Set();
     const mark = (s, k) => { if (!ids.has(k)) { ids.add(k); s.id = "card-" + k; s.tabIndex = -1; } };
@@ -234,13 +234,103 @@
     if (card.why && !said) s.append(el("p", "why small", card.why));      // a row that says it already
     return s;
   }
+  // ── the DECK's actions, run from here (#148) ─────────────────
+  // Each runs on the brain in a session of its own, never in the terminal
+  // deck, and shows in a console over the view: its pickers and questions
+  // take the keys there. r and u ask their yes/no here first.
+  function ask(text, yes) {
+    return new Promise((done) => {
+      const d = el("dialog", "ask");
+      const s = section("CONFIRM", "", "pane");
+      s.append(el("p", "", text));
+      const row = el("div", "choices");
+      const no = el("button", "", "NO"), ok = el("button", "go", yes || "YES");
+      no.type = ok.type = "button";
+      row.append(no, ok); s.append(row); d.append(s);
+      const end = (v) => { d.close(); d.remove(); done(v); };
+      no.addEventListener("click", () => end(false));
+      ok.addEventListener("click", () => end(true));
+      d.addEventListener("cancel", (e) => { e.preventDefault(); end(false); });
+      d.addEventListener("keydown", (e) => {
+        if (e.key === "y" || e.key === "Y") { e.preventDefault(); end(true); }
+        else if (e.key === "n" || e.key === "N") { e.preventDefault(); end(false); }
+      });
+      document.body.append(d); d.showModal(); no.focus();
+    });
+  }
+  let consoleOpen = null;
+  async function runAction(r) {
+    if (consoleOpen) { consoleOpen.focus(); return; }
+    if (r.confirm && !await ask(r.confirm, r.name.toUpperCase())) return;
+    let m = {};
+    try {
+      const res = await fetch("/face/api/run", {method: "POST", credentials: "same-origin",
+        headers: {"Content-Type": "application/json", "X-Phosphor-Face": "run"},
+        body: JSON.stringify({key: r.key, confirmed: !!r.confirm})});
+      if (res.status === 401) { out(); return; }
+      try { m = await res.json(); } catch (_) { /* not JSON */ }
+      if (!res.ok) { await ask(m.error || "the deck said " + res.status, "OK"); return; }
+    } catch (_) { await ask("the deck isn't answering", "OK"); return; }
+    openConsole(r, m.id);
+  }
+  function openConsole(r, id) {
+    const d = el("dialog", "console");
+    d.setAttribute("aria-label", r.name);
+    const s = section(r.name.toUpperCase(), r.cmd || "", "pane");
+    const shut = el("button", "shut quiet", "✕ CLOSE");
+    shut.type = "button"; shut.title = "close: an action still running stops";
+    s.querySelector("h3").append(shut);
+    const term = el("pre", "term"); term.setAttribute("aria-label", "The action, as a terminal shows it");
+    term.append(el("div", "mute", "starting " + (r.cmd || r.name) + "…"));
+    s.append(term);
+    const parts = direct(term, {keys: "/face/api/run/" + id + "/keys"});
+    s.append(...parts);
+    const tail = el("p", "mute small", "runs on the brain, in a session of its own: the terminal deck doesn't move");
+    s.append(tail);
+    d.append(s);
+    let src = new EventSource("/face/api/run/" + id), ended = false;
+    src.onmessage = (e) => {
+      let msg; try { msg = JSON.parse(e.data); } catch (_) { return; }
+      if (msg.viewport) draw(term, msg.viewport, {});
+    };
+    src.addEventListener("gone", () => {
+      ended = true; src.close(); src = null;
+      tail.textContent = "done · Esc or ✕ closes";
+      term.classList.remove("takes", "typing");
+      parts.forEach((x) => x.classList && x.classList.contains("sink") && x.blur());
+      d.focus();
+    });
+    src.onerror = () => { if (src && src.readyState === 2) tail.textContent = "lost the action: it comes back if it still runs"; };
+    const close = () => {
+      if (src) src.close();
+      if (!ended) fetch("/face/api/run/" + id + "/stop", {method: "POST", credentials: "same-origin",
+        headers: {"Content-Type": "application/json", "X-Phosphor-Face": "run"}, body: "{}"}).catch(() => {});
+      d.close(); d.remove(); consoleOpen = null;
+      state && render(true);
+    };
+    shut.addEventListener("click", close);
+    d.addEventListener("cancel", (e) => {     // Esc belongs to the action while it runs; once it's done, it closes
+      e.preventDefault();
+      if (ended) close();
+    });
+    d.tabIndex = -1;
+    document.body.append(d); d.showModal();
+    consoleOpen = d;
+    parts[parts.length - 1].focus({preventScroll: true});
+  }
   function panelView(groups) {
     const box = el("div", "lists panel");
     if (!groups.length) { box.append(el("p", "empty", "reading the deck…")); return box; }
     for (const g of groups) {
       const s = section(g.title.toUpperCase(), "", "group");
       for (const r of g.rows) {
-        const row = el("div", "act " + r.st);
+        const runs = canType && r.key && r.st !== "done";
+        const row = el(runs ? "button" : "div", "act " + r.st);
+        if (runs) {           // a tap runs it, as its key does in the DECK tab (#148)
+          row.type = "button";
+          row.title = r.cmd ? "runs here, as " + r.cmd + " would" : "runs here";
+          row.addEventListener("click", () => runAction(r));
+        }
         const head = el("div", "line");
         if (r.st === "done" || r.st === "todo") head.append(el("span", "key", r.st === "done" ? "✓" : "·"));
         else head.append(el("span", "key", r.key || ""));
@@ -732,9 +822,9 @@
                   ["⌫", "Backspace"], ["^C", "Ctrl c"], ["^D", "Ctrl d"]];
   const PHYS = {Escape: "Esc", Tab: "Tab", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
                 Backspace: "Backspace", PageUp: "PageUp", PageDown: "PageDown"};
-  async function typeInto(id, text, keys, why) {
+  async function typeInto(id, text, keys, why) {   // id: a pane's, or a run's keys address (#148)
     try {
-      const r = await fetch("/face/api/pane/" + id + "/keys", {method: "POST", credentials: "same-origin",
+      const r = await fetch(typeof id === "string" ? id : "/face/api/pane/" + id + "/keys", {method: "POST", credentials: "same-origin",
         headers: {"Content-Type": "application/json", "X-Phosphor-Face": "type"}, body: JSON.stringify({text, keys})});
       if (r.status === 401) { out(); return false; }
       if (!r.ok) {
@@ -811,7 +901,7 @@
     sink.autocomplete = "off"; sink.spellcheck = false;
     sink.setAttribute("autocapitalize", "off"); sink.setAttribute("autocorrect", "off");
     sink.value = pad;
-    const q = sent(p.id, why);
+    const q = sent(p.keys || p.id, why);
     const put = (t) => {                           // a newline is Enter, a tab Tab
       const lines = t.replace(/\r\n?/g, "\n").split("\n");
       lines.forEach((l, i) => {
@@ -993,15 +1083,15 @@
     const low = drawn(cur) && terminal();
     const dn = $("down");     // every tab the web draws has a door down to its real pane, and back
     dn.hidden = !drawn(cur);
-    dn.textContent = low ? "‹ DRAWN" : "TERMINAL ›";
+    dn.textContent = low ? "‹ DRAWN" : "RAW PANE ›";
     dn.href = "#" + encodeURIComponent(cur.name) + (low ? "" : "/terminal");
-    dn.title = low ? "back to the view the web draws" : "this tab's real pane, the one the terminal deck shows";
+    dn.title = low ? "back to the view the web draws" : "the pane itself, as a terminal shows it: the terminal deck doesn't move";
     $("tab-name").textContent = cur.name;
     $("tab-where").textContent = {deck: (cur.views || []).length && cur.views.every((w) => w.view === "panel")
-                                   ? "the deck's own state, every action and its command" : "drawn from the deck's cards", notes: "the deck's notebook",
+                                   ? (canType ? "the deck's own state: tap an action to run it here" : "the deck's own state, every action and its command") : "drawn from the deck's cards", notes: "the deck's notebook",
                                   live: cur.what + (canType ? "" : " · read-only here"), view: cur.what}[cur.kind] || cur.what;
     document.title = cur.name + " · Phosphor";
-    if (low) $("tab-where").textContent = "its pane in the terminal deck";
+    if (low) $("tab-where").textContent = "the pane itself, as a terminal shows it";
     else if (drawn(cur) && cur.kind !== "deck" && cur.kind !== "notes") {
       const p = chosen(cur);
       $("tab-where").textContent = p.draws === "containers"

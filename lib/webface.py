@@ -37,7 +37,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import REPO, PALETTES, ALIASES
-import deckconf, fileview, proc
+import deckconf, fileview, proc, webrun
 
 PORT = 8083                       # the face; tailscale serve points here
 UPSTREAM = 8082                   # zellij's web client (lib/web.py's LOCAL)
@@ -70,6 +70,8 @@ KEYS = (("Enter", "Esc", "Tab", "Shift Tab", "Backspace", "Delete", "Insert", "U
         + tuple("Ctrl " + c for c in "abcdefghijklmnopqrstuvwxyz")
         + tuple("Alt " + c for c in "abcdefghijklmnopqrstuvwxyz"))
 TEXT_MAX = 4096
+CONFIRM = {"r": "restart the deck? every screen comes back by itself",
+           "u": "update Phosphor now? the deck restarts and every screen comes back"}   # asked by the face first (#148)
 # deck tools drawn natively: those with a card, and the dashboards built of them
 DASH = {"panel", "dash", "home", "glance", "adjutant"}
 CARDS = ("fleet", "services", "ci", "screens", "usage", "web")
@@ -470,7 +472,8 @@ class Deck:
                 for k, text, note, warn, val in items:
                     st = "done" if warn is None else "todo" if warn == "todo" else "warn" if warn else "ok"
                     rows.append({"key": k, "name": text, "note": note, "value": val if val not in (None, card.READING) else None,
-                                 "st": st, "cmd": panel.command(k) if k else ""})
+                                 "st": st, "cmd": panel.command(k) if k else "",
+                                 "confirm": CONFIRM.get(k)})
                 groups.append({"title": title, "rows": rows})
             self.pdata = (time.time(), groups)
         return self.pdata[1]
@@ -602,18 +605,19 @@ class Deck:
             self.pcond.wait_for(lambda: self.pokes.get(pane_id, 0) != seen, secs)
             return self.pokes.get(pane_id, 0)
 
-    def type_into(self, pane_id, text, keys):
-        """Text, then keys, into one pane by its id; zellij's error or None."""
-        pane = "terminal_%d" % pane_id
+    def type_into(self, pane_id, text, keys, session=None):
+        """Text, then keys, into one pane by its id (of the deck, or of
+        `session`: a web run's, #148); zellij's error or None."""
+        pane, sess = "terminal_%d" % pane_id, session or self.session
         for args in ((("write-chars", "-p", pane, "--", text),) if text else ()) + \
                     ((("send-keys", "-p", pane) + tuple(keys),) if keys else ()):
-            r = proc.action(self.session, args, 8)
+            r = proc.action(sess, args, 8)
             if r.returncode != 0 and "no active session" in (r.stderr or r.stdout or ""):
                 time.sleep(0.2)          # under load zellij's CLI now and then misses a live session (#113, #151):
-                r = proc.action(self.session, args, 8)   # it never reached the pane, so once more is safe
+                r = proc.action(sess, args, 8)   # it never reached the pane, so once more is safe
             if r.returncode != 0:
                 return (r.stderr or r.stdout or "zellij said no").strip()[:200]
-        self.poke(pane_id)
+        self.poke(session or pane_id)
         return None
 
     def pane_ok(self, pane_id):
@@ -622,8 +626,9 @@ class Deck:
 
 
 # ── the server ─────────────────────────────────────────────────
-def handler_for(deck, gate, upstream, session):
+def handler_for(deck, gate, upstream, session, runs=None):
     streams = threading.BoundedSemaphore(MAX_PANES)
+    runs = runs or webrun.Runs(session)
 
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -658,7 +663,8 @@ def handler_for(deck, gate, upstream, session):
                 return self.send(200, css, "text/css; charset=utf-8")
             if path.startswith("/face/api/"):
                 typing = re.match(r"^/face/api/pane/(\d+)/keys$", path)
-                posts = typing or path == "/face/api/upload"
+                run = re.match(r"^/face/api/run(?:/([0-9a-f]{8})(?:/(keys|stop))?)?$", path)
+                posts = typing or path == "/face/api/upload" or (run and (not run.group(1) or run.group(2)))
                 if self.command != ("POST" if posts else "GET") and not (self.command == "HEAD" and not posts):
                     return self.send(405, '{"error":"not that way"}')
                 if not gate.ok(self.headers.get("Cookie")):
@@ -666,6 +672,17 @@ def handler_for(deck, gate, upstream, session):
                 deck.touch()
                 if typing:
                     return self.keys(int(typing.group(1)))
+                if run:
+                    rid, what = run.group(1), run.group(2)
+                    if not rid:
+                        return self.run_start()
+                    if what == "keys":
+                        return self.keys(0, rid)
+                    if what == "stop":
+                        return self.run_stop(rid)
+                    if not runs.known(rid):
+                        return self.send(404, '{"error":"no such action"}')
+                    return self.stream(runs.sess(rid), webrun.PANE, runs.sess(rid), rid)
                 if path in ("/face/api/files", "/face/api/preview", "/face/api/file", "/face/api/upload"):
                     return self.files(path.rsplit("/", 1)[1])
                 if path == "/face/api/me":
@@ -814,26 +831,37 @@ def handler_for(deck, gate, upstream, session):
                 raise
             return self.send(200, json.dumps({"name": got}))
 
-        def keys(self, pid):
-            """Typing in a pane. Only from the face's own page: JSON with its
-            header (a cross-site form can send neither without asking first,
-            and nothing here answers that), and an Origin, if any, that is
-            this host."""
+        def asked(self, header):
+            """The JSON body of a request only a login that may type sends
+            from the face's own page (from_face), or None once refused."""
             n = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(n) if 0 < n <= 4 * TEXT_MAX + 1024 else b""
             if (self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json"
-                    or not self.from_face("type")):
-                return self.send(403, '{"error":"only from the face"}')
+                    or not self.from_face(header)):
+                self.send(403, '{"error":"only from the face"}'); return None
             if not gate.types(self.headers.get("Cookie")):
-                return self.send(403, '{"error":"this login only watches"}')
-            if deck.version == 0:
-                deck.wait(0, 8)
-            if not deck.pane_ok(pid):
-                return self.send(404, '{"error":"no such pane"}')
+                self.send(403, '{"error":"this login only watches"}'); return None
             try:
                 m = json.loads(body or b"null")
             except ValueError:
                 m = None
+            return m if isinstance(m, dict) else {}
+
+        def keys(self, pid, run=None):
+            """Typing in a pane, or in a run's (#148). Only from the face's
+            own page: JSON with its header (a cross-site form can send neither
+            without asking first, and nothing here answers that), and an
+            Origin, if any, that is this host."""
+            m = self.asked("type")
+            if m is None:
+                return
+            if run is None:
+                if deck.version == 0:
+                    deck.wait(0, 8)
+                if not deck.pane_ok(pid):
+                    return self.send(404, '{"error":"no such pane"}')
+            elif not runs.known(run):
+                return self.send(404, '{"error":"no such action"}')
             text = m.get("text", "") if isinstance(m, dict) else None
             keys = m.get("keys", []) if isinstance(m, dict) else None
             if (not isinstance(text, str) or len(text) > TEXT_MAX
@@ -842,7 +870,8 @@ def handler_for(deck, gate, upstream, session):
                     or not (text or keys)):
                 return self.send(400, json.dumps({"error": "printable text and keys from the list",
                                                   "keys": list(KEYS)}))
-            why = deck.type_into(pid, text, keys)
+            why = deck.type_into(pid, text, keys) if run is None else \
+                deck.type_into(0, text, keys, runs.sess(run))
             if why:
                 return self.send(502, json.dumps({"error": why}))
             return self.send(200, '{"ok":true}')
@@ -857,15 +886,25 @@ def handler_for(deck, gate, upstream, session):
                 deck.wait(0, 8)
             if not deck.pane_ok(pid):
                 return self.send(404, '{"error":"no such pane"}')
+            return self.stream(session, "terminal_%d" % pid, pid)
+
+        def stream(self, sess, pname, poke, run=None):
             if not streams.acquire(blocking=False):
                 return self.send(503, '{"error":"too many panes open"}')
+            pid = poke
+            if run:
+                runs.watch(run, True)
             try:
                 self.sse_head()
                 last, quiet, poked, hot = None, 0.0, deck.nap(pid, None, 0), 0
                 while True:
                     deck.touch()
-                    text = proc.screen(session, "terminal_%d" % pid, "--ansi", wait=1.0)
+                    text = proc.screen(sess, pname, "--ansi", wait=1.0)
+                    if run and text is not None and not text.strip() and runs.ended(run):
+                        text = None                         # a run's pane that's gone reads as blank
                     if text is None:                        # the pane, or the deck, is gone
+                        if run:
+                            runs.gone(run)                  # its action ended
                         self.wfile.write(b"event: gone\ndata: {}\n\n"); self.wfile.flush()
                         return
                     if text and text != last:
@@ -885,6 +924,31 @@ def handler_for(deck, gate, upstream, session):
                 return
             finally:
                 streams.release()
+                if run:
+                    runs.watch(run, False)
+
+        def run_start(self):
+            """A DECK action, in a session of its own (lib/webrun.py, #148).
+            r and u come confirmed: the face asked its yes/no."""
+            m = self.asked("run")
+            if m is None:
+                return
+            import panel
+            k = m.get("key")
+            if not isinstance(k, str) or k not in {a[0] for a in panel.ACTIONS} | {"f", "P"}:
+                return self.send(400, '{"error":"no such action"}')
+            rid, why = runs.start(k, bool(m.get("confirmed")) and k in CONFIRM)
+            if why:
+                return self.send(503, json.dumps({"error": why}))
+            return self.send(200, json.dumps({"id": rid}))
+
+        def run_stop(self, rid):
+            if self.asked("run") is None:
+                return
+            if not runs.known(rid):
+                return self.send(404, '{"error":"no such action"}')
+            runs.stop(rid)
+            return self.send(200, '{"ok":true}')
 
         def proxy(self):
             n = int(self.headers.get("Content-Length") or 0)

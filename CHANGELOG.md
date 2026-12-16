@@ -6,6 +6,11 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.22 — the web face's DECK runs its actions
+
+- **The web face's DECK tab runs its actions (#148).** With a login that may type, every action in the DECK's panel is a button: a click or tap runs it on the brain, in the background, and the console over the view takes its questions and pickers as a live tab does. `restart` and `update` ask yes or no first. A read-only login still sees the rows and runs nothing.
+- **"TERMINAL ›" is now "RAW PANE ›" on the web face (#180).** It shows the tab's pane as a terminal does, and sends nothing to the terminal deck. The address is still `#NAME/terminal`.
+
 ## 2.9.21 — The web face's notebook reads as prose; every theme looked over
 
 - **The web face's notebook reads as prose.** A note's text showed a comma wherever the notebook wrapped a line ("after every,restart"); it now flows as paragraphs at any width, list items and blank lines kept.

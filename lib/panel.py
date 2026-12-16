@@ -311,7 +311,9 @@ def revoke_token():
     if form.choice([("y", "revoke " + name + ": every browser it let in is out")]) == "y":
         P("web", "revoke", name)
 
-def act(k, st):
+def act(k, st, confirmed=False):
+    """One action, as its key does. confirmed: the web face asked its yes/no
+    already (r and u), so the terminal's isn't asked twice."""
     from init import yes
     sys.stdout.write("\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[2J\x1b[H"); sys.stdout.flush()
     P = lambda *a: subprocess.run([sys.executable, PHOSPHOR] + list(a))
@@ -399,10 +401,10 @@ def act(k, st):
             subprocess.run([deckconf.shell(deckconf.load()[0]), "-l"])
         elif k == "u":
             P("version", "--new")
-            if yes("update Phosphor now? the deck restarts and every screen comes back", True):
+            if confirmed or yes("update Phosphor now? the deck restarts and every screen comes back", True):
                 P("update"); pause()
         elif k == "r":
-            if yes("restart the deck? every screen comes back by itself", False):
+            if confirmed or yes("restart the deck? every screen comes back by itself", False):
                 P("restart"); pause()
         elif k == "n":
             import dlog, edit, push, tts
@@ -474,5 +476,17 @@ def main():
         sys.stdout.write("\x1b[?1006l\x1b[?1000l\x1b[?1049l\x1b[?25h\n")
     return 0
 
+def act_once(k, confirmed=False):
+    """One action and out: the web face runs it in a session of its own
+    (lib/webrun.py). Only the DECK's own keys; f and P too, as the DECK
+    offers them when the profile wants them."""
+    if k not in {a[0] for a in ACTIONS} | {"f", "P"}:
+        print("no such action: " + k); return 2
+    act(k, state(deckconf.load()[0] or {}), confirmed)
+    sys.stdout.write("\x1b[?1006l\x1b[?1000l\x1b[?1049l\x1b[?25h"); sys.stdout.flush()
+    return 0
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--act"] and len(sys.argv) > 2:
+        sys.exit(act_once(sys.argv[2], "--confirmed" in sys.argv[3:]))
     sys.exit(main() or 0)

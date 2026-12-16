@@ -266,3 +266,32 @@ body.out #screen > nav, body.out #screen > main { visibility: hidden; }
   .sys .ctrs td.state { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* the DECK's actions run from here (#148): a row is a button, its key and
+   command kept small as the terminal's hint; a confirm and the console are
+   panes over the view */
+.panel button.act { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 3px;
+  padding: 4px 6px; margin: 0 -6px; width: calc(100% + 12px); cursor: pointer; text-shadow: inherit; }
+.panel button.act:hover, .panel button.act:focus-visible { background: color-mix(in srgb, var(--ph) 10%, transparent); outline: none; }
+.panel button.act:hover .name, .panel button.act:focus-visible .name { color: var(--ph); text-shadow: var(--glow-big); }
+.panel button.act:active { background: color-mix(in srgb, var(--ph) 18%, transparent); }
+dialog.ask, dialog.console { background: none; border: 0; padding: 0; color: var(--fg); max-width: none; max-height: none; overflow: visible; }
+dialog::backdrop { background: color-mix(in srgb, #000 72%, transparent); }
+dialog section { position: relative; padding: 18px 16px 12px; border: 1px solid var(--ph); border-radius: 6px;
+  --panel: color-mix(in srgb, var(--ph) 4%, var(--bg)); background: var(--panel);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--ph) 22%, transparent); }
+dialog.ask section { width: min(440px, 92vw); }
+dialog.ask p { margin: 4px 0 16px; }
+.choices { display: flex; justify-content: flex-end; gap: 10px; }
+.choices button { background: none; border: 1px solid var(--line); border-radius: 2px; padding: 6px 18px; min-height: 40px; cursor: pointer; text-shadow: inherit; }
+.choices button.go { border-color: var(--ph); color: var(--ph); }
+.choices button:focus-visible { outline: 1px solid var(--ph); outline-offset: 2px; }
+dialog.console section { width: min(1100px, 94vw); height: min(720px, calc(var(--vvh, 100vh) - 48px)); display: flex; flex-direction: column; gap: 8px; }
+dialog.console h3 { pointer-events: auto; }
+dialog.console .shut { flex: none; cursor: pointer; background: var(--panel); border: 0; padding: 0 6px; color: var(--mute); letter-spacing: .08em; }
+dialog.console .shut:hover, dialog.console .shut:focus-visible { color: var(--ph); outline: none; }
+dialog.console .term { flex: 1 1 auto; }
+dialog.console p { margin: 0; }
+@media (max-width: 760px) {
+  dialog.console section { width: 100vw; height: var(--vvh, 100vh); border-radius: 0; }
+}

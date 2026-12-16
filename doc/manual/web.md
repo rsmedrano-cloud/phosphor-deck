@@ -29,7 +29,7 @@ in a tab no screen has open.
 
 ![The web face on a computer: the tabs and what wants a look on the left, SYS's version, screens and fleet drawn as panes with their title in the frame](../img/web/face-desktop.png)
 
-![The web face on a phone: SYS's panes in one column, ‹ TABS back to the list, TERMINAL to the pane itself](../img/web/face-phone.png)
+![The web face on a phone: SYS's panes in one column, ‹ TABS back to the list, RAW PANE to the pane itself](../img/web/face-phone.png)
 
 - **On a computer** (a mouse and a real keyboard): rest the pointer on the
   pane (no click needed), click it, or Tab to it, and type. Pointing at it
@@ -74,7 +74,7 @@ in a tab no screen has open.
   cards. `phosphor fleet` (and glance) gives the fleet. `phosphor panel` (and
   home) gives the DECK's panel. `phosphor adjutant` gives the latest events:
   what the adjutant announced in the last week. A pane the web can't draw
-  (gping, for one) is only behind TERMINAL ›. A tab running `phosphor notes`
+  (gping, for one) is only behind RAW PANE ›. A tab running `phosphor notes`
   shows the notebook. Any other tab shows what its pane shows, as text with
   its colors. A tab with several panes has a button for each pane, and opens
   on one the web draws (btop, ctop) if it has one, else on the biggest.
@@ -84,8 +84,8 @@ in a tab no screen has open.
   pending reboot, SMART, battery, temperature, checks that are down). A host
   that's down says why. The DECK's panel has the deck's own groups: its lines
   (watchdog, profile migrate), the next steps, and every action with its key,
-  live value, what it does and its command. Taps that run things come later;
-  the panel only reads. SCREENS shows the command's own line ("no screens
+  live value, what it does and its command. With a login that may type,
+  its actions run from the web (see "Running the DECK's actions" below). SCREENS shows the command's own line ("no screens
   attached") instead of a bare 0. USAGE shows each plan's windows (5h, week)
   as bars with when each resets, or the error that keeps it from saying. A
   card is only as tall as what it says.
@@ -104,7 +104,7 @@ in a tab no screen has open.
   updates every 2 seconds while it's on screen (every 10 seconds in a hidden
   tab), and nothing is read while no browser looks. It works with the engine
   down, and a btop pane can be drawn even with no terminal pane. In a tab with
-  several panes, the pane row's "btop" button draws it; "TERMINAL ›" goes to the
+  several panes, the pane row's "btop" button draws it; "RAW PANE ›" goes to the
   real btop pane, and "‹ DRAWN" comes back. Picking another pane from the row
   starts on that pane's own view.
 - **ctop's place.** A pane running ctop, lazydocker or oxker is drawn from the
@@ -119,13 +119,13 @@ in a tab no screen has open.
   looks, and CPU and memory come from one `stats` call, at most every 4 seconds
   per machine. A stats call that hangs costs the numbers, not the list. It is
   read only: no start or stop from the web. It works with the engine down.
-  "TERMINAL ›" goes to the real pane, and "‹ DRAWN" comes back.
+  "RAW PANE ›" goes to the real pane, and "‹ DRAWN" comes back.
 - **yazi's place.** A pane running yazi, ranger, lf or nnn is drawn as a file
   browser: three columns, the parent folder, the folder you're in, and a
   preview. On a phone it's the folder, with the preview below it. It starts
   where the profile starts the pane: its path argument, else the pane's
   folder, else `mount_root` (~/fleet by default). It works with the engine
-  down. "TERMINAL ›" goes to the real yazi pane, and "‹ DRAWN" comes back.
+  down. "RAW PANE ›" goes to the real yazi pane, and "‹ DRAWN" comes back.
   - Keys are yazi's: j and k (or the arrows) move; l, → or Enter opens a
     folder; h, ← or Backspace goes up; g and G go to the top and bottom;
     PageUp and PageDown page; `.` shows hidden files. Enter on a file downloads
@@ -149,10 +149,10 @@ in a tab no screen has open.
 - **The engine is down.** The cards and the notebook still show. A tab with a
   live terminal (a shell, ssh, an editor, an assistant) says "the engine is
   down" and comes back by itself with the deck.
-- **The "TERMINAL ›" door.** Every tab the web draws itself (the cards, the
+- **The "RAW PANE ›" door.** Every tab the web draws itself (the cards, the
   DECK's panel, the notebook, btop's place) has it at the right of the tab's title. It opens that tab's real
-  pane, the same live terminal the terminal deck shows, and typing works as in
-  a live tab (a login may type). "‹ DRAWN" goes back. The address is
+  pane as a terminal shows it, and typing works as in a live tab (a login may
+  type). It sends nothing to the terminal deck. "‹ DRAWN" goes back. The address is
   `#NAME/terminal`, so the browser's Back works on a phone. A tab with a live
   terminal already is its terminal.
 - A pane's text follows it about once a second, in a tab no screen has open
@@ -175,9 +175,8 @@ in the profile turns them off for everyone who opens the face.
 **Install it.** On a phone, the browser's "Add to home screen" (or "Install app")
 makes the face an app that opens full screen.
 
-**Limits in phase one:** no MIC, no ASK, no buttons that run something, and no
-editing tabs. Besides typing into a pane, the one thing it changes is a file
-you upload.
+**Limits in phase one:** no MIC, no ASK, and no editing tabs. Besides typing
+into a pane, running a DECK action, and uploading a file, it changes nothing.
 
 ## The live terminal
 
@@ -201,6 +200,20 @@ has the tick box: tick "Remember me" there too. Without it zellij keeps that
 browser's login for 5 minutes only.
 
 Without a valid login the page shows only the login box. The deck's data is never sent to a browser that isn't logged in.
+
+**Running the DECK's actions:** with a login that may type, every action row
+in the DECK's panel is a button. A click or tap runs it on the brain, in a
+zellij session of its own in the background, never in the terminal deck, so
+its tabs and sizes don't move. The action opens in a console over the view,
+with its name and command in the frame. Its pickers and questions take keys
+there, as in a live tab (click and type on a computer, tap on a phone). When
+it ends, the console says "done · Esc or ✕ closes". Closing it while it runs
+stops it. At most two run at once, and one that nobody watches for 2 minutes
+is stopped. `restart` and `update` first ask yes or no in the web (NO or
+RESTART, or the y and n keys), then run without asking again. A run starts in
+a systemd user scope of its own when the brain has a user bus, so restarting
+the face doesn't stop what an action started. A read-only login sees the rows
+with their key and command, and runs nothing.
 
 **Typing:** a login made with `phosphor web token --read-only` can watch the
 face but not type. The face reads zellij's token store to tell the two apart;
