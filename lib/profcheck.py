@@ -26,7 +26,7 @@ DECK = {"session": None, "command": None, "theme": "themes", "mount_root": None,
 HOST = {"name": None, "role": ("brain", "work", "desktop", "storage", "node", "viewer"),
         "local": BOOL, "ssh": None, "user": None, "ip": None, "mount": None,
         "mounts": None, "fleet": BOOL, "checks": None, "actions": None}
-CHECK = {"name": None, "url": None, "port": None, "host": None}
+CHECK = {"name": None, "url": None, "port": None, "host": None, "open": None}
 ACTION = {"name": None, "run": None}
 TAB = {"name": None, "split": ("rows", "cols"), "panes": None}
 PANE = {"cmd": None, "args": None, "ssh": None, "reconnect": BOOL, "size": None,
@@ -60,7 +60,7 @@ TUNNEL = {"host": None, "config": None}
 SCREEN = {"tabs": None, "land": None, "theme": "themes", "graphs": ("braille", "blocks"),
           "skip": None}
 # [screens.web]: the face's own keys, its web-only tabs among them (#181)
-WEB = {"tabs": None, "land": None, "theme": "themes", "crt": BOOL, "terminal_views": BOOL, "extra": None}
+WEB = {"tabs": None, "land": None, "theme": "themes", "crt": BOOL, "terminal_views": BOOL, "lab": BOOL, "extra": None}
 SECTIONS = sorted(set(TABLES) | {"hosts", "tabs", "tunnels", "screens", "alerts"})
 
 
@@ -116,6 +116,8 @@ def _checks(where, checks, out):
             out.append((where, "check %s: url starts with http:// or https://" % _val(what)))
         elif port is not None and (isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536):
             out.append((where, "check %s: port is a number, 1 to 65535" % _val(what)))
+        if c.get("open") is not None and not (isinstance(c["open"], str) and c["open"].startswith(("http://", "https://"))):
+            out.append((where, "check %s: open is the URL its tile opens, http:// or https://" % _val(what)))
 
 def _actions(where, actions, out):
     """[[hosts.actions]]: each a name and a run, names not repeated (lib/upkeep.py)."""

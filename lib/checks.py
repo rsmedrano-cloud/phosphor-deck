@@ -4,7 +4,8 @@ URL or a TCP port, polled from the brain by the deck's own FLEET worker
 its host's why list (glance.findings), so FLEET's card, glance, fleet
 --json, the adjutant, push and 'while you were away' all say it.
 
-Binary on purpose: it answers or it doesn't. No latency history, no
+Binary on purpose: it answers or it doesn't. The latest round's latency
+is kept (`ms`, the web face's LAB tiles show it), no history, no
 certificates (https is fetched without verifying one: a self-signed box
 still answers), not an Uptime Kuma. An HTTP answer counts unless it's a
 5xx (a proxy's 502 is the service behind it not answering).
@@ -107,6 +108,12 @@ def probe(check, timeout=TIMEOUT):
     except Exception as e:
         return _why(e)
 
+def timed(check):
+    """(probe's answer, how long it took in ms)."""
+    t0 = time.monotonic()
+    err = probe(check)
+    return err, int((time.monotonic() - t0) * 1000)
+
 def _why(e):
     if isinstance(e, (socket.timeout, TimeoutError)):
         return "timeout"
@@ -155,13 +162,14 @@ class Checker:
     def round(self, sp):
         jobs = [(h, n, c) for h, cs in sp.items() for n, c in cs]
         with ThreadPoolExecutor(max_workers=max(1, min(16, len(jobs)))) as ex:
-            got = list(ex.map(lambda j: probe(j[2]), jobs)) if jobs else []
+            got = list(ex.map(lambda j: timed(j[2]), jobs)) if jobs else []
         out, went, back = {}, {}, {}
-        for (h, n, _), err in zip(jobs, got):
+        for (h, n, _), (err, ms) in zip(jobs, got):
             k = (h, n)
             self.misses[k] = self.misses.get(k, 0) + 1 if err else 0
             ok = self.misses[k] < FAIL_AFTER
-            out.setdefault(h, []).append({"name": n, "ok": ok, "err": None if ok else err})
+            out.setdefault(h, []).append({"name": n, "ok": ok, "err": None if ok else err,
+                                          "ms": None if err else ms})
             if 0 < self.misses[k] < FAIL_AFTER:
                 continue                     # a single miss: neither way yet
             was = self.shown.get(k)

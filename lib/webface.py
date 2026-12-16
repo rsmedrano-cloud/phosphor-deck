@@ -112,6 +112,7 @@ def look(prof):
     return {"theme": name, "palette": {k: "#%02x%02x%02x" % v for k, v in PALETTES[name].items()},
             "crt": crt, "tabs": [t for t in (w.get("tabs") or []) if isinstance(t, str)],
             "land": w.get("land") if isinstance(w.get("land"), str) else None,
+            "lab": w.get("lab", True) is not False,         # the lab's front page, first in the rail (#182)
             # a viewer with no data of its own: a read-only terminal through zellij, or left out (#158)
             "views": w.get("terminal_views", True) is not False}
 
@@ -381,6 +382,8 @@ class Deck:
         self.glance = (0, None)
         self.live, self.wanted = None, set()
         self.plive, self.pdata, self.ev = None, (0, None), (0, [])
+        import lab
+        self.agents = lab.Agents(lambda sess, pid: proc.screen(sess, "terminal_%d" % pid))
         self.thread = None
 
     def touch(self):
@@ -524,7 +527,8 @@ class Deck:
         views = {id(t): views_of(specs) for t, specs in tabs}
         shown = [v for vs in views.values() for v in vs]
         cards = self.cards([c for v in shown for c in v.get("cards", [])])
-        out = []
+        out, agents = [], []
+        import lab
         for t, specs in tabs:
             name = t.get("name")
             wsess = web.get(id(t))
@@ -574,6 +578,13 @@ class Deck:
             else:
                 main = next((p for p in panes if p["id"] is not None), None)
                 last = self.last_line(main["id"], wsess) if main else ""
+            if lk["lab"]:                    # its assistants, for LAB's agents (#182)
+                bell = bool(zt and (zt.get("has_bell_notification") or "●" in (zt.get("name") or "")))
+                for (sp, _k), z in zip(specs, zs):
+                    a = lab.agent_of(sp)
+                    if a:
+                        agents.append(dict(self.agents.row(name, sp, a, z, wsess or self.session, bell),
+                                           web=bool(wsess)))
             out.append({"id": zt.get("tab_id") if zt else None, "name": name, "kind": kind, "light": light,
                         "web": bool(wsess),
                         "what": " · ".join(dict.fromkeys(p["prog"] for p in panes)) or "—", "last": last,
@@ -592,6 +603,14 @@ class Deck:
                "notes": [{"kind": e["kind"], "when": e["when"], "by": e["by"], "tab": e["tab"],
                           "title": e["title"], "body": e["body"][:2000]} for e in es],
                "todos": g.get("todos", 0), "mentions": g.get("mentions", 0)}
+        if lk["lab"]:
+            try:
+                new["lab"] = {"services": lab.services(prof, fake=bool(((prof or {}).get("deck") or {}).get("demo"))),
+                              "agents": agents}
+            except Exception as e:          # a LAB that can't be read, never a face that stops
+                import dlog
+                dlog.event_throttled("WEB", "lab-failed", str(e)[:80])
+                new["lab"] = {"services": [], "agents": agents}
         drawn = [v["view"] for x in out for v in x["views"]]
         if "panel" in drawn:
             try:

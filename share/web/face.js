@@ -77,13 +77,19 @@
     return !!(p && p.draws);
   }
   function narrow() { return window.matchMedia("(max-width: 759px)").matches; }
+  // LAB, the lab's front page (#182), is the face's own page, not a tab of
+  // the profile: its address can't be a tab's name.
+  const LAB = "~lab";
+  function labOn() { return !!(state && (state.look || {}).lab && state.lab); }
+  const labTab = {name: LAB, kind: "lab", panes: [], views: [], what: ""};
   function current() {
-    if (!state || !state.tabs.length) return null;
+    if (!state) return null;
     const w = wanted();
+    if (w === LAB && labOn()) return labTab;
     const t = state.tabs.find((t) => t.name === w);
     if (t) return t;
     if (narrow()) return null;
-    return state.tabs.find((t) => t.name === (state.look || {}).land) || state.tabs[0];
+    return state.tabs.find((t) => t.name === (state.look || {}).land) || (labOn() ? labTab : state.tabs[0] || null);
   }
 
   // ── the rail ─────────────────────────────────────────────────
@@ -134,8 +140,27 @@
       box.append(door(s, key, k + ": open its card"));
     }
   }
+  function labSum() {           // LAB's line in the rail: what wants you first
+    const ag = state.lab.agents || [], sv = state.lab.services || [];
+    const wait = ag.filter((a) => a.st === "waiting").length, down = sv.filter((s) => s.st === "bad").length;
+    const what = [sv.length && sv.length + " service" + (sv.length === 1 ? "" : "s"),
+                  ag.length && ag.length + " agent" + (ag.length === 1 ? "" : "s")].filter(Boolean).join(" · ");
+    const last = wait ? wait + " waiting on you" : down ? down + " not answering"
+      : sv.length ? "every service answers" : "services, the fleet, agents";
+    return {what: what || "front page", last: last, light: down ? "bad" : wait ? "warn" : sv.length ? "ok" : "idle"};
+  }
   function rail(cur) {
     const box = clear($("tabs"));
+    if (labOn()) {
+      const ls = labSum(), a = el("a", "tab lab");
+      a.href = "#" + LAB;
+      if (cur && cur.kind === "lab") a.setAttribute("aria-current", "page");
+      const top = el("span", "top");
+      top.append(el("span", "key", "~"), el("span", "name", "LAB"), el("span", "what", ls.what), dot(ls.light));
+      const more = el("span", "more", "›"); more.setAttribute("aria-hidden", "true"); top.append(more);
+      a.append(top, el("span", "last", ls.last));
+      box.append(a);
+    }
     state.tabs.forEach((t, i) => {
       const a = el("a", "tab");
       a.href = "#" + encodeURIComponent(t.name);
@@ -246,6 +271,75 @@
     if (card.why && !said) s.append(el("p", "why small", card.why));      // a row that says it already
     return s;
   }
+  // ── LAB: the lab's front page (#182) ─────────────────────────
+  // Services (each check's tile opens its UI), the assistants in the tabs
+  // (a click goes in) and the fleet, compact: one screen, little scrolling.
+  function labView(v) {
+    const lab = state.lab || {}, sv = lab.services || [], ag = lab.agents || [];
+    const down = sv.filter((s) => s.st === "bad").length;
+    const s1 = section("SERVICES", sv.length ? (down ? down + " of " + sv.length + " not answering" : sv.length + " · all answer") : "", "lab-services");
+    if (down) s1.querySelector(".sum").classList.replace("mute", "warn");
+    if (!sv.length) s1.append(el("p", "mute small", "None yet: a [[hosts.checks]] block (a url or a port) under a host, or [services] extra for a systemd unit, and each gets a tile here."));
+    const tiles = el("div", "tiles");
+    for (const x of sv) {
+      const t = el(x.open ? "a" : "div", "tile " + x.st);
+      if (x.open) { t.href = x.open; t.target = "_blank"; t.rel = "noopener"; t.title = "open " + x.open; }
+      const top = el("div", "who");
+      top.append(dot(x.st), el("span", "name", x.name));
+      top.append(el("span", x.st === "bad" ? "warn small" : "mute small",
+        x.st === "bad" ? (x.why || "no answer") : x.ms != null ? x.ms + " ms" : x.st === "idle" ? (x.why || "not checked yet") : x.kind === "unit" ? "active" : "up"));
+      t.append(top, el("span", "where mute small", x.kind === "unit" ? x.unit : x.host + (x.port ? " · :" + x.port : x.open ? " · " + x.open.replace(/^https?:\/\//, "").replace(/\/$/, "") : "")));
+      tiles.append(t);
+    }
+    if (sv.length) s1.append(tiles);
+    v.append(s1);
+
+    const wait = ag.filter((a) => a.st === "waiting").length, work = ag.filter((a) => a.st === "working").length;
+    const s2 = section("AGENTS", ag.length ? [wait && wait + " waiting on you", work && work + " working", ag.length + " in all"].filter(Boolean).join(" · ") : "", "lab-agents");
+    if (wait) s2.querySelector(".sum").classList.replace("mute", "warn");
+    if (!ag.length) s2.append(el("p", "mute small", "No assistant in any tab: phosphor workspace new NAME opens one in a folder of its own."));
+    const at = el("div", "tiles agents");
+    const now = Date.now() / 1000;
+    for (const a of ag) {
+      const st = {waiting: "warn", working: "ok", idle: "idle", off: "bad"}[a.st] || "idle";
+      const t = el("a", "tile agent " + st);
+      t.href = "#" + encodeURIComponent(a.tab);
+      t.title = "go into " + a.tab;
+      const top = el("div", "who");
+      top.append(dot(st), el("span", "name", a.tab), el("span", st === "warn" ? "warn small" : "mute small",
+        a.st === "waiting" ? "waiting on you" : a.st === "working" ? "working" : a.st === "off" ? "not running"
+          : "idle" + (a.changed ? " " + since(Math.max(60, now - a.changed)) : "")));
+      t.append(top, el("span", "where mute small", a.agent + (a.folder ? " · " + a.folder : "") + (a.web ? " · web only" : "")));
+      if (a.last && a.st !== "off") t.append(el("span", "last mute small", a.last));
+      at.append(t);
+    }
+    if (ag.length) s2.append(at);
+    v.append(s2);
+
+    const rows = ((state.cards || {}).fleet || {}).rows || [];
+    const bad = rows.filter((r) => r.st !== "ok").length;
+    const s3 = section("FLEET", rows.length ? rows.length + " hosts" + (bad ? " · " + bad + " want a look" : " · all well") : "reading the fleet…", "lab-fleet");
+    if (bad) s3.querySelector(".sum").classList.replace("mute", "warn");
+    const ft = el("div", "tiles fleet");
+    const lim = [60, 90], dl = [80, 90];
+    for (const r of rows) {
+      const t = el("div", "tile machine " + r.st);
+      const top = el("div", "who");
+      top.append(dot(r.st), el("span", "name", r.name), el("span", "mute small", r.up ? "up " + r.up : ""));
+      t.append(top);
+      if (r.st === "bad" && r.pct == null) { t.append(el("span", "why small", r.note || "down")); ft.append(t); continue; }
+      const disk = (r.disks || []).reduce((m, d) => (d.pct != null && (!m || d.pct > m.pct) ? d : m), null);
+      t.append(meter("cpu", r.pct, lim, null), meter("mem", r.mem, lim, null));
+      if (disk) t.append(meter(disk.mount, disk.pct, dl, null, "disk"));
+      if ((r.flags || []).length) t.append(el("span", "flags small", r.flags.join(" · ")));
+      ft.append(t);
+    }
+    if (rows.length) s3.append(ft);
+    const all = door(el("span", "small", "ALL ›"), "fleet", "the fleet's card: every disk, containers, what wants a look");
+    if (all.tagName === "A") s3.querySelector("h3").append(all);
+    v.append(s3);
+  }
+
   // ── the DECK's actions, run from here (#148) ─────────────────
   // Each runs on the brain in a session of its own, never in the terminal
   // deck, and shows in a console over the view: its pickers and questions
@@ -1148,7 +1242,7 @@
     applyLook(state.look || {});
     const cur = current();
     document.body.classList.toggle("open", !!(cur && wanted()));
-    const rk = JSON.stringify([state.tabs.map((t) => [t.name, t.what, t.light, t.last]), state.alerts,
+    const rk = JSON.stringify([state.tabs.map((t) => [t.name, t.what, t.light, t.last]), state.alerts, labOn() && labSum(),
                                state.cards && Object.values(state.cards).map((c) => [c.short, c.why]),
                                state.fleet, state.up, cur && cur.name]);
     if (force || rk !== railKey) { railKey = rk; readouts(); rail(cur); }
@@ -1164,11 +1258,12 @@
     dn.textContent = low ? "‹ DRAWN" : "RAW PANE ›";
     dn.href = "#" + encodeURIComponent(cur.name) + (low ? "" : "/terminal");
     dn.title = low ? "back to the view the web draws" : "the pane itself, as a terminal shows it: the terminal deck doesn't move";
-    $("tab-name").textContent = cur.name;
+    $("tab-name").textContent = cur.kind === "lab" ? "LAB" : cur.name;
     $("tab-where").textContent = {deck: (cur.views || []).length && cur.views.every((w) => w.view === "panel")
                                    ? (canType ? "the deck's own state: tap an action to run it here" : "the deck's own state, every action and its command") : "drawn from the deck's cards", notes: "the deck's notebook",
+                                  lab: "the lab at a glance: services, agents, the fleet",
                                   live: cur.what + (canType ? "" : " · read-only here"), view: cur.what}[cur.kind] || cur.what;
-    document.title = cur.name + " · Phosphor";
+    document.title = (cur.kind === "lab" ? "LAB" : cur.name) + " · Phosphor";
     if (low) $("tab-where").textContent = "the pane itself, as a terminal shows it";
     else if (drawn(cur) && cur.kind !== "deck" && cur.kind !== "notes") {
       const p = chosen(cur);
@@ -1178,6 +1273,7 @@
         : "drawn from the brain's own readings";
     }
     if (low) paneView(v, cur);
+    else if (cur.kind === "lab") { stopPane(); labView(v); }
     else if (cur.kind === "deck") { stopPane(); deckView(v, cur); landed(); }
     else if (cur.kind === "notes") { stopPane(); notesView(v); }
     else paneView(v, cur);
@@ -1187,10 +1283,12 @@
     const low = drawn(cur || {}) && terminal();
     return !cur ? "" : JSON.stringify([cur.name, cur.kind, low, state.up,
       low ? [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]
+        : cur.kind === "lab" ? [state.lab, (state.cards || {}).fleet, Math.floor(Date.now() / 30000)]
         : cur.kind === "deck" ? [cur.views, state.cards, state.fleet, state.panel, state.events] : cur.kind === "notes" ? state.notes
         : [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]]);
   }
   window.addEventListener("hashchange", () => render(true));
+  setInterval(() => { const c = state && current(); if (c && c.kind === "lab") render(); }, 30000);   // its idle times
   window.addEventListener("resize", () => { if (pane && pane.term && pane.term.cols) fit(pane.term, pane.term.cols); });
 
   // ── logging in: zellij's own login, Remember me on ──────────

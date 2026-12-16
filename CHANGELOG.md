@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.25 — web face: LAB, the lab's front page (#182)
+
+- **The web face has a LAB front page (#182).** It's the first tab, and a wide screen opens on it unless `[screens.web] land` names a tab. It shows three things: your services (a tile per check, up or down with its latency, and a click opens its UI in a new tab), your assistants (which tab, its folder, and whether it's waiting on you, working, idle or not running; a click goes into the tab), and a compact tile per fleet host. The rail's LAB entry says what wants you first. `[screens.web] lab = false` leaves it out. A check takes an `open` URL for its tile (`[[hosts.checks]]`).
+
 ## 2.9.24 — web face: send a web-only tab to the terminal deck
 
 - **A tab only the web has can move to the terminal deck (#180).** With a login that may type, its tab shows "SEND TO TERMINAL ›" next to "RAW PANE ›". After a confirm, the tab moves from `[screens.web]` into your deck's tabs in the profile (a copy is kept as `deck.toml.bak`). It opens in the terminal deck once the deck takes the change, in the same folder. What ran in it starts again there; a shell's or an assistant's session doesn't move. A name the terminal deck already has is refused.

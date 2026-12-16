@@ -100,6 +100,7 @@ is a URL or a TCP port, tried from the brain every 30 seconds:
 | url | `http://` or `https://`: any answer counts but a 5xx; a certificate isn't checked |
 | port | a TCP port that has to accept a connection |
 | host | where the port is, when it isn't the host itself (its `ip`, else what ssh connects to) |
+| open | the URL its tile on the web face's LAB opens in a new tab: `http://` or `https://` (any other value is rejected). Without it a URL check opens its origin, and a port check opens nothing |
 
     [[hosts]]
     name = "db-box"
@@ -108,6 +109,7 @@ is a URL or a TCP port, tried from the brain every 30 seconds:
     [[hosts.checks]]
     name = "jellyfin"
     url  = "http://db-box:8096/health"
+    open = "http://db-box:8096/"
 
     [[hosts.checks]]
     name = "postgres"
@@ -118,8 +120,10 @@ look: a line on its FLEET card (`✗ jellyfin: refused`), glance and its
 light, `fleet --json` (`why`, and each host's `checks`), the adjutant, an
 alert pushed and spoken when it stops or comes back (not while the host
 itself is down), and "while you were away". `phosphor snooze HOST checks`
-quiets it. It answers or it doesn't: no response times, no certificate
-dates. Read again every round: a new check needs no restart.
+quiets it. It answers or it doesn't: no history, no certificate dates. The
+latency of the latest round (ms) shows on the web face's LAB tile; a check
+that's down shows no latency. Read again every round: a new check needs no
+restart.
 
 ### [[hosts.actions]]
 
@@ -585,10 +589,11 @@ does (below). Its keys:
 | key | default | what |
 |---|---|---|
 | tabs | every tab | which tabs, by name, in this order |
-| land | the first | the tab a wide screen opens on |
+| land | LAB, else the first tab | the tab a wide screen opens on (a tab's name; LAB is the face's front page) |
 | theme | the deck's | p31, p3, p4, ega, paper |
 | crt | true | scanlines and a vignette; false turns them off; paper has none |
 | terminal_views | true | a viewer with no data of its own (yazi, gping...) shows as a read-only terminal through the engine; false leaves those tabs out of the web |
+| lab | true | the LAB front page (see web); false leaves it out |
 | extra | none | tabs only the web has (see below) |
 
     [screens.web]

@@ -188,6 +188,31 @@ makes the face an app that opens full screen.
 **Limits in phase one:** no MIC, no ASK, and no editing tabs. Besides typing
 into a pane, running a DECK action, and uploading a file, it changes nothing.
 
+### LAB
+
+LAB is the face's own front page, not a profile tab: it's first in the tab
+list (`#~lab`), and a wide screen opens on it unless `land` in
+`[screens.web]` names a tab. Three sections, one screen on a computer:
+
+- **SERVICES**: a tile per `[[hosts.checks]]` of every host, up or down, with
+  the latency of the latest round in ms, why when it's down, or "not checked
+  yet" before the first round. A click opens the check's UI in a new browser
+  tab: its `open` URL, else a URL check's origin (the `/health` path it polls
+  isn't opened). A port check opens nothing unless it has `open`. Then a tile
+  per `[services] extra` unit, active or not. The face checks nothing itself;
+  the deck's worker does, and LAB reads the result.
+- **AGENTS**: every tab with a pane running an assistant (claude, codex,
+  gemini, aider, opencode, aichat, agy), also inside a workspace. Each shows
+  the tab, the assistant, its folder, and whether it's waiting on you (the tab
+  rang its bell), working (its screen changed in the last few seconds), idle
+  for how long, or not running. A click goes into the tab.
+- **FLEET**: a compact tile per host (CPU, RAM, the fullest disk, its flags).
+  ALL › opens the fleet's full card.
+
+The rail's LAB entry reads "N services · M agents", and its line says what
+wants you first: an agent waiting on you, a service not answering, or else
+that every service answers. On a phone the services go two by two.
+
 ## The live terminal
 
 zellij's own web client is behind the face. It listens on 127.0.0.1:8082 and
