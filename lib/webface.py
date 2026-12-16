@@ -2,8 +2,9 @@
 
 `phosphor web on` runs it (the user unit phosphor-web.service) on
 127.0.0.1:8083 and points `tailscale serve` at it: tailnet only, never
-funnel. It draws the deck at web quality; the only thing it changes is
-what you type into a pane it shows (#147) and a file you send it (#162).
+funnel. It draws the deck at web quality; what it changes is what you type
+into a pane it shows (#147), a file you send it (#162), a DECK action or a
+fleet host's (#148, #184) you start and confirm.
 
     /                      the face (share/web), a page that holds no data
     /face/*                its script, style, manifest and icon
@@ -14,6 +15,10 @@ what you type into a pane it shows (#147) and a file you send it (#162).
     /face/api/files, preview, file, upload
                            a file manager's folder (#162): read with any
                            login, an upload with one that may type
+    /face/api/fleet/menu, fleet/run, containers/act
+                           a host's hands (#184): upkeep, ssh or a container's
+                           logs in a run; a container restarted, stopped or
+                           started, with a login that may type
     /face/api/agent, say, attach
                            the assistant in a pane (#183): what and where it
                            is, a message for it, a file into its inbox/
@@ -796,7 +801,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 wpane = re.match(r"^/face/api/web/([a-z0-9-]+)/pane/(\d+)(/keys)?$", path)
                 posts = typing or path in ("/face/api/upload", "/face/api/tabs", "/face/api/tabs/send",
                                            "/face/api/ask", "/face/api/ask/request", "/face/api/voice",
-                                           "/face/api/say", "/face/api/attach") \
+                                           "/face/api/say", "/face/api/attach", "/face/api/fleet/run",
+                                           "/face/api/containers/act") \
                     or (run and (not run.group(1) or run.group(2))) or (wpane and wpane.group(3))
                 if self.command != ("POST" if posts else "GET") and not (self.command == "HEAD" and not posts):
                     return self.send(405, '{"error":"not that way"}')
@@ -821,6 +827,18 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     return self.say()
                 if path == "/face/api/attach":
                     return self.attach()
+                if path == "/face/api/fleet/run":
+                    return self.fleet_run()
+                if path == "/face/api/containers/act":
+                    return self.container_act()
+                if path == "/face/api/fleet/menu":    # a host's ACT: its runbooks (#184)
+                    import fleetact
+                    from urllib.parse import parse_qs, urlsplit
+                    host = (parse_qs(urlsplit(self.path).query).get("host") or [""])[0]
+                    m = fleetact.menu(deck.prof if deck.prof is not None else deckconf.load()[0], host)
+                    if m is None:
+                        return self.send(404, '{"error":"no such host"}')
+                    return self.send(200, json.dumps(m))
                 if path == "/face/api/tabs":
                     return self.tab_add()
                 if path == "/face/api/tabs/send":
@@ -1341,6 +1359,33 @@ def handler_for(deck, gate, upstream, session, runs=None):
             if why:
                 return self.send(503, json.dumps({"error": why}))
             return self.send(200, json.dumps({"id": rid}))
+
+        def fleet_run(self):
+            """A fleet host's action (#184), in a run of its own: upkeep, ssh or
+            a container's logs. The page names which; fleetact makes the
+            command, and upkeep asks its own question in the console."""
+            m = self.asked("fleet")
+            if m is None:
+                return
+            import fleetact
+            prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+            cmd, label = fleetact.argv(prof, m.get("host"), m.get("what"), m.get("action"), m.get("container"))
+            if cmd is None:
+                return self.send(400, json.dumps({"error": label}))
+            rid, why = runs.start(label, argv=cmd)
+            if why:
+                return self.send(503, json.dumps({"error": why}))
+            return self.send(200, json.dumps({"id": rid, "label": label}))
+
+        def container_act(self):
+            """Restart, stop or start one container, once the face asked (#184)."""
+            m = self.asked("fleet")
+            if m is None:
+                return
+            import fleetact
+            prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+            ok, said = fleetact.act(prof, m.get("host"), m.get("verb"), m.get("name"))
+            return self.send(200 if ok else 409, json.dumps({"ok": ok, "said": said}))
 
         def tab_add(self):
             """+ in the face (#181): an entry of the + menu as a web-only tab.

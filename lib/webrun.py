@@ -22,13 +22,15 @@ IDLE = 120           # seconds nobody streams a run before it's stopped
 PANE = "terminal_0"  # a run's only pane
 
 
-def layout(key, confirmed):
+def layout(key, confirmed, argv=None):
     """A one-pane layout running the action, the ZELLIJ variables out of its
     way: it acts on the deck as a shell on the brain would, never on the run's
-    own session."""
+    own session. argv (the fleet's, #184, already checked by lib/fleetact.py)
+    runs instead of a DECK action, held open when it ends (hold)."""
     q = lambda s: '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
-    args = ["-u", "ZELLIJ", "-u", "ZELLIJ_SESSION_NAME", "-u", "ZELLIJ_PANE_ID", "PHOSPHOR_FROM_WEB=1",
-            sys.executable, os.path.join(HERE, "panel.py"), "--act", key] + (["--confirmed"] if confirmed else [])
+    what = ([sys.executable, os.path.abspath(__file__), "hold", "--"] + list(argv) if argv else
+            [sys.executable, os.path.join(HERE, "panel.py"), "--act", key] + (["--confirmed"] if confirmed else []))
+    args = ["-u", "ZELLIJ", "-u", "ZELLIJ_SESSION_NAME", "-u", "ZELLIJ_PANE_ID", "PHOSPHOR_FROM_WEB=1"] + what
     return ("layout {\n    pane command=%s close_on_exit=true {\n        args %s\n    }\n}\n"
             % (q(shutil.which("env") or "/usr/bin/env"), " ".join(q(a) for a in args)))
 
@@ -66,8 +68,9 @@ class Runs:
                 proc.run([self.zj, "delete-session", name], timeout=10)
         return [n[len(self.prefix):] for n, dead in ls.items() if not dead]
 
-    def start(self, key, confirmed=False):
-        """A new run of the action; (id, None) or (None, why)."""
+    def start(self, key, confirmed=False, argv=None):
+        """A new run of the action (argv: a fleet one's command line); (id,
+        None) or (None, why)."""
         if not self.zj:
             return None, "no zellij on the brain"
         with self.lock:
@@ -78,7 +81,7 @@ class Runs:
         os.makedirs(self.dir, mode=0o700, exist_ok=True)
         lay = os.path.join(self.dir, rid + ".kdl")
         with open(lay, "w") as f:
-            f.write(layout(key, confirmed))
+            f.write(layout(key, confirmed, argv))
         cmd = [self.zj, "--layout", lay, "attach", "--create-background", self.sess(rid),
                "options", "--pane-frames", "false", "--session-serialization", "false"]
         env = {k: v for k, v in os.environ.items() if not k.startswith("ZELLIJ") or k == "ZELLIJ_SOCKET_DIR"}
@@ -160,3 +163,28 @@ class Runs:
                     self.stop(i)
             except Exception:
                 pass
+
+
+def hold(argv):
+    """Run a fleet action's command, then keep its last screen until Enter:
+    the console must still show how it ended (#184)."""
+    import signal, subprocess
+    try:
+        rc = subprocess.call(argv)
+    except KeyboardInterrupt:
+        rc = 130
+    except OSError as e:
+        print(e); rc = 127
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    print("\n\x1b[2m%s · Enter closes\x1b[0m" % ("ended" if rc == 0 else "ended, exit %d" % rc))
+    try:
+        input()
+    except (EOFError, OSError):
+        pass
+    return rc
+
+
+if __name__ == "__main__":
+    if sys.argv[1:3] == ["hold", "--"] and len(sys.argv) > 3:
+        sys.exit(hold(sys.argv[3:]))
+    sys.exit("usage: webrun.py hold -- COMMAND...")

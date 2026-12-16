@@ -28,7 +28,9 @@ HOST is a name from the profile's [[hosts]] (what FLEET shows on a card).
 
 An action's run is one line for the host's sh, as typed: sudo in it asks
 for its password in this terminal, which is why an action only ever runs
-here, never from glance --serve, the MCP server or a script.
+here, never from glance --serve, the MCP server or a script. The web face's
+ACT (#184) opens this same command in a console of its own, a terminal on
+the brain where it asks you the same questions.
 """
 import os, re, shlex, subprocess, sys, termios
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

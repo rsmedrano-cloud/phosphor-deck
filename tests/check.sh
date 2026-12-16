@@ -132,6 +132,7 @@ check "web-only tabs go down with the deck: down and web off end them, restart l
 check "web face: LAB, the lab's front page: services with latency, agents in the tabs, the fleet (#182)" python3 tests/webface-lab-check.py
 check "web face: FLEET says why it has no readings, never reading forever (#178)" python3 tests/webface-fleet-check.py
 check "web face: the fleet's last 24 hours as sparklines (#185)" python3 tests/webface-history-check.py
+check "web face: a fleet host's hands: upkeep, ssh, containers (#184)" python3 tests/webface-fleetact-check.py
 check "web face: btop's place drawn from the brain's /proc, behind the login" python3 tests/sysview-check.py
 check "web face: ctop's place drawn from the containers' own listing, behind the login" python3 tests/ctrview-check.py
 check "web face: the deck's start points the browser address at the face" python3 tests/web-repoint-check.py

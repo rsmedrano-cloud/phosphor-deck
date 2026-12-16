@@ -132,6 +132,24 @@ as Alt-m does. No phone link is needed.
   A pane running btop, htop, top, glances or btm is drawn from the brain's own
   system instead (see "btop's place" below). A pane running ctop, lazydocker or
   oxker is drawn from the brain's own containers (see "ctop's place" below).
+- **ACT ›** (a login that may type; a read-only login doesn't see it) opens a
+  host's menu: FAILED UNITS (only when it has failed units), UPGRADE, REBOOT,
+  CONTAINERS (when it runs some), SSH (not for the brain), and each of its
+  `[[hosts.actions]]` by name. UPGRADE, REBOOT, FAILED UNITS and a runbook
+  open `phosphor upkeep` in a console over the page: a terminal on the brain,
+  in a session of its own, as the DECK's actions are. upkeep asks its own
+  question there (y for a runbook, the host's name for a reboot, Enter for an
+  upgrade), and sudo asks its password there: the web never answers for you.
+  SSH opens `ssh -t` to the host in the same kind of console. When it ends,
+  the console keeps its last screen and says how it ended ("ended" or "ended,
+  exit N · Enter closes"). Only the host's fleet entries can be acted on, and
+  the page names the action, never a command line.
+- **Containers** (CONTAINERS in ACT ›, and a containers pane drawn by the
+  web, below) have buttons on each row: ↻ restart, ■ stop or ▶ start, and LOGS.
+  Restart, stop and start ask yes or no first, then run as `phosphor
+  containers` does (no sudo); the result shows under the table. LOGS follows
+  the container's logs (`logs -f --tail 200`) in a console. Only a container
+  the host lists can be acted on.
 - **A viewer with no data of its own** (any tool but a file manager, see
   "yazi's place") shows as a read-only terminal through the engine, unless
   `terminal_views = false` in `[screens.web]`.
@@ -157,8 +175,9 @@ as Alt-m does. No phone link is needed.
   host, over the same ssh; any other host is refused. The list is what
   `phosphor containers` shows (docker, else podman), read only while a browser
   looks, and CPU and memory come from one `stats` call, at most every 4 seconds
-  per machine. A stats call that hangs costs the numbers, not the list. It is
-  read only: no start or stop from the web. It works with the engine down.
+  per machine. A stats call that hangs costs the numbers, not the list. With a
+  login that may type, each row has the same ↻ restart, ■ stop or ▶ start and
+  LOGS buttons as ACT ›'s CONTAINERS (above). It works with the engine down.
   "RAW PANE ›" goes to the real pane, and "‹ DRAWN" comes back.
 - **yazi's place.** A pane running yazi, ranger, lf or nnn is drawn as a file
   browser: three columns, the parent folder, the folder you're in, and a
@@ -216,8 +235,9 @@ in the profile turns them off for everyone who opens the face.
 makes the face an app that opens full screen.
 
 **Limits in phase one:** no editing tabs. Besides typing into a pane, asking an
-assistant, dictating into a pane, running a DECK action, uploading a file, and
-writing to an assistant in a pane (see the live terminal), it changes nothing
+assistant, dictating into a pane, running a DECK action, acting on a fleet host
+(ACT ›, the container buttons), uploading a file, and writing to an assistant
+in a pane (see the live terminal), it changes nothing
 (SAVE AS REQUEST writes a notebook idea when you ask for it).
 
 ### LAB
@@ -275,7 +295,8 @@ its tabs and sizes don't move. The action opens in a console over the view,
 with its name and command in the frame. Its pickers and questions take keys
 there, as in a live tab (click and type on a computer, tap on a phone). When
 it ends, the console says "done · Esc or ✕ closes". Closing it while it runs
-stops it. At most two run at once, and one that nobody watches for 2 minutes
+stops it. The fleet's ACT › consoles work the same way (upkeep's questions and
+sudo's password are answered in the console, never by the web). At most two run at once, and one that nobody watches for 2 minutes
 is stopped. `restart` and `update` first ask yes or no in the web (NO or
 RESTART, or the y and n keys), then run without asking again. A run starts in
 a systemd user scope of its own when the brain has a user bus, so restarting

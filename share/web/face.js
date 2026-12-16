@@ -239,6 +239,12 @@
       const top = el("div", "who");
       top.append(dot(r.st), el("span", "name", r.name),
                  el("span", "mute small", [r.load && "load " + r.load, r.up && "up " + r.up].filter(Boolean).join(" · ")));
+      if (canType) {                   // its hands (#184): what FLEET's u, b, f, a, c do, and ssh
+        const act = el("button", "quiet hostact", "ACT ›");
+        act.type = "button"; act.title = r.name + ": upgrade, reboot, units, containers, ssh, its runbooks";
+        act.addEventListener("click", () => hostMenu(r));
+        top.append(act);
+      }
       h.append(top);
       if (r.st !== "ok" && r.pct == null) { h.append(el("p", "why small", r.note || "down"), sparks(r.name, "all")); grid.append(h); continue; }
       h.append(meter("cpu", r.pct, lim, ""), meter("mem", r.mem, lim, ""));     // "": a size's column, the disks' bars line up
@@ -674,6 +680,99 @@
     consoleOpen = d;
     parts[parts.length - 1].focus({preventScroll: true});
   }
+  // ── a fleet host's hands (#184): what the terminal's FLEET does with u,
+  // b, f, a and c, and ssh. Whatever may want sudo is `phosphor upkeep` in a
+  // console, where it asks its own question; the page only says which. ──
+  async function fleetRun(body) {
+    if (consoleOpen) { consoleOpen.focus(); return; }
+    let m = {};
+    try {
+      const r = await fetch("/face/api/fleet/run", {method: "POST", credentials: "same-origin",
+        headers: {"Content-Type": "application/json", "X-Phosphor-Face": "fleet"}, body: JSON.stringify(body)});
+      if (r.status === 401) { out(); return; }
+      try { m = await r.json(); } catch (_) { /* not JSON */ }
+      if (!r.ok) { await ask(m.error || "the deck said " + r.status, "OK"); return; }
+    } catch (_) { await ask("the deck isn't answering", "OK"); return; }
+    openConsole({name: m.label || body.what}, m.id);
+  }
+  function hostActs(r, menu) {          // [label, note, what]: a run's body, or "ctr" for the containers
+    const flag = (re) => (r.flags || []).find((f) => re.test(f));
+    const failed = flag(/ failed: /), ups = flag(/ updates/), boot = flag(/^reboot pending$/), acts = [];
+    if (failed) acts.push(["FAILED UNITS", failed + " · the journal, then a restart", {what: "units"}]);
+    acts.push(["UPGRADE", (ups ? ups + " · " : "") + "its package manager, asking as usual", {what: "upgrade"}]);
+    acts.push(["REBOOT", (boot ? "it asks for one · " : "") + "you type its name first", {what: "reboot"}]);
+    if (r.ctr) acts.push(["CONTAINERS", r.ctr + " · restart, stop, start, logs", "ctr"]);
+    if (!menu.brain) acts.push(["SSH", "a terminal on " + r.name, {what: "ssh"}]);
+    for (const a of menu.actions || []) acts.push([a.name, a.run, {what: "run", action: a.name}]);
+    return acts;
+  }
+  async function hostMenu(r) {
+    let menu;
+    try {
+      const res = await fetch("/face/api/fleet/menu?host=" + encodeURIComponent(r.name), {credentials: "same-origin"});
+      if (res.status === 401) { out(); return; }
+      if (!res.ok) { await ask(r.name + " isn't a machine the fleet watches", "OK"); return; }
+      menu = await res.json();
+    } catch (_) { await ask("the deck isn't answering", "OK"); return; }
+    const d = el("dialog", "ask picker");
+    d.setAttribute("aria-label", r.name + ": its actions");
+    const s = section(r.name.toUpperCase(), menu.brain ? "the brain" : "over ssh", "pane");
+    const shut = el("button", "shut quiet", "✕ CLOSE");
+    shut.type = "button";
+    s.querySelector("h3").append(shut);
+    s.append(el("p", "mute small", "each opens a console: it says what it runs on " + r.name + " and waits for you"));
+    const ul = el("div", "entries");
+    const end = () => { d.close(); d.remove(); };
+    for (const [label, note, what] of hostActs(r, menu)) {
+      const b = el("button", "act");
+      b.type = "button";
+      b.append(el("span", "name", label), el("span", "mute", " " + note));
+      b.addEventListener("click", () => { end(); if (what === "ctr") ctrDialog(r.name); else fleetRun(Object.assign({host: r.name}, what)); });
+      ul.append(b);
+    }
+    s.append(ul); d.append(s);
+    shut.addEventListener("click", end);
+    d.addEventListener("cancel", (e) => { e.preventDefault(); end(); });
+    document.body.append(d); d.showModal();
+    (ul.querySelector("button") || shut).focus();
+  }
+  function ctrDialog(host) {            // a host's containers over the page, their buttons on each row
+    const d = el("dialog", "console ctrbox");
+    d.setAttribute("aria-label", host + ": its containers");
+    const me = {box: el("div", "sys"), timer: null, dead: false};
+    const end = () => { me.dead = true; clearTimeout(me.timer); d.close(); d.remove(); };
+    const shut = el("button", "shut quiet", "✕ CLOSE");
+    shut.type = "button";
+    shut.addEventListener("click", end);
+    me.box.append(el("p", "empty", "reading the containers…"));
+    d.append(me.box);
+    d.addEventListener("cancel", (e) => { e.preventDefault(); end(); });
+    const url = "/face/api/containers?host=" + encodeURIComponent(host);
+    if (seen[url]) drawCtr(me.box, seen[url], host);
+    me.box.prepend(shut);
+    poll(me, url, (box, data) => { drawCtr(box, data, host); box.prepend(shut); }, 5000, 15000);
+    document.body.append(d); d.showModal();
+    shut.focus();
+  }
+  const ctrSaid = {};                   // host -> {text, cls, at}: what the last restart/stop/start said
+  async function ctrAct(host, c, verb, box) {
+    if (!await ask(verb + " " + c.name + " on " + (host || "the brain") + "?", verb.toUpperCase())) return;
+    const key = host || "", tell = (text, cls) => {
+      ctrSaid[key] = {text, cls, at: Date.now()};
+      const p = box.querySelector(".ctrsaid");
+      if (p) { p.className = "ctrsaid small " + cls; p.textContent = text; }
+    };
+    tell(verb + " " + c.name + "…", "mute");
+    let m = {};
+    try {
+      const r = await fetch("/face/api/containers/act", {method: "POST", credentials: "same-origin",
+        headers: {"Content-Type": "application/json", "X-Phosphor-Face": "fleet"},
+        body: JSON.stringify({host: host || "", name: c.name, verb})});
+      if (r.status === 401) { out(); return; }
+      try { m = await r.json(); } catch (_) { /* not JSON */ }
+      tell(m.said || "the deck said " + r.status, m.ok ? "ok" : "why");
+    } catch (_) { tell("the deck isn't answering", "why"); }
+  }
   function panelView(groups) {
     const box = el("div", "lists panel");
     if (!groups.length) { box.append(el("p", "empty", "reading the deck…")); return box; }
@@ -757,6 +856,9 @@
     me.box.setAttribute("aria-live", "off");
     v.append(me.box);
     if (seen[url]) draw(me.box, seen[url]); else me.box.append(el("p", "empty", wait));
+    poll(me, url, draw, every, hidden);
+  }
+  function poll(me, url, draw, every, hidden) {     // look again every few seconds, until me.dead
     const go = async () => {
       if (me.dead) return;
       try {
@@ -771,7 +873,7 @@
   }
   function systemView(v) { dataView(v, "/face/api/system", drawSys, "reading the brain…", 2000, 10000); }
   function containersView(v, host) {
-    dataView(v, "/face/api/containers" + (host ? "?host=" + encodeURIComponent(host) : ""), drawCtr,
+    dataView(v, "/face/api/containers" + (host ? "?host=" + encodeURIComponent(host) : ""), (box, s) => drawCtr(box, s, host),
              "reading the containers…", 5000, 15000);
   }
   // ── yazi's place (#162): parent | folder | preview, keys like yazi's.
@@ -1070,7 +1172,7 @@
     box.dataset.host = s.host;
   }
 
-  function drawCtr(box, s) {
+  function drawCtr(box, s, host) {      // host: what the view asked for ("" or none: the brain)
     const frag = document.createDocumentFragment();
     const sum = s.engine ? s.running + " running of " + s.total + " · " + s.engine + " on " + s.host +
       (s.cpu != null ? " · " + s.cpu.toFixed(1) + "% cpu · " + bytes(s.mem) : "") : s.host;
@@ -1080,7 +1182,8 @@
     else {
       const tb = el("table");
       const hr = el("tr");
-      for (const [t, c] of [["NAME", ""], ["STATE", ""], ["CPU", "n"], ["MEM", "n"], ["UP", "wide"], ["IMAGE", "wide"]]) {
+      for (const [t, c] of [["NAME", ""], ["STATE", ""], ["CPU", "n"], ["MEM", "n"], ["UP", "wide"], ["IMAGE", "wide"]]
+           .concat(canType ? [["", "acts"]] : [])) {
         const th = el("th", c, t); th.scope = "col"; hr.append(th);
       }
       const head = el("thead"); head.append(hr); tb.append(head);
@@ -1097,11 +1200,29 @@
                   el("td", "n", c.mem == null ? (run ? "—" : "") : bytes(c.mem)),
                   el("td", "wide mute", c.since), el("td", "wide mute"));
         tr.lastChild.append(el("span", "image", c.image));
+        if (canType) {          // its hands (#184): a yes/no first; logs followed in a console
+          const td = el("td", "acts");
+          const verbs = [["↻", "restart"], run ? ["■", "stop"] : ["▶", "start"]];
+          for (const [g, verb] of verbs) {
+            const b = el("button", "quiet", g);
+            b.type = "button"; b.title = verb + " " + c.name; b.setAttribute("aria-label", b.title);
+            b.addEventListener("click", () => ctrAct(host || "", c, verb, box));
+            td.append(b);
+          }
+          const lg = el("button", "quiet", "LOGS");
+          lg.type = "button"; lg.title = "follow " + c.name + "'s logs";
+          lg.addEventListener("click", () => fleetRun({host: host || "", what: "logs", container: c.name}));
+          td.append(lg);
+          tr.append(td);
+        }
         tr.title = c.status;
         body.append(tr);
       }
       tb.append(body); sec.append(tb);
     }
+    const said = ctrSaid[host || ""];
+    if (canType) sec.append(el("p", "ctrsaid small " + (said && Date.now() - said.at < 30000 ? said.cls : "mute"),
+                               said && Date.now() - said.at < 30000 ? said.text : ""));
     frag.append(sec);
     clear(box).append(frag);
     box.dataset.host = s.host;

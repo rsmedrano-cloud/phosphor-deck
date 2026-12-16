@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.33 — Web face: a fleet host's hands
+
+- **The web face can act on a fleet host (#184).** With a login that may type, each FLEET host card has an `ACT ›` menu: failed units (when there are any), upgrade, reboot, containers (when it runs some), ssh (not for the brain), and the host's runbooks by name. Upgrade, reboot, failed units and runbooks open `phosphor upkeep` in a console over the page, on the brain, in a session of its own. upkeep asks its questions there, and sudo asks its password there; the web never answers for you. Container rows get restart, stop/start and LOGS buttons; restart, stop and start ask yes or no first. Nothing new runs on the hosts, and the page only names the action, never a command.
+
 ## 2.9.32 — the fleet's last 24 hours in the web face
 
 - **FLEET keeps each host's latency, and the web face draws the day (#185).** The 24-hour history now has a latency line too: how long a host's poll took over ssh, in ms. `h` over a FLEET card shows it as LAT. On the web face, every host card in FLEET shows "last 24h" with a sparkline per series (CPU, memory, temperature, disk, latency), each with its peak and when it was; a line goes amber or red when its peak crossed the `[alerts]` line, and a down stretch shows as a gap with a red tick. LAB's fleet tiles get a CPU sparkline. Nothing new runs on the hosts: it's the same history, read at most once a minute while FLEET is on screen. A host with nothing recorded yet has no sparklines.

@@ -255,7 +255,7 @@ sidebar:
 - `phosphor upkeep (upgrade | reboot | units) HOST`, `phosphor upkeep run HOST [ACTION]` — does something
   about what FLEET flags, where you see it: prints the command and the machine, waits (Enter for an
   upgrade, the host's name typed for a reboot, `y` for an action), then runs it over `ssh -t` in that same terminal, so sudo asks you for its password and
-  every line shows. `upgrade` uses the host's own package manager (apt, dnf, pacman, zypper or apk,
+  every line shows. The web face's ACT › menu opens it too, in a console over the page. `upgrade` uses the host's own package manager (apt, dnf, pacman, zypper or apk,
   the first it has; apt and dnf still ask before changing anything), `reboot` is `sudo systemctl
   reboot`, `run` one of the host's `[[hosts.actions]]` by its name or number (no ACTION: the list,
   to pick one). `units` shows each failed systemd unit's `systemctl status` and last 15 journal

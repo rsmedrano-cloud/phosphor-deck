@@ -141,9 +141,11 @@ Each block, right after its host's `[[hosts]]`:
 In FLEET, a card that has actions shows `a actions` once you pick it: `a`
 opens a tab with the list (`phosphor upkeep run HOST`), you pick one, it
 shows the exact command and the machine, and only `y` runs it, over
-`ssh -t` in that tab, where you see every line. Nothing else runs them:
-not a tap you didn't follow with a `y`, not `glance --serve`, not the MCP
-server, not a script (without a terminal it refuses). One container's
+`ssh -t` in that tab, where you see every line. The web face's ACT › menu
+opens the same `phosphor upkeep run HOST` in a console, where you type the
+same `y`. Nothing else runs them: not a tap you didn't follow with a `y`, not
+`glance --serve`, not the MCP server, not a script (without a terminal it
+refuses). One container's
 restart doesn't need one: `c` over the card already lists its containers
 and `r` restarts one; an action is for what isn't a single container (a
 compose stack, a service, a script of yours). Read again when the profile
