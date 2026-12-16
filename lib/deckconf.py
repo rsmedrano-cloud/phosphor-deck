@@ -418,6 +418,27 @@ def kind_sessions():
     import kinds
     return kinds.sessions(load()[0] or {})
 
+def _down_mark(sess):
+    return os.path.join(cache_dir(), "down-" + sess)
+
+def set_down(sess, down):
+    """`phosphor down` marks the deck as put down on purpose; up and restart
+    clear it. The face's web-only tabs (lib/webtabs.py) stay down with it (#190)."""
+    p = _down_mark(sess)
+    try:
+        if down:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "w").close()
+        else:
+            os.remove(p)
+    except OSError:
+        pass
+
+def put_down(sess):
+    """The deck was put down and hasn't come back: marked, and no server of
+    its session runs (a `deck` that started it again outranks the mark)."""
+    return os.path.exists(_down_mark(sess)) and session_started(sess) is None
+
 def restart_pending(sess):
     """An apply went through but the deck running now still needs the
     restart it asked for (declined, never happened, or failed)."""

@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.31 — Web-only tabs go down with the deck
+
+- **Web-only tabs go down with the deck (#190).** `phosphor down` ends them, and they stay down until `phosphor up`; `web off` ends them too and `web on` brings them back. `phosphor restart` leaves them running. Only this deck's own sessions are touched.
+
 ## 2.9.30 — FLEET says why it has no readings
 
 - **The fleet says why it has no readings (#178).** When the deck's fleet poller isn't running, `phosphor fleet --json` has a `line` that says why and what to run (`phosphor doctor`), and a fleet card box with room shows it under its value. The web face's FLEET no longer says "reading the fleet…" forever: it shows that line, warned. A new host with no reading yet is its own tile, "no reading yet", and no longer empties the whole fleet.

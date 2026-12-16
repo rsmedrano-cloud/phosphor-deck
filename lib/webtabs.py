@@ -16,7 +16,13 @@ Each one's panes run in a zellij session of its own, SESSION-web-NAME, made
 in the background with no screen attached (lib/webrun.py's way: a systemd
 --user scope when there's a bus, the ZELLIJ variables out of its way). It
 keeps its state like a terminal tab does; it goes when its block does. Only
-sessions with that prefix are ever touched."""
+sessions with that prefix are ever touched.
+
+They go with the deck (#190): `phosphor down` and `phosphor web off` end
+them (end_all), and while the deck stays put down the face makes none; up,
+or the face coming back, brings them back. `restart` leaves them: each is a
+zellij server of its own that the deck's restart doesn't need to stop, and
+its shells keep what they had."""
 import json, os, re, tempfile, threading, time
 import deckconf, proc
 
@@ -169,10 +175,24 @@ def layout(tab, prof):
     return "layout {\n%s\n}\n" % gen.tab_body(tab, gen.Ctx(prof or {}), 4)
 
 
+def end_all(deck_session, zj=None):
+    """End every web-only tab's session of this deck, and nothing else: the
+    names ended. `phosphor down` and `web off` (#190)."""
+    k = Keeper(deck_session, zj=zj, loop=False)
+    if not k.zj:
+        return []
+    with k.lock:
+        ls = k.sessions()
+        for name in sorted(ls):
+            k.end(name)
+    return sorted(ls)
+
+
 class Keeper:
     """Keeps a session up for each web-only tab, and none for a tab that's gone."""
 
     def __init__(self, session, zj=None, loop=True):
+        self.session = session
         self.prefix = session + "-web-"
         self.zj = zj or proc.zellij()
         self.lock = threading.Lock()
@@ -204,6 +224,8 @@ class Keeper:
             if prof is None:
                 return
         want = {self.sess(t["name"]): t for t in listing(prof)}
+        if want and deckconf.put_down(self.session):
+            want = {}                               # down with the deck until up (#190)
         with self.lock:
             if not want and self.known == set():
                 return                              # nothing to keep, nothing left: zellij isn't asked

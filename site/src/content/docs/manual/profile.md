@@ -626,7 +626,7 @@ Each of these tabs runs in a zellij session of its own on the brain, named
 nobody attached, so a shell or program keeps its state between visits. Delete
 the block and its session ends within seconds. The terminal deck never shows
 these tabs. The face lists them after the deck's tabs and marks them WEB.
-`phosphor down` and `web off` don't stop these sessions yet.
+`phosphor down` and `web off` end these sessions; `up` and `web on` bring them back, and `restart` leaves them running.
 
 ## apps.toml
 

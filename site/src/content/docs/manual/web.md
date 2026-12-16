@@ -37,6 +37,12 @@ into the deck's `[[tabs]]`, as written. What you type
 goes only to that pane: no other screen moves, and no tab changes focus, even
 in a tab no screen has open.
 
+These web-only tabs go down with the deck. `phosphor down` ends them, and
+while the deck stays down the face doesn't start them again. `phosphor up`
+brings them back, and the face shows them within about 10 seconds.
+`phosphor web off` ends them too; `web on` brings them back. `phosphor restart`
+leaves them running.
+
 Two more buttons in that top strip do what Alt-q and Alt-m do in the terminal
 deck. Only a login that may type sees them; a read-only login sees neither.
 

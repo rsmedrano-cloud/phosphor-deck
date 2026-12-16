@@ -279,9 +279,11 @@ def off():
     prof, _ = deckconf.load()
     import dlog
     # every step on its own: one that fails must not leave the others undone
-    import webface
+    import webface, webtabs
+    sess, ended = ((prof or {}).get("deck") or {}).get("session", "deck"), []
     steps = [("tailscale serve off", lambda: ts("serve", "--https=%d" % port(prof), "off")),
              ("stop the face", lambda: systemctl("disable", "--now", webface.UNIT)),
+             ("end the web-only tabs", lambda: ended.extend(webtabs.end_all(sess))),   # #190
              ("zellij web --stop", lambda: zj("web", "--stop")),
              ("clear the profile flag", lambda: set_flag(False)),
              ("phosphor gen", lambda: subprocess.run([sys.executable, os.path.join(REPO, "phosphor"), "gen"],
@@ -295,6 +297,8 @@ def off():
     print(row(BAD if st["published"] else OK, "tailnet address", "still published" if st["published"] else "unpublished"))
     print(row(BAD if st["server"] else OK, "web server", "still running" if st["server"] else "stopped"))
     print(row(BAD if st["face"] else OK, "the face", "still running" if st["face"] else "stopped"))
+    if ended:
+        print(row(OK, "web-only tabs", "%d ended" % len(ended), note="the face brings them back with web on"))
     print(row(BAD if st["flag"] else OK, "profile", "web = %s" % ("true" if st["flag"] else "false"),
               note="the watchdog won't start it again" if not st["flag"] else ""))
     return 1 if (st["published"] or st["server"] or st["face"] or st["flag"]) else 0

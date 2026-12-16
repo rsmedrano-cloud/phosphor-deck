@@ -89,10 +89,14 @@ web.ts = lambda *a: (_ for _ in ()).throw(OSError("no tailscale here"))
 web.zj = lambda *a: (_ for _ in ()).throw(OSError("no zellij here"))
 web.systemctl = lambda *a: (_ for _ in ()).throw(OSError("no systemd here"))
 web.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, "", "")      # phosphor gen
+import webtabs
+real_end = webtabs.end_all                       # no zellij session of anyone's is listed (#190)
+webtabs.end_all = lambda *a, **k: (_ for _ in ()).throw(OSError("no web tabs here"))
 try:
     web.off()
 finally:
     web.ts, web.zj, web.systemctl, web.subprocess.run = real_ts, real_zj, real_sc, real_run
+    webtabs.end_all = real_end
     os.environ.pop("PHOSPHOR_PROFILE", None)
 check("a failed 'web off' step lands in deck.log",
       sum(1 for l in dlog.tail(dlog.LOG, 20) if "WEB" in l and "off-step-failed" in l) >= 2)

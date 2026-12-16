@@ -202,10 +202,22 @@ def updown(cmd):
         print("  session down%s · leftovers: 0" % (
             (" (and %s)" % ", ".join(screens_)) if screens_ else ""))
         if cmd == "down":
+            # the face's web-only tabs go down with the deck, and the face
+            # makes none until it's up again (#190); restart leaves them
+            deckconf.set_down(sess, True)
+            try:
+                import webtabs
+                ended = webtabs.end_all(sess, zj)
+            except Exception as e:
+                ended = []
+                dlog.event("WEB", "web-tabs-down-failed", str(e)[:80])
+            if ended:
+                print("  web-only tabs ended: %d" % len(ended))
             dlog.event("deck", "down", "leftovers=0")
             print("  " + DIM_ + "the timer is stopped: phosphor up brings it back" + RST_)
             return 0
 
+    deckconf.set_down(sess, False)            # up again: the face's web-only tabs come back (#190)
     R("systemctl", "--user", "daemon-reload")
     # enabled, so it comes back after a reboot (with linger)
     R("systemctl", "--user", "enable", "%s.service" % sess, "%s.timer" % sess)
