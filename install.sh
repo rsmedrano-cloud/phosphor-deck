@@ -227,15 +227,18 @@ fi
 # An existing deck: regenerate from its profile. Done here and not only in
 # `phosphor update`, so even an update run by an older phosphor (which
 # doesn't know it should) ends with files that match the new code.
+# PHOSPHOR_NO_GEN=1: `phosphor update` runs gen itself next, through apply,
+# to see what it writes differently (#192).
 P="${PHOSPHOR_PROFILE:-$HOME/.config/phosphor/deck.toml}"
-if [ -f "$DEST/phosphor" ] && [ -f "$P" ]; then
+if [ -f "$DEST/phosphor" ] && [ -f "$P" ] && [ -z "${PHOSPHOR_NO_GEN:-}" ]; then
   if "$DEST/phosphor" gen >/dev/null 2>&1; then g "  + regenerated from your profile (layouts, units, mounts)"
   else a "  ! phosphor gen failed: run it to see why"; fi
 fi
 
 printf '\n'; d "── done ──"
 # an update only reaches the panes when the deck restarts
-if "$BIN/zellij" list-sessions -n 2>/dev/null | grep -q .; then
+# (not when `phosphor update` brings it up to the new code itself, right after)
+if [ -z "${PHOSPHOR_NO_GEN:-}" ] && "$BIN/zellij" list-sessions -n 2>/dev/null | grep -q .; then
   a "  ! the deck is running the code it started with"
   say "    phosphor restart   to run this version"
 fi

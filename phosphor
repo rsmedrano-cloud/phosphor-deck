@@ -4,6 +4,8 @@ import os, sys
 
 HERE = os.path.dirname(os.path.abspath(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "lib"))
+import loaded
+loaded.start()      # which lib/ modules this process runs, for lib/hotswap.py (#192)
 import deckconf
 CONF = deckconf.CONF
 

@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.26 — update restarts only when it must
+
+- **`phosphor update` restarts the deck only when it has to (#192).** Before, almost every update restarted the whole deck, and every shell, assistant and ssh session started over. Now a tab whose layout changed reloads in place (a tab with a shell, an editor or an assistant asks first), and a tool with old code gets a fresh pane. The web face and glance restart their own service. A real restart happens only when zellij's config, the bars every tab shares, the deck's own service or how the session starts changed, and it still happens without asking. `--full` always restarts.
+
 ## 2.9.25 — web face: LAB, the lab's front page (#182)
 
 - **The web face has a LAB front page (#182).** It's the first tab, and a wide screen opens on it unless `[screens.web] land` names a tab. It shows three things: your services (a tile per check, up or down with its latency, and a click opens its UI in a new tab), your assistants (which tab, its folder, and whether it's waiting on you, working, idle or not running; a click goes into the tab), and a compact tile per fleet host. The rail's LAB entry says what wants you first. `[screens.web] lab = false` leaves it out. A check takes an `open` URL for its tile (`[[hosts.checks]]`).

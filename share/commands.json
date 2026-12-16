@@ -125,7 +125,7 @@
     "values": {"--channel": ["nightly", "stable"]},
     "mutates": true,
     "needs_deck": false,
-    "note": "pulls or copies the new code, runs the installer, and by default restarts the live session (or hotswaps it) with no confirmation; --no-restart is the only opt-out.",
+    "note": "pulls or copies the new code, runs the installer, then brings the running deck up to it with no confirmation: tabs whose layout changed are reloaded, panes and services still running an old copy of a changed file get a fresh process, and the session restarts only when zellij itself must reread something (config.kdl's options, the bars, the deck's service); --full always restarts; --no-restart is the only opt-out.",
     "card": {"kind": "button", "confirm": true}},
   "version": {"category": "Getting started",
     "usage": "phosphor version [--check] [--new] [--notes] [--json]",

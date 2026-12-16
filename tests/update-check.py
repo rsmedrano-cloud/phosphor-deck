@@ -67,52 +67,74 @@ with contextlib.redirect_stdout(io.StringIO()):
 
 shutil.rmtree(d, ignore_errors=True)
 
-# refresh(): the restart-or-hotswap decision `phosphor update` makes after
-# a pull. hotswap.apply()/deckconf.load() are patched -- this is only the
+# refresh(): the restart-or-refresh decision `phosphor update` makes after
+# a pull. apply, hotswap and deckconf.load() are patched -- this is only the
 # control flow, not hotswap's own judgement (tests/hotswap-check.py covers
 # that against the real lib/ directory).
-import update
+import update, apply as applymod
 real_apply, real_load = update.hotswap.apply, update.deckconf.load
 real_base, real_record = update.hotswap.baseline, update.hotswap.record
+real_units, real_run = update.hotswap.apply_units, applymod.run
+NONE = {"swapped": [], "kept": []}
 
 def reset():
     update.hotswap.apply = real_apply
     update.deckconf.load = real_load
     update.hotswap.baseline, update.hotswap.record = real_base, real_record
+    update.hotswap.apply_units, applymod.run = real_units, real_run
+
+def quiet(full):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return update.refresh(full)
 
 try:
     reset()
     update.deckconf.load = lambda: ({"deck": {"session": "deck"}}, "")
     update.hotswap.baseline = lambda session: {}
     update.hotswap.record = lambda *a: None
+    update.hotswap.apply_units = lambda *a: []
+    applied = []
+    applymod.run = lambda argv, restart_ok=False, result=None: applied.append(restart_ok)
 
-    update.hotswap.apply = lambda session, before, after: ([], "gen.py is shared code")
-    need("a decline from hotswap means a real restart is needed", update.refresh(False) is True)
+    update.hotswap.apply = lambda *a: {"swapped": [(3, "fleet", ["lib/checks.py"])], "kept": []}
+    need("a swap means no restart is needed", quiet(False) is False)
+    need("apply judged what gen writes first, its restart without asking", applied == [True])
 
-    update.hotswap.apply = lambda session, before, after: ([(3, "fleet")], None)
-    need("a successful swap means no restart is needed", update.refresh(False) is False)
-
-    update.hotswap.apply = lambda session, before, after: ([], None)
-    need("nothing changed at all: still no restart needed", update.refresh(False) is False)
+    update.hotswap.apply = lambda *a: NONE
+    need("nothing runs an old copy: no restart needed", quiet(False) is False)
 
     calls = []
-    update.hotswap.apply = lambda *a: calls.append(a) or ([], None)
-    need("--full skips hotswap's judgement entirely", update.refresh(True) is True)
+    def restarted(argv, restart_ok=False, result=None):
+        result["restarted"] = True
+    applymod.run = restarted
+    update.hotswap.apply = lambda *a: calls.append(a) or NONE
+    need("apply restarted the deck: done, nothing left to swap", quiet(False) is False and calls == [])
+    applymod.run = lambda argv, restart_ok=False, result=None: None
+
+    need("--full skips the judgement entirely", quiet(True) is True)
     need("--full never even calls hotswap.apply", calls == [])
 
-    update.hotswap.apply = lambda *a: ([], None)
     update.hotswap.baseline = lambda session: None
-    need("a deck with no record of the code it started with gets a real restart",
-         update.refresh(False) is True)
+    need("a deck with no record of the code it started with gets a real restart", quiet(False) is True)
     update.hotswap.baseline = lambda session: {}
 
-    def raising(*a):
+    def raising(*a, **k):
         raise RuntimeError("zellij isn't installed here")
     update.hotswap.apply = raising
     need("an unexpected error still falls back to a real restart, never crashes update",
-         update.refresh(False) is True)
+         quiet(False) is True)
+    update.hotswap.apply = lambda *a: NONE
+    applymod.run = raising
+    need("apply stopping short falls back to a real restart too", quiet(False) is True)
 finally:
     reset()
+
+# handover: after the pull, the rest is the new code's (#192): it runs
+# `phosphor update` again, told the code is in and since when.
+argv, env = update.handover_cmd(["--full"])
+need("the new code's own update, the flags kept",
+     argv[1:] == [os.path.join(update.REPO, "phosphor"), "update", "--full"])
+need("told the code is in, and since when", float(env["PHOSPHOR_UPDATE_PULLED"]) == update.BEGAN)
 
 # offer_migrate() (the old two-pane DECK tab is a migrate step now): tests/migrate-check.py
 
@@ -120,7 +142,9 @@ finally:
 # failed install never restarts the deck; a restart that stopped short (the
 # old deck not fully down, see tests/down-gate-check.py) fails the update.
 repo = tempfile.mkdtemp(prefix="update-main-")
-real = (update.REPO, update.from_git, update.refresh, update.hotswap.snapshot, os.environ.get("HOME"))
+real = (update.REPO, update.from_git, update.refresh, update.hotswap.snapshot, os.environ.get("HOME"),
+        update.handover)
+update.handover = lambda flags: None         # the exec couldn't start: this process goes on
 try:
     os.environ["HOME"] = repo                  # version.forget() drops a cache under it
     open(os.path.join(repo, "install.sh"), "w").write('exit "${FAKE_INSTALL_RC:-0}"\n')
@@ -147,7 +171,7 @@ try:
     rc, restarted = main(1, 0)
     need("a failed install fails the update and never restarts the deck", rc == 1 and not restarted)
 finally:
-    update.REPO, update.from_git, update.refresh, update.hotswap.snapshot, home = real
+    update.REPO, update.from_git, update.refresh, update.hotswap.snapshot, home, update.handover = real
     if home is not None: os.environ["HOME"] = home
     shutil.rmtree(repo, ignore_errors=True)
 

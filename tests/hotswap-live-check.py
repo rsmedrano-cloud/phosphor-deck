@@ -48,9 +48,9 @@ def main():
         # it (in production there's no override, so this only matters here).
         # Its cache too: since 0.46 a socket is named by a hash, and the
         # session's name is looked up in zellij's cache folder.
-        lent = ("ZELLIJ_SOCKET_DIR", "XDG_CACHE_HOME")
+        lent = ("ZELLIJ_SOCKET_DIR", "XDG_CACHE_HOME", "PHOSPHOR_CACHE")
         old_env = {k: os.environ.get(k) for k in lent}
-        os.environ.update({k: z.env[k] for k in lent})
+        os.environ.update({k: z.env[k] for k in lent if k in z.env})
         try:
             # zellij's own view of the panes needs a moment to settle after
             # attach, and argv_of() reads /proc, which needs the outer
@@ -72,6 +72,26 @@ def main():
                 others = [(pid, argv) for pid, argv in panes if hotswap.tool_of_argv(argv) != "adjutant"]
                 need("the shell pane is never mistaken for a phosphor tool",
                      others and hotswap.tool_of_argv(others[0][1]) is None)
+
+                # #192: each phosphor process in a pane keeps a record of what it
+                # loaded (lib/loaded.py), and plan() picks only the pane whose
+                # loaded copy of a file isn't the one on disk any more.
+                import loaded
+                os.environ["PHOSPHOR_CACHE"] = os.path.join(z.home, ".cache", "phosphor")
+                run = hotswap.running("probe")
+                mine = [procs for pid, _, procs in run if pid == pane_id]
+                need("the adjutant pane's processes recorded what they loaded",
+                     mine and any(rec and "adjutant" in rec for _, _, rec in mine[0]))
+                need("nothing on disk changed: nothing to refresh", hotswap.plan([], run)["swap"] == [])
+                for d in hotswap.pane_procs("probe", pane_id):
+                    rec = loaded.read(d)
+                    if rec and "adjutant" in rec:      # as if lib/adjutant.py had been replaced since
+                        f = os.path.join(loaded.folder(), str(d))
+                        open(f, "w").write("".join("%s %s\n" % (m, "0 0 0" if m == "adjutant" else
+                                                   " ".join(map(str, s))) for m, s in rec.items()))
+                p = hotswap.plan([], hotswap.running("probe"))
+                need("a replaced module: its pane, and only it: %r" % p["swap"],
+                     [x[0] for x in p["swap"]] == [pane_id] and p["swap"][0][2] == ["lib/adjutant.py"])
 
                 old_procs = hotswap.pane_procs("probe", pane_id)
                 need("the pane has real processes before swapping", bool(old_procs))

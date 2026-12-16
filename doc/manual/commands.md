@@ -91,10 +91,12 @@
   (troubleshooting, "the deck isn't up"); its keys restart `deck.service` and close processes
   on one press.
 - `phosphor update [FOLDER]` — newer version: git pull or copy from FOLDER, run the installer, then
-  get the panes onto the new code -- a real `phosphor restart` only when the pull touched shared
-  code; a pull that only touched one tool's own module refreshes just that tool's panes, live, in
-  place (`lib/hotswap.py`; `--full` always restarts, skipping that judgement call).
-  `--no-restart` installs the new code but leaves the deck running as it is; the default restarts it (or hotswaps) without asking.
+  get the panes onto the new code. Tabs whose layout changed reload in place; a tool with old code
+  gets a fresh pane in place (`Alt-r, r`); the web face's and glance's services restart. A real
+  `phosphor restart` only when zellij's config (`config.kdl`), the bars every tab shares, the deck's
+  own service or how the session starts changed (`--full` always restarts). Each step prints its own line.
+  `--no-restart` installs the new code but leaves the deck running as it is; the default refreshes
+  what changed and restarts only when it must, without asking.
   A copy remembers FOLDER, so next time plain `phosphor update` goes back there.
   `--channel nightly` follows dev (what's done, not yet released); `--channel stable` goes back to
   releases. `phosphor version` and the DECK tab say which one you're on.

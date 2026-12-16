@@ -163,20 +163,34 @@ link, a credential helper waiting on a window nobody sees) stops there and
 says so, instead of hanging; nothing is installed.
 
 It updates the installed copy in place, fetches only the binaries you're
-missing, and gets the panes onto the new code (`--no-restart` to do that
-yourself later with `phosphor restart`). Not always a real restart: a pull
-that only touched one tool's own module (say, `lib/fleet.py`) refreshes
-just the panes running that tool, in place, live -- everything else in the
-deck, and every other tab, is left alone. Anything shared (the layout
-generator, a shortcut zellij itself needs to reread, anything outside
-`lib/`) still gets a real `phosphor restart`, same as always -- that
-judgement call is conservative on purpose: `--full` skips it and always
-restarts, if you'd rather not think about it. What counts as changed is
-measured against the code the deck started with, not against what was on
-disk when the update began: code that landed some other way first (a
-`--no-restart` update, a `git pull` by hand, a commit in the clone the deck
-runs from) still gets the panes it touches refreshed, or the restart it
-needs. A deck started before this was recorded gets a real restart.
+missing, and gets the deck onto the new code. It restarts the deck only when
+it has to. Each change is judged the way `phosphor apply` judges it:
+
+- A tab whose layout changed reloads in place. A tab holding a shell, an
+  editor or an assistant asks first.
+- A change to zellij's options (`config.kdl`), the bars every tab shares,
+  the deck's own service, or how the session starts gets a real
+  `phosphor restart`, without asking, as before.
+- Code: a tool's pane that still runs an old copy of a changed file gets a
+  fresh one, in place (same as Alt-r, r). The web face's service
+  (`phosphor-web.service`) and glance's (`phosphor-glance.service`) restart
+  with systemctl; a browser reconnects by itself. A file under `share/`
+  counts for the tools that read it. A tool that keeps something on screen
+  (ask, shell, voice) is not swapped: the update names it, and Alt-r, r gives
+  it the new code.
+
+Each refreshed pane, each restarted service, and the reason the deck was or
+wasn't restarted get their own line. `--no-restart` leaves everything running
+on the old code, to do later with `phosphor restart`. `--full` skips the
+judgement and always restarts.
+
+What counts as changed is measured against the code the deck started with,
+not against what was on disk when the update began: code that landed some
+other way first (a `--no-restart` update, a `git pull` by hand, a commit in
+the clone the deck runs from) still gets refreshed. A deck started before
+this was recorded gets a real restart. A process started before this version
+has no record of what it loaded, so the first update after this one may
+refresh more tool panes than it needs. It still doesn't restart for them.
 
 A real restart only starts the new deck once the old one is proven gone:
 zellij no longer lists the session, its service has stopped, and none of its

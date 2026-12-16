@@ -14,18 +14,21 @@ the code they started with.
 
 Nothing of yours is touched: the profile, the notes and the fleet stay.
 
-When the pull only touched one tool's own module (lib/hotswap.py decides,
-conservatively -- see its own docs), only the panes running that tool get a
-fresh process, in place, live: no session restart. Anything else -- shared
-code, share/*, phosphor or install.sh itself -- still gets a real
-`phosphor restart`, same as always. `--full` skips the judgement call and
-always restarts, same as before hotswap existed.
+After the pull the new code's own update takes over (handover()): it
+runs the installer, then refresh() brings the running deck up to it
+without a restart when it can (#192): `phosphor apply`'s plan for what
+gen writes differently, then lib/hotswap.py for the processes that still
+run an old copy of a changed file. A real `phosphor restart` only when
+zellij itself must reread something. `--full` skips the judgement call and
+always restarts.
 """
 import json, os, shlex, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import *
 import deckconf, proc
-import hotswap
+import hotswap, time
+
+BEGAN = time.time()                         # when this update began (see refresh)
 
 # A copy has no .git: this file says which folder it came from, so a plain
 # `phosphor update` (and the version check) can go back there.
@@ -137,6 +140,8 @@ def main():
     a = [x for x in argv if not x.startswith("-")]
     restart = "--no-restart" not in argv
     full = "--full" in argv
+    if os.environ.get("PHOSPHOR_UPDATE_PULLED"):
+        return installed(restart, full)     # the code came in: this is the new one
     print()
     print(BLOOM + "  phosphor update" + RST + DIM + "   " + REPO + RST)
     if chan is not None:
@@ -163,26 +168,59 @@ def main():
         return 1
     if not ok:
         return 1
-    # the pull may have changed the modules this process already loaded: read them again, or a
-    # new version.py that needs a new deckconf function fails half way through the update
-    import importlib
+    # the rest is the new code's to do: the version just pulled decides what
+    # to refresh and how, not this process's copy of it from before the pull
+    handover([x for x in argv if x in ("--full", "--no-restart")])
+    # it didn't: go on here, with the modules this process loaded read again (a
+    # new version.py that needs a new deckconf function would fail half way)
+    import importlib, version
     importlib.reload(deckconf)
-    import version
     importlib.reload(version)
+    return installed(restart, full)
+
+
+def handover_cmd(flags):
+    """The new code's `phosphor update`, told the code is in (and when this
+    update began: a process younger than that runs the new code already)."""
+    return ([sys.executable, os.path.join(REPO, "phosphor"), "update"] + flags,
+            dict(os.environ, PHOSPHOR_UPDATE_PULLED=repr(BEGAN)))
+
+
+def handover(flags):
+    """Become the new code's update. Returns only if that couldn't start."""
+    argv, env = handover_cmd(flags)
+    try:
+        os.execve(argv[0], argv, env)
+    except OSError:
+        pass
+
+
+def installed(restart, full):
+    """After the code came in: run the installer, then bring the running deck
+    up to it (refresh(), or a real restart)."""
+    import version
     version.forget()
+    # update's own judgement needs gen's files before and after: apply runs gen
+    gen_later = restart and not full and deckconf.load()[0] is not None
     inst = os.path.join(REPO, "install.sh")
     if os.path.exists(inst):
         # the installer is idempotent: it only fetches what's missing
-        r = subprocess.run(["sh", inst], env=dict(os.environ, PHOSPHOR_NO_WIZARD="1", PHOSPHOR_DEST=REPO))
+        env = dict(os.environ, PHOSPHOR_NO_WIZARD="1", PHOSPHOR_DEST=REPO)
+        env.pop("PHOSPHOR_UPDATE_PULLED", None)
+        if gen_later:
+            env["PHOSPHOR_NO_GEN"] = "1"
+        r = subprocess.run(["sh", inst], env=env)
         if r.returncode != 0:
             # a half-done install is no base to restart the deck on: the panes keep the old code
             print(row(BAD, "install", "failed (exit %d)" % r.returncode, note="the deck wasn't touched"))
             return 1
-    # (install.sh regenerates from the profile: layouts, units, rclone.conf)
     offer_migrate()
     if restart:
         print()
         if refresh(full):
+            if gen_later:                   # a real restart starts from gen's files: write them first
+                subprocess.run([sys.executable, os.path.join(REPO, "phosphor"), "gen"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             # unattended updates need to know: a restart that stopped short
             # (old deck not fully down, a missing pane) fails the update too
             rc = subprocess.run([sys.executable, os.path.join(REPO, "phosphor"), "restart"]).returncode
@@ -216,14 +254,21 @@ def offer_migrate():
 
 
 def refresh(full):
-    """Hot-swap the panes an update actually affects, live, instead of a
-    real restart -- or decide a real restart is still needed. What changed
-    is measured against the code each session started with (hotswap's
-    record), not against the disk when this update began: on a dev clone
-    the deck runs from, the commits are on disk long before the pull. Always
-    prints what it did (or why not); returns True when a restart is
-    still needed (--full, hotswap declined, or it hit something
-    unexpected -- never silently skips the restart on a surprise)."""
+    """Bring the running deck up to the new code without a restart when it
+    can (#192), or say a real restart is needed: returns True then (--full,
+    no record of the code the deck started with, something unexpected:
+    never a silent skip of the restart on a surprise).
+
+    1. what gen writes differently: `phosphor apply`'s plan (a changed tab
+       layout reloads that tab; config.kdl's options, the bars, the deck's
+       unit, how the session starts: its restart, without asking: an update
+       restarts when it must).
+    2. the code: each process that still runs an old copy of a changed file
+       gets a fresh one (lib/hotswap.py): a deck tool's pane in place, the
+       web face's or glance's unit with systemctl. What changed is measured
+       against the code each session started with (hotswap's record), not
+       the disk when this update began: on a dev clone the deck runs from,
+       the commits are on disk long before the pull."""
     if full:
         return True
     import kinds
@@ -233,30 +278,52 @@ def refresh(full):
     if base is None:
         print(row(WARN, "hotswap", "skipped", note="no record of the code the deck started with"))
         return True
-    swapped, done = [], []
+    if prof is not None:
+        import apply
+        res = {}
+        try:
+            apply.run([], restart_ok=True, result=res)
+        except Exception as e:
+            print(row(WARN, "apply", "stopped", note="unexpected: %s" % str(e)[:60]))
+            return True
+        if res.get("restarted"):
+            return False                  # every pane is new: nothing left to refresh
+    print("\n" + rule("code"))
+    since = float(os.environ.get("PHOSPHOR_UPDATE_PULLED") or BEGAN)
+    now = hotswap.snapshot()
+    swapped, kept, done = [], [], []
     # the deck's own session, then any kind of screen's (deck-phone...) that's up
     for s in [session] + kinds.all_sessions(prof):
-        now = hotswap.snapshot()
         try:
-            got, reason = hotswap.apply(s, hotswap.baseline(s) or base, now)
+            got = hotswap.apply(s, hotswap.baseline(s) or base, now, since)
         except Exception as e:
             print(row(WARN, "hotswap", "skipped", note="unexpected: %s" % str(e)[:60]))
             return True
-        if reason:
-            print(row(WARN, "hotswap", "skipped", note=reason))
-            return True
-        swapped += got or []
-        done.append((s, now))
-    for s, now in done:                     # their panes run this code now
+        swapped += [(s, x) for x in got["swapped"]]
+        kept += [(s, x) for x in got["kept"]]
+        done.append(s)
+    try:
+        units = hotswap.apply_units(base, now, since)
+    except Exception as e:
+        units = []
+        print(row(WARN, "units", "not checked", note="unexpected: %s" % str(e)[:60]))
+    for s in done:                          # their panes run this code now
         try:
             hotswap.record(s, now)
         except OSError:
             pass
-    if swapped:
-        for pid, tool in swapped:
-            print(row(OK, "hotswap", tool, note="pane %d refreshed live, no restart" % pid))
+    where = lambda s: "" if s == session else " (%s)" % s
+    for s, (pid, tool, files) in swapped:
+        print(row(OK, tool or "pane", "refreshed in place%s" % where(s), note=hotswap.short(files)))
+    for s, (pid, tool, files) in kept:
+        print(row(WARN, tool or "pane", "keeps the old code%s" % where(s),
+                  note="it holds something: Alt-r, r gives it the new one"))
+    for unit, files, ok in units:
+        print(row(OK if ok else WARN, unit, "restarted" if ok else "didn't restart", note=hotswap.short(files)))
+    if not (swapped or kept or units):
+        print(row(OK, "code", "nothing runs an old copy", note="no restart needed"))
     else:
-        print(row(OK, "hotswap", "nothing to refresh", note="no restart needed"))
+        print(row(OK, "the deck", "not restarted", note="nothing zellij reads changed"))
     return False
 
 if __name__ == "__main__":

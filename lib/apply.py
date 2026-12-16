@@ -436,7 +436,10 @@ def ask(q, default, yes_all):
     import init
     return init.yes(q, default)
 
-def run(argv):
+def run(argv, restart_ok=False, result=None):
+    """restart_ok: a restart the plan needs goes ahead without asking
+    (`phosphor update`'s own); a tab that holds something still asks.
+    result: a dict to fill with what was done (act()'s)."""
     if argv[:1] == ["--later"]:
         return later(argv[1:])
     dry = "--dry-run" in argv or "-n" in argv
@@ -475,7 +478,9 @@ def run(argv):
         p = plan(old, new, changed, prof, {k: (o, gen.kind_kdl(prof, k, path)) for k, o in kold.items()}, conf)
         # its theme or graphs: in its session's environment, only a restart changes it
         p["screens"] = sorted(set(p["screens"]) | {kinds.session(prof, k) for k in kold if kinds.restyled(prof, k)})
-        res = act(sess, prof, p, dry, yes_all)
+        res = act(sess, prof, p, dry, yes_all, restart_ok)
+        if result is not None:
+            result.update(res)
     finally:
         sys.stdout = out
     if as_json:
@@ -484,7 +489,7 @@ def run(argv):
 
 VERB = {"reload": "reloaded in place", "close": "closed: not in the profile any more", "open": "opened"}
 
-def act(sess, prof, p, dry, yes_all):
+def act(sess, prof, p, dry, yes_all, restart_ok=False):
     """Does the plan, or as much of it as it may; says what it did: in the
     deck's session, then in each kind of screen's (#126)."""
     import kinds
@@ -512,7 +517,7 @@ def act(sess, prof, p, dry, yes_all):
         print(row(WARN, "restart", "needed for " + "; ".join(p["restart"])))
         if dry:
             return res
-        if ask("restart the deck now? every pane closes, every screen comes back by itself", False, yes_all):
+        if restart_ok or ask("restart the deck now? every pane closes, every screen comes back by itself", False, yes_all):
             # marked first: a session that starts after the mark has it all
             deckconf.mark_applied(restart=p["restart"], screens=later_kinds)
             res["restarted"] = subprocess.run([sys.executable, PHOSPHOR, "restart"]).returncode == 0

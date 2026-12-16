@@ -1,34 +1,39 @@
-"""phosphor hotswap - after `phosphor update` pulls new code, refresh just
-the panes whose own tool changed instead of restarting the whole deck.
+"""phosphor hotswap - after `phosphor update` brings new code, give a fresh
+process only to what runs the code that changed (#192), instead of
+restarting the whole deck.
 
-Every pane is already its own OS process, and Python only loads a module
-into the process that imported it: a pane running `phosphor fleet` keeps
-running the *old* lib/fleet.py in memory no matter what's on disk now, but
-a pane running btop never cared about lib/fleet.py in the first place. So
-"restart everything" is the safe default, not a requirement -- most of the
-time only one or two panes actually need a fresh process.
+Every pane is its own OS process, and Python only loads a module into the
+process that imported it: a pane running `phosphor fleet` keeps running the
+*old* lib/fleet.py in memory, but a pane running btop never loaded it. So
+for each process that runs phosphor code (a tool pane, the key bar, the web
+face's unit, glance's), its closure: the modules its entry imports, read
+with ast (lazy imports inside functions too), plus the dispatcher's own and
+`phosphor run`'s for a wrapped pane. A share/ file counts as a change to
+the modules that name it. A process gets a fresh one when its closure holds
+a changed file and it started before that file was written: a pane in place
+(lib/edit.py's own Alt-r "swap the program": `zellij action new-pane
+--in-place`, the pane's own argv), a unit with systemctl. A tool that keeps
+something on screen (ask, shell, voice) is named, never swapped.
 
-Conservative by design, and it stays that way on purpose (see classify()):
-anything that isn't a lib/*.py file nobody else in lib/ imports -- gen.py
-(writes config.kdl and the units; zellij itself needs a restart to reread
-its own config either way), deckconf.py/ui.py/run.py/tabs.py/dlog.py/
-hung.py (shared by enough of the deck that "which panes" stops being a
-narrow answer), anything under share/, phosphor or install.sh themselves --
-all of it falls back to a real `phosphor restart`. The only thing this
-module ever does to a live pane is exactly what lib/edit.py's own Alt-r
-"swap the program" (r) already does: `zellij action new-pane --in-place
---close-on-exit`, with that pane's own original argv, on that one pane.
+What zellij itself reads (config.kdl, the layouts, the deck's unit, how the
+session starts) isn't decided here: those are files gen writes, and
+`phosphor apply`'s plan says which of them need a restart. `phosphor
+update` runs it right before this.
 """
-import hashlib, json, os, re, signal, subprocess, sys, time
+import ast, hashlib, json, os, re, signal, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import REPO
 import deckconf, proc
 
 LIB = os.path.join(REPO, "lib")
 
-# Shared enough that a change here can reach panes this module has no way
-# to enumerate on its own -- always a real restart, never a guess.
-RESTART_TRIGGERS = {"gen", "deckconf", "ui", "run", "tabs", "dlog", "hung", "newtab"}
+# Every `phosphor CMD` loads these before it gets to CMD's own module.
+DISPATCH = {"deckconf", "cli", "stats", "dlog"}
+# Commands the dispatcher runs itself, not through cli.module().
+SPECIAL = {"deck": "session", "restart": "session", "up": "session", "down": "session",
+           "attach": "session", "screen": "phone", "setup": "deck_setup"}
+# deck tools that keep something of their own on screen: a swap would lose it
+KEEPS = {"ask", "shell", "voice"}
 
 
 def file_hash(path):
@@ -40,12 +45,13 @@ def file_hash(path):
 
 
 def snapshot():
-    """{relpath: hash} for every file that could matter to a running pane:
-    lib/*.py, share/*, phosphor, install.sh. Call before and after
-    `phosphor update` pulls, and diff with changed()."""
+    """{relpath: hash} for every file that could matter to a running
+    process: lib/*.py, share/*, phosphor, install.sh. Not __pycache__: a
+    .pyc Python rewrote is no change of code. Diff with changed()."""
     out = {}
     for base in (LIB, os.path.join(REPO, "share")):
-        for dirpath, _, files in os.walk(base):
+        for dirpath, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
             for f in files:
                 full = os.path.join(dirpath, f)
                 out[os.path.relpath(full, REPO)] = file_hash(full)
@@ -96,45 +102,175 @@ def changed(before, after):
 
 
 def module_of(relpath):
-    """"lib/fleet.py" -> "fleet". Anything else (share/*, phosphor,
-    install.sh, a non-.py file someone dropped in lib/) -> None, meaning
-    "never a leaf, always a restart trigger" to classify()."""
-    parts = relpath.split(os.sep)
+    """"lib/fleet.py" -> "fleet". Anything else -> None."""
+    parts = relpath.split("/")
     if len(parts) == 2 and parts[0] == "lib" and parts[1].endswith(".py"):
         return parts[1][:-3]
     return None
 
 
-def imported_elsewhere(name):
-    """True if some OTHER lib/*.py imports this module -- shared, not a
-    leaf: a change to it could reach panes this file alone can't name."""
-    pat = re.compile(r"\bimport\s+%s\b|\bfrom\s+%s\b" % (re.escape(name), re.escape(name)))
+_IMPORTS = {}
+
+def imports(name):
+    """The lib/ modules `name` imports, wherever in the file (a lazy import
+    inside a function counts: it loads when that code runs)."""
+    if name in _IMPORTS:
+        return _IMPORTS[name]
+    got = set()
+    try:
+        tree = ast.parse(open(os.path.join(LIB, name + ".py")).read())
+    except (OSError, SyntaxError, ValueError):
+        tree = None
+    for node in ast.walk(tree) if tree else ():
+        if isinstance(node, ast.Import):
+            got |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            got.add(node.module.split(".")[0])
+    got = {m for m in got if os.path.exists(os.path.join(LIB, m + ".py"))}
+    _IMPORTS[name] = got
+    return got
+
+
+def closure(names):
+    """`names` and everything they import, transitively."""
+    seen, todo = set(), [n for n in names if n]
+    while todo:
+        n = todo.pop()
+        if n in seen:
+            continue
+        seen.add(n)
+        todo.extend(imports(n) - seen)
+    return seen
+
+
+def entry(cmd):
+    """The lib/ module `phosphor CMD` runs, or None."""
+    if cmd in SPECIAL:
+        return SPECIAL[cmd]
+    try:
+        import cli
+        return cli.module(cmd)
+    except Exception:
+        return None
+
+
+def phosphor_cmds(argv):
+    """Every `phosphor CMD` in a command line, outer first: `phosphor run
+    ... -- phosphor fleet` is ["run", "fleet"], the key bar's `phosphor
+    bar` is ["bar"], a shell or btop is []. `python3 lib/X.py` is
+    [":X"] (a module started directly)."""
+    out = []
+    for i, a in enumerate(argv or []):
+        if os.path.basename(a) == "phosphor" and i + 1 < len(argv):
+            out.append(argv[i + 1])
+        elif a.endswith(".py") and os.path.basename(os.path.dirname(a)) == "lib":
+            out.append(":" + os.path.basename(a)[:-3])
+    return out
+
+
+def code_of(argv):
+    """The lib/ modules a process with this command line may run, read
+    from the code: its entry's imports, transitively, lazy ones too (more
+    than it really loaded). For a process with no record of its own
+    (lib/loaded.py), one that started before records existed. A command
+    line that isn't phosphor: set()."""
+    mods = set()
+    for c in phosphor_cmds(argv):
+        mods |= {c[1:]} if c.startswith(":") else DISPATCH | {entry(c)}
+    return closure(mods)
+
+
+_USERS = {}
+
+def users(relpath):
+    """The lib/ modules whose code reads this file: lib/X.py is X; a
+    share/ file, the modules that name it (its file name, or for
+    share/web/face.js the folder: `"share", "web"`). `phosphor` and
+    install.sh: nobody (the dispatcher's code is done once it has handed
+    over to a module; the installer runs and ends)."""
+    if relpath in _USERS:
+        return _USERS[relpath]
+    _USERS[relpath] = got = _users(relpath)
+    return got
+
+
+def _users(relpath):
+    m = module_of(relpath)
+    if m:
+        return {m}
+    parts = relpath.split("/")
+    if parts[0] != "share":
+        return set()
+    name = re.compile(r"(?<![\w.-])%s(?![\w])" % re.escape(parts[-1]))
+    folder = re.compile(r'"share",\s*"%s"|share\("%s/' % ((re.escape(parts[1]),) * 2)) if len(parts) > 2 else None
+    out = set()
     for f in os.listdir(LIB):
-        if not f.endswith(".py") or f[:-3] == name:
+        if not f.endswith(".py") or f[:-3] in ("hotswap", "loaded"):     # they only talk about them
             continue
         try:
             src = open(os.path.join(LIB, f)).read()
         except OSError:
             continue
-        if pat.search(src):
-            return True
-    return False
+        if name.search(src) or (folder and folder.search(src)):
+            out.add(f[:-3])
+    return out
 
 
-def classify(changed_paths):
-    """({tool names to refresh}, reason for a full restart or None). An
-    empty changed_paths is the trivially safe case: nothing to refresh."""
-    tools = set()
-    for p in changed_paths:
-        name = module_of(p)
-        if name is None:
-            return set(), "%s isn't a lib/ module of its own: needs a real restart" % p
-        if name in RESTART_TRIGGERS:
-            return set(), "%s.py is shared code, not one tool's own: needs a real restart" % name
-        if imported_elsewhere(name):
-            return set(), "%s.py is imported elsewhere too: needs a real restart" % name
-        tools.add(name)
-    return tools, None
+def why(diff, procs, since=None):
+    """The files a pane or unit runs an old copy of, or []. procs [(argv,
+    started, rec)], one per phosphor process in it; rec is lib/loaded.py's
+    record (or None). A lib/ module: one the process loaded whose file
+    isn't the one it loaded any more. A share/ file in `diff` (what changed
+    since the session started): read by a module it loaded. With no
+    record, what its entry may import stands in for what it loaded. A
+    process started after `since` (an epoch: when this update began) runs
+    the new code already."""
+    import loaded
+    out = []
+    for argv, start, rec in procs:
+        if since and start and start > since:
+            continue
+        if rec is None:
+            mods = code_of(argv)
+            files = [p for p in diff if users(p) & mods]
+        else:
+            mods = set(rec)
+            files = ["lib/%s.py" % m for m in loaded.stale(rec)] + \
+                    [p for p in diff if not module_of(p) and users(p) & mods]
+        out += [f for f in files if f not in out]
+    return out
+
+
+def tool_of(argv):
+    """The deck tool a pane shows: the last `phosphor CMD` past `run`."""
+    cmds = [c for c in phosphor_cmds(argv) if not c.startswith(":")]
+    rest = cmds[1:] if cmds[:1] == ["run"] else cmds
+    return rest[-1] if rest else (cmds[0] if cmds else None)
+
+
+def plan(diff, panes, units=(), since=None):
+    """What to refresh, from the files that changed and what runs now:
+    panes [(pane_id, argv, procs)], units [(unit, procs)] (procs, since:
+    see why()). {"swap": [(pane_id, tool, files)], "keep": [(pane_id, tool,
+    files)], "units": [(unit, files)]}: keep is a tool that holds something
+    on screen, named and left to the user (Alt-r, r)."""
+    out = {"swap": [], "keep": [], "units": []}
+    for pid, argv, procs in panes:
+        files = why(diff, procs, since)
+        if files:
+            tool = tool_of(argv)
+            out["keep" if tool in KEEPS else "swap"].append((pid, tool, files))
+    for unit, procs in units:
+        files = why(diff, procs, since)
+        if files:
+            out["units"].append((unit, files))
+    return out
+
+
+def short(files):
+    """"checks.py, face.js +2": what changed, in a few words."""
+    names = [os.path.basename(f) for f in files]
+    return ", ".join(names[:2]) + (" +%d" % (len(names) - 2) if len(names) > 2 else "")
 
 
 # ---- the live session: which panes run an affected tool, and swapping them --------
@@ -189,12 +325,42 @@ def tool_of_argv(argv):
     return None
 
 
+def started(pid):
+    """When a process started, as an epoch, or None."""
+    try:
+        ticks = int(open("/proc/%d/stat" % pid).read().rsplit(")", 1)[1].split()[19])
+        for line in open("/proc/stat"):
+            if line.startswith("btime "):
+                return int(line.split()[1]) + ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def cmdline(pid):
+    try:
+        return [a for a in open("/proc/%d/cmdline" % pid).read().split("\0") if a]
+    except OSError:
+        return []
+
+
+def phosphor_procs(pids):
+    """[(argv, started, loaded)] for the processes among `pids` that run
+    phosphor (a shell, ssh or btop among them don't)."""
+    import loaded
+    out = []
+    for pid in pids:
+        argv = cmdline(pid)
+        if phosphor_cmds(argv):
+            out.append((argv, started(pid), loaded.read(pid)))
+    return out
+
+
 def live_panes(session):
     """[(pane_id, argv)] for this session's real panes (not plugins,
     zellij's own UI), each with the argv it was actually started with."""
-    panes = proc.listing(session, "list-panes", "-a", "-j")
     out = []
-    for p in panes:
+    for p in proc.listing(session, "list-panes", "-a", "-j"):
         if p.get("is_plugin"):
             continue
         argv = argv_of(session, p["id"])
@@ -203,9 +369,46 @@ def live_panes(session):
     return out
 
 
-def affected_panes(session, tools):
-    """(pane_id, argv) for every live pane running one of `tools`."""
-    return [(pid, argv) for pid, argv in live_panes(session) if tool_of_argv(argv) in tools]
+def running(session):
+    """[(pane_id, argv, procs)] for this session's real panes."""
+    return [(pid, argv, phosphor_procs(pane_procs(session, pid))) for pid, argv in live_panes(session)]
+
+
+def unit_names():
+    """The user units gen writes that run phosphor code themselves."""
+    import webface, solaros
+    return [webface.UNIT, solaros.UNIT]
+
+
+def descendants(pid):
+    """pid and every process under it."""
+    kids = {}
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                kids.setdefault(int(open("/proc/%s/stat" % d).read().rsplit(")", 1)[1].split()[1]), []).append(int(d))
+            except (OSError, ValueError, IndexError):
+                continue
+    out, todo = [], [pid]
+    while todo:
+        p = todo.pop()
+        out.append(p)
+        todo.extend(kids.get(p, []))
+    return out
+
+
+def running_units():
+    """[(unit, procs)] for those of them that run now."""
+    out = []
+    for u in unit_names():
+        r = proc.run(["systemctl", "--user", "show", "-p", "MainPID", "--value", u], timeout=5)
+        try:
+            pid = int((r.stdout or "").strip() or 0)
+        except ValueError:
+            pid = 0
+        if pid > 0:
+            out.append((u, phosphor_procs(descendants(pid))))
+    return out
 
 
 def swap(session, pane_id, argv):
@@ -226,24 +429,32 @@ def swap(session, pane_id, argv):
             pass
 
 
-def apply(session, before, after):
-    """The whole thing, called once after `phosphor update` pulls: classify
-    what changed, and if it's leaf-only, swap every affected live pane in
-    place. Returns (swapped: [(pane_id, tool)], reason: str or None -- a
-    reason means nothing was touched and a real restart is still needed)."""
+def apply(session, before, after, since=None):
+    """Called once per session after `phosphor update`: swap every pane of
+    `session` that still runs a changed file. Returns {"swapped": [(pane_id,
+    tool, files)], "kept": [(pane_id, tool, files)]}: kept holds something
+    on screen and is left to the user."""
     diff = changed(before, after)
     if not diff:
-        return [], None
-    tools, reason = classify(diff)
-    if reason:
-        return [], reason
-    panes = affected_panes(session, tools)
-    swapped = []
-    for pid, argv in panes:
-        tool = tool_of_argv(argv)
-        swap(session, pid, argv)
-        swapped.append((pid, tool))
-    return swapped, None
+        return {"swapped": [], "kept": []}
+    import loaded
+    loaded.prune()
+    panes = running(session)
+    p = plan(diff, panes, since=since)
+    argv = {pid: a for pid, a, _ in panes}
+    for pid, _, _ in p["swap"]:
+        swap(session, pid, argv[pid])
+    return {"swapped": p["swap"], "kept": p["keep"]}
+
+
+def apply_units(before, after, since=None):
+    """The units that run a changed file, restarted: [(unit, files, ok)].
+    A browser on the web face reconnects by itself."""
+    diff = changed(before, after)
+    if not diff:
+        return []
+    return [(unit, files, proc.run(["systemctl", "--user", "restart", unit], timeout=30).returncode == 0)
+            for unit, files in plan(diff, [], running_units(), since)["units"]]
 
 
 if __name__ == "__main__":
@@ -252,5 +463,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--record":
         try:
             record(sys.argv[2])
+            import loaded
+            loaded.prune()              # what processes the old session ran left
         except OSError:
             pass
