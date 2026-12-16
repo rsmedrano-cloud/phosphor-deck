@@ -600,7 +600,7 @@ same programs as the terminal deck's `+` menu, and picking one writes a block
 here (a copy of the profile is kept as `deck.toml.bak` first). You can also
 write them by hand. They take the same keys as `[[tabs]]` (`name`, `split`,
 `panes` with the same pane keys). A name already in use gets a number
-(SHELL, SHELL2). A name the deck's own tabs use is left out.
+(SHELL, SHELL2). A name the deck's own tabs use is left out. The face's SEND TO TERMINAL › moves one of these blocks into `[[tabs]]`, after asking.
 
     [[screens.web.extra]]
     name  = "LAZYGIT"

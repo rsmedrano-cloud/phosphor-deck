@@ -31,7 +31,9 @@ by hand in the terminal deck, but not in the profile, doesn't show here. A
 profile tab the running deck doesn't have yet says so; `phosphor apply` brings it.
 With a login that may type, `+ ADD A TAB` at the end of the list adds a tab
 only the web has: it lives in `[[screens.web.extra]]` in your profile, and
-the terminal deck never shows it (see profile, `[screens.web]`). What you type
+the terminal deck never shows it (see profile, `[screens.web]`). SEND TO
+TERMINAL › in its top strip moves it there: it asks first, then the tab goes
+into the deck's `[[tabs]]`, as written. What you type
 goes only to that pane: no other screen moves, and no tab changes focus, even
 in a tab no screen has open.
 
@@ -160,7 +162,7 @@ in a tab no screen has open.
 - **The "RAW PANE ›" door.** Every tab the web draws itself (the cards, the
   DECK's panel, the notebook, btop's place) has it at the right of the tab's title. It opens that tab's real
   pane as a terminal shows it, and typing works as in a live tab (a login may
-  type). It sends nothing to the terminal deck. "‹ DRAWN" goes back. The address is
+  type). It sends nothing to the terminal deck (SEND TO TERMINAL › does, for a tab only the web has). "‹ DRAWN" goes back. The address is
   `#NAME/terminal`, so the browser's Back works on a phone. A tab with a live
   terminal already is its terminal.
 - A pane's text follows it about once a second, in a tab no screen has open

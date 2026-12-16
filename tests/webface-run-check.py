@@ -206,12 +206,15 @@ try:
         import threading
         got = {}                           # watched while it ends, as the console does
         th = threading.Thread(target=lambda: got.update(t=sse(FACEP, "/face/api/run/" + rid, cookie,
-                                                               lambda b: "event: gone" in b, secs=20)))
+                                                               lambda b: "event: gone" in b, secs=30)))
         th.start(); time.sleep(1.5)
-        for _ in range(3):                 # help's pager, then the DECK's "any key"
+        end = time.time() + 25
+        while th.is_alive() and time.time() < end:
+            # help's pager, then the DECK's "any key": a q until it ends, not three blind
+            # ones (under check.sh's load they came before the pager was up and it stayed)
             req(FACEP, "POST", "/face/api/run/%s/keys" % rid, json.dumps({"text": "q", "keys": []}).encode(),
                 dict(face, **{"X-Phosphor-Face": "type"}))
-            time.sleep(1)
+            th.join(1)
         th.join()
         need("the stream says it ended", "event: gone" in got.get("t", ""), got.get("t", "")[-400:])
         time.sleep(1)

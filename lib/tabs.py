@@ -26,23 +26,8 @@ INV = "\x1b[7m"
 
 # ── the profile as text ───────────────────────────────────────
 def spans(text):
-    """[(name, first line, line after its content)] of every [[tabs]] block.
-    A block ends at its last line with content: comments and blank lines
-    before the next section belong to what follows."""
-    lines, out, i = text.split("\n"), [], 0
-    while i < len(lines):
-        if deckconf.header(lines[i]) != "[[tabs]]":
-            i += 1; continue
-        j = i + 1
-        while j < len(lines) and not lines[j].lstrip().startswith("["):
-            j += 1
-        end = j
-        while end > i + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")):
-            end -= 1
-        m = re.search(r'^\s*name\s*=\s*"([^"]*)"', "\n".join(lines[i:end]), re.M)
-        out.append((m.group(1) if m else "", i, end))
-        i = j
-    return out
+    """[(name, first line, line after its content)] of every [[tabs]] block."""
+    return deckconf.spans(text, "[[tabs]]")
 
 def remove_text(text, name):
     lines = text.split("\n")

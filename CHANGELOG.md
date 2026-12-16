@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.24 — web face: send a web-only tab to the terminal deck
+
+- **A tab only the web has can move to the terminal deck (#180).** With a login that may type, its tab shows "SEND TO TERMINAL ›" next to "RAW PANE ›". After a confirm, the tab moves from `[screens.web]` into your deck's tabs in the profile (a copy is kept as `deck.toml.bak`). It opens in the terminal deck once the deck takes the change, in the same folder. What ran in it starts again there; a shell's or an assistant's session doesn't move. A name the terminal deck already has is refused.
+
 ## 2.9.23 — the web face's + adds a tab only the web has
 
 - **The web face can add a tab only the web has (#181).** With a login that may type, the tab list ends in "+ ADD A TAB". It offers the same programs as the terminal deck's + menu (shells, assistants, your apps, the deck's tools). The tab goes into your profile under `[screens.web]`, not among the deck's tabs, and the terminal deck never shows it. Its programs keep their state between visits, like a terminal tab. A read-only login doesn't see the +.

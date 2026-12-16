@@ -19,6 +19,12 @@ the ones it started:
 - its pane streams and takes keys at /face/api/web/NAME/pane/ID; a pane
   that isn't one of its own is refused. The deck's own tabs never move.
 - its block out of the profile: its session goes.
+- SEND TO TERMINAL (#180): POST /face/api/tabs/send moves its block into
+  [[tabs]] as written (a .bak first; refused for a watcher, a name the
+  terminal has, one that isn't there), runs a real `phosphor apply`
+  (systemctl stubbed, no bus): its web session goes, and with nobody
+  attached the deck's tabs don't move. The profile edit is checked
+  without zellij too (comments go along, after the last [[tabs]]).
 Needs zellij with web support; without it, it says so and passes.
 """
 import http.client, json, os, re, signal, socket, subprocess, sys, time
@@ -53,6 +59,58 @@ lay = webtabs.layout({"name": "NEW", "panes": [{"cmd": "sleep", "args": ["9"]}]}
 need("its session's layout is the tab alone: no tab bar, no key bar",
      "sleep" in lay and "tab-bar" not in lay and '"bar"' not in lay, lay)
 need("a session name is the deck's, -web-, the tab's", webtabs.session_of("deck", "LAZY GIT") == "deck-web-lazy-git")
+
+# send to terminal (#180): the block moves as written, after the last [[tabs]]
+import tempfile
+tmp = tempfile.mkdtemp(prefix="wtsend-")
+pp = os.path.join(tmp, "deck.toml")
+SRC = """[deck]
+session = "x"
+
+[[tabs]]
+name  = "SYS"
+panes = [ {} ]
+
+[[tabs]]
+name  = "LOGS"
+panes = [ { cmd = "sleep", args = ["1"] } ]
+
+[screens.web]
+crt = true
+
+[[screens.web.extra]]
+name  = "LAZY"
+# the web's lazygit
+panes = [ { cmd = "lazygit", cwd = "~/src" } ]
+
+[[screens.web.extra]]
+name  = "SYS"
+panes = [ {} ]
+"""
+open(pp, "w").write(SRC)
+need("a name the terminal deck has is refused", webtabs.send("SYS", pp) == "the terminal deck already has SYS")
+need("so is a web-only tab that isn't there", "no web-only tab" in (webtabs.send("NOPE", pp) or ""))
+need("refusals write nothing", open(pp).read() == SRC and not os.path.exists(pp + ".bak"))
+why = webtabs.send("LAZY", pp)
+got = open(pp).read()
+moved = deckconf.tomllib.loads(got)
+need("sent: a terminal tab now, last of them, the web's no more",
+     why is None and [t["name"] for t in moved["tabs"]] == ["SYS", "LOGS", "LAZY"]
+     and [t["name"] for t in moved["screens"]["web"]["extra"]] == ["SYS"]
+     and moved["tabs"][2]["panes"][0] == {"cmd": "lazygit", "cwd": "~/src"}, (why, got))
+need("its comment went with it, before [screens.web]",
+     got.index("# the web's lazygit") < got.index("[screens.web]") and got.count("# the web's lazygit") == 1, got)
+need("the profile kept a .bak first", open(pp + ".bak").read() == SRC)
+open(pp, "w").write('[deck]\nsession = "x"\n\n[[screens.web.extra]]\nname = "ONE"\npanes = [ {} ]\n')
+need("with no [[tabs]] yet, it goes at the end",
+     webtabs.send("ONE", pp) is None and [t["name"] for t in deckconf.tomllib.loads(open(pp).read())["tabs"]] == ["ONE"],
+     open(pp).read())
+need("what apply did, in a line",
+     webtabs.applied({"ok": True, "opened": ["A"], "pending": {}}, "A") == "opened in the terminal deck"
+     and "screen is attached" in webtabs.applied({"ok": True, "opened": [], "pending": {"tabs": ["A"]}}, "A")
+     and "phosphor apply" in webtabs.applied(None, "A")
+     and "restart is pending" in webtabs.applied({"ok": True, "opened": ["A"], "pending": {"restart": ["x"]}}, "A")
+     and "with the restart" in webtabs.applied({"ok": True, "opened": [], "pending": {"restart": ["x"], "tabs": []}}, "A"))
 
 Z = zellij()
 if not Z or "--create-token" not in subprocess.run([Z, "web", "--help"], capture_output=True, text=True).stdout:
@@ -177,7 +235,10 @@ def tab_in(cookie, name, secs=30, pane=True):
 signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
 try:
     with Probe(PROFILE, session=SESS) as z:
-        env = dict(z.env, PHOSPHOR_WEB_NO_SCOPE="1")    # a test's sessions stay out of systemd
+        env = dict(z.env, PHOSPHOR_WEB_NO_SCOPE="1",     # a test's sessions stay out of systemd
+                   DBUS_SESSION_BUS_ADDRESS="unix:path=" + os.path.join(z.home, "run", "no-bus"))
+        stub = os.path.join(z.home, ".local/bin/systemctl")  # send runs a real apply: no unit of the live deck moves
+        open(stub, "w").write("#!/bin/sh\nexit 0\n"); os.chmod(stub, 0o755)
         prof_path = env["PHOSPHOR_PROFILE"]
         bg_session(env, SESS + "-web-ghost", z.home)    # one no tab wants: the face ends it
         bg_session(env, "bystander-web-x", z.home)      # not the deck's: never touched
@@ -271,6 +332,34 @@ try:
              and not has(env, SESS + "-web-shell2", False, 30), sessions(env))
         need("the other web-only tabs stay", has(env, SESS + "-web-shell") and has(env, SESS + "-web-nap"), sessions(env))
         need("the deck's own tabs never moved", tabs(env) == before, (before, tabs(env)))
+
+        # SEND TO TERMINAL (#180): SHELL into [[tabs]], applied; nobody attached, so it waits
+        send = lambda body, h=face: req(FACEP, "POST", "/face/api/tabs/send", json.dumps(body).encode(), h, timeout=150)
+        need("send wants a login that may type", send({"name": "SHELL"}, dict(face, Cookie=watcher))[0] == 403
+             and send({"name": "SHELL"}, dict(face, **{"X-Phosphor-Face": ""}))[0] == 403)
+        need("a tab the terminal deck has: says so", send({"name": "WAIT"})[0] == 409)
+        need("a web-only tab that isn't there: refused", send({"name": "NOSUCH"})[0] == 404 and send({})[0] == 400)
+        st, body, _ = send({"name": "SHELL"})
+        said = (json.loads(body) if st == 200 else {}).get("said", "")
+        # nobody's attached here; and the probe's zellij config isn't the one gen writes, so apply
+        # may find a restart due first: either way the tab waits, and the reply says for what
+        need("sent and applied: it waits for a screen, or for the restart", st == 200
+             and ("screen is attached" in said or "with the restart" in said), (st, body[:300]))
+        text = open(prof_path).read()
+        new = deckconf.tomllib.loads(text)
+        need("a terminal tab now, the web's no more", [t["name"] for t in new["tabs"]] == ["WAIT", "SHELL"]
+             and [t["name"] for t in new["screens"]["web"]["extra"]] == ["NAP"], text[-400:])
+        need("its web session went", not has(env, SESS + "-web-shell", False, 20), sessions(env))
+        def still_web(secs=30):
+            end = time.time() + secs
+            while True:
+                w = (next((t for t in state(cookie).get("tabs", []) if t["name"] == "SHELL"), None) or {}).get("web")
+                if not w or time.time() >= end:
+                    return w
+                time.sleep(1)
+        need("the face lists it no more as web", not still_web())
+        need("no screen attached: the deck's tabs didn't move", tabs(env) == before, (before, tabs(env)))
+        need("sent twice: says the terminal has it", send({"name": "SHELL"})[0] == 409)
 finally:
     stop_all()
     try:                                   # the sessions this test made, in its own socket dir

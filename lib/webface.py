@@ -689,7 +689,7 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 typing = re.match(r"^/face/api/pane/(\d+)/keys$", path)
                 run = re.match(r"^/face/api/run(?:/([0-9a-f]{8})(?:/(keys|stop))?)?$", path)
                 wpane = re.match(r"^/face/api/web/([a-z0-9-]+)/pane/(\d+)(/keys)?$", path)
-                posts = typing or path in ("/face/api/upload", "/face/api/tabs") \
+                posts = typing or path in ("/face/api/upload", "/face/api/tabs", "/face/api/tabs/send") \
                     or (run and (not run.group(1) or run.group(2))) or (wpane and wpane.group(3))
                 if self.command != ("POST" if posts else "GET") and not (self.command == "HEAD" and not posts):
                     return self.send(405, '{"error":"not that way"}')
@@ -704,6 +704,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     return self.pane(int(wpane.group(2)), wpane.group(1))
                 if path == "/face/api/tabs":
                     return self.tab_add()
+                if path == "/face/api/tabs/send":
+                    return self.tab_send()
                 if path == "/face/api/catalog":
                     import webtabs
                     return self.send(200, json.dumps({"entries": webtabs.catalog(deck.prof if deck.prof is not None
@@ -1009,6 +1011,39 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 return self.send(400 if why.startswith("no such") else 409, json.dumps({"error": why}))
             wtabs.sync()                            # its session now; the next look (TICK) lists it
             return self.send(200, json.dumps({"name": name}))
+
+        def tab_send(self):
+            """SEND TO TERMINAL in the face (#180): a web-only tab moved into
+            the terminal deck's [[tabs]] (deck.toml.bak first), then
+            `phosphor apply`, which opens it there when a screen is attached
+            and, asking nobody, restarts nothing and reloads nothing that
+            keeps something. Its web session goes with its block."""
+            m = self.asked("tab")
+            if m is None:
+                return
+            name = m.get("name")
+            if not isinstance(name, str) or not name:
+                return self.send(400, '{"error":"a web-only tab\'s name"}')
+            import webtabs
+            prof = deckconf.load()[0]
+            if prof is None:
+                return self.send(409, json.dumps({"error": "the profile doesn't parse: fix it first"}))
+            if name in {t.get("name") for t in deckconf.effective_tabs(prof)}:
+                return self.send(409, json.dumps({"error": "the terminal deck already has %s" % name}))
+            if not any(t["name"] == name for t in webtabs.listing(prof)):
+                return self.send(404, json.dumps({"error": "no web-only tab named %s" % name}))
+            why = webtabs.send(name)
+            if why:
+                return self.send(409, json.dumps({"error": why}))
+            wtabs.sync()                            # its web session goes now
+            res = None
+            try:
+                out = subprocess.run([sys.executable, os.path.join(REPO, "phosphor"), "apply", "--json"],
+                                     stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120).stdout
+                res = json.loads(out.strip().splitlines()[-1])
+            except (subprocess.TimeoutExpired, ValueError, IndexError, OSError):
+                pass
+            return self.send(200, json.dumps({"name": name, "said": webtabs.applied(res, name)}))
 
         def run_stop(self, rid):
             if self.asked("run") is None:

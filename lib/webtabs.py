@@ -101,6 +101,67 @@ def add(prof, label, note, p=None):
     return (None, err) if err else (name, None)
 
 
+# ── sending one to the terminal deck (#180) ───────────────────
+def send(name, p=None):
+    """The web-only tab NAME into the terminal deck: its block moved as
+    written (its comments too), [[screens.web.extra]] becoming [[tabs]],
+    after the last [[tabs]] block (deck.toml.bak first). Its web session
+    goes with the block (the Keeper); the caller applies. None, or why not."""
+    p = p or deckconf.path()
+    if deckconf.example() or not os.path.exists(p):
+        return "there's no profile yet: phosphor init"
+    text = open(p).read()
+    try:
+        now = deckconf.tomllib.loads(text)
+    except Exception:
+        return "the profile doesn't parse: fix it first"
+    if name in {t.get("name") for t in deckconf.effective_tabs(now)}:
+        return "the terminal deck already has %s" % name
+    hit = [s for s in deckconf.spans(text, "[[screens.web.extra]]") if s[0] == name]
+    if not hit:
+        return "no web-only tab named %s" % name
+    _, i, end = hit[0]
+    lines = text.split("\n")
+    body = ["[[tabs]]"] + lines[i + 1:end]
+    if end < len(lines) and not lines[end].strip():
+        end += 1                             # and the blank line after it
+    rest = lines[:i] + lines[end:]
+    last = deckconf.spans("\n".join(rest), "[[tabs]]")
+    if last:
+        at = last[-1][2]
+        rest = rest[:at] + [""] + body + rest[at:]
+    else:
+        while rest and not rest[-1].strip():
+            rest.pop()
+        rest += [""] + body + [""]
+    new = "\n".join(rest)
+
+    def ok(pr):
+        w = (pr.get("screens") or {}).get("web") or {}
+        return any(t.get("name") == name for t in pr.get("tabs", [])) and \
+            not any(isinstance(t, dict) and t.get("name") == name for t in (w.get("extra") or []))
+    return deckconf.write_profile(new, ok, expect=text, p=p)
+
+
+def applied(res, name):
+    """What `phosphor apply --json` did about the sent tab, in a line."""
+    if not res or not res.get("ok"):
+        return "in the terminal deck's profile; apply didn't go through: phosphor apply"
+    pend = res.get("pending") or {}
+    if name in (res.get("opened") or []):
+        said = "opened in the terminal deck"
+    elif name in (pend.get("tabs") or []):
+        said = "in the terminal deck's profile: it opens once a screen is attached (f in the DECK tab)"
+    elif pend.get("restart"):            # apply stops before the tabs when a restart is due
+        return "in the terminal deck's profile: it opens with the restart the deck is waiting for " \
+               "(%s; f in the DECK tab)" % "; ".join(pend["restart"])[:120]
+    else:
+        said = "in the terminal deck's profile: it opens when the deck starts"
+    if pend.get("restart"):
+        said += "; a restart is pending for other changes: phosphor apply"
+    return said
+
+
 # ── their sessions ────────────────────────────────────────────
 def layout(tab, prof):
     """One tab, nothing around it: no tab bar, no key bar."""

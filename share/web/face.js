@@ -47,6 +47,7 @@
     localStorage.setItem("phosphor-crt", on ? "on" : "off");
     if (state) applyLook(state.look);
   });
+  $("send").addEventListener("click", () => sendTab());
   if (!document.fonts || !document.fonts.check("16px PhosphorVT")) {
     document.fonts && document.fonts.ready.then(() => {
       document.body.classList.toggle("nofont", !document.fonts.check("16px PhosphorVT"));
@@ -312,6 +313,26 @@
     d.addEventListener("cancel", (e) => { e.preventDefault(); end(); });
     document.body.append(d); d.showModal();
     (ul.querySelector("button") || shut).focus();
+  }
+
+  // ── SEND TO TERMINAL: a web-only tab into the terminal deck's tabs
+  // (#180). The brain moves its block in the profile and applies. ──
+  async function sendTab() {
+    const cur = current();
+    if (!cur || !cur.web || !canType) return;
+    if (!await ask("Send " + cur.name + " to the terminal deck? It moves into the terminal's tabs in the profile "
+                   + "(deck.toml.bak first) and leaves the web's own. What runs in it starts again there, "
+                   + "in the same folder: a shell's or an assistant's session stays behind.", "SEND")) return;
+    let m = {};
+    try {
+      const r = await fetch("/face/api/tabs/send", {method: "POST", credentials: "same-origin",
+        headers: {"Content-Type": "application/json", "X-Phosphor-Face": "tab"},
+        body: JSON.stringify({name: cur.name})});
+      if (r.status === 401) { out(); return; }
+      try { m = await r.json(); } catch (_) { /* not JSON */ }
+      if (!r.ok) { await ask(m.error || "the deck said " + r.status, "OK"); return; }
+    } catch (_) { await ask("the deck isn't answering", "OK"); return; }
+    await ask(cur.name + ": " + (m.said || "sent"), "OK");
   }
 
   let consoleOpen = null;
@@ -1135,8 +1156,9 @@
     refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
     stopSys(); stopFiles();
-    if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = true; return; }
+    if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = $("send").hidden = true; return; }
     const low = drawn(cur) && terminal();
+    $("send").hidden = !(cur.web && canType);   // a web-only tab can go to the terminal deck (#180)
     const dn = $("down");     // every tab the web draws has a door down to its real pane, and back
     dn.hidden = !drawn(cur);
     dn.textContent = low ? "‹ DRAWN" : "RAW PANE ›";

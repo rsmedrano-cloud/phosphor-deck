@@ -91,7 +91,9 @@ body.paper .dot { box-shadow: none; }
 #strip h2 { margin: 0; font-size: 1.4em; font-weight: 400; letter-spacing: .12em; color: var(--ph); text-shadow: var(--glow-big); }
 #tab-where { overflow: hidden; text-overflow: ellipsis; }
 #down { margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; letter-spacing: .12em; }
-#down[hidden] { display: none; }
+#down[hidden], #send[hidden] { display: none; }
+#send { margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; letter-spacing: .12em; }
+#send:not([hidden]) + #down { margin-left: 0; }
 #back { display: none; min-height: 40px; padding: 8px 10px 8px 0; text-decoration: none; }
 #view { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 24px; display: flex; flex-direction: column; gap: 18px; }
 
