@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.27 — shell and ssh panes come back to their folder and assistant
+
+- **A shell or ssh pane comes back where it was (#193).** After a restart, a crash, a reboot or a dropped ssh link, a tab's shell and ssh panes open in the folder you had `cd`'d into. If an assistant was running in the foreground (claude, agy, gemini, aider), it starts again with its resume flag and the flags it was started with, so the conversation picks up. A typed prompt is left out. The processes themselves still end: the scrollback of a remote shell doesn't come back. Nothing is installed on your hosts, and a host without /proc or base64 (macOS, for one) gets its plain login shell as before. Command panes, like a workspace's assistant, are unchanged. An ssh pane now runs a command on the host, so its motd and "Last login" line no longer show.
+
 ## 2.9.26 — update restarts only when it must
 
 - **`phosphor update` restarts the deck only when it has to (#192).** Before, almost every update restarted the whole deck, and every shell, assistant and ssh session started over. Now a tab whose layout changed reloads in place (a tab with a shell, an editor or an assistant asks first), and a tool with old code gets a fresh pane. The web face and glance restart their own service. A real restart happens only when zellij's config, the bars every tab shares, the deck's own service or how the session starts changed, and it still happens without asking. `--full` always restarts.

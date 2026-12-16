@@ -208,14 +208,18 @@ def launch(name, argv, spec, keep):
         tid = my_tab_id()
         if tid is not None: zj("rename-tab-by-id", tid, name)
         else: zj("rename-tab", name)
+    spot = None
     if keep:
         err, kept = keep_tab(name, spec)
         print(("  " + WARN + " not kept: " + err) if err else ("  " + OK + " kept in your profile as " + kept))
         if not err and "dash" in spec:
             argv = argv + ["--tab", kept]     # what it adds or takes away from now on is kept too
+        if not err:
+            spot = kept + ".0"      # a shell or ssh: noted from now on, as gen will lay it out (place.py)
     # through `phosphor run`: when it ends, the tab asks before closing
     opts = ["--name", name] + (["--reconnect"] if argv[0] == "ssh" else []) \
-        + (["--wait", "1"] if spec.get("needs_size") else []) + (["--alt"] if spec.get("alt") else [])
+        + (["--wait", "1"] if spec.get("needs_size") else []) + (["--alt"] if spec.get("alt") else []) \
+        + (["--place", spot] if spot else [])
     os.execv(sys.executable, [sys.executable, PHOSPHOR, "run"] + opts + ["--"] + argv)
 
 # What `/` in the + menu searches, in this order when two match as well.

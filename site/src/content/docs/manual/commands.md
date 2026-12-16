@@ -549,8 +549,10 @@ sidebar:
   blocks and the colors of your theme (`phosphor adjutant --face NAME`). Warm bright spots (amber
   lights) become their own layer that pulses and turns red on an alert; `--closed` is the same picture
   with the eyes shut, for the blink. The adjutant's own face is one of these.
-- `phosphor run [--name N] [--reconnect] [--wait S] [--alt] -- CMD` — the watcher every pane uses:
+- `phosphor run [--name N] [--reconnect] [--wait S] [--alt] [--place KEY] -- CMD` — the watcher every pane uses:
   a crash, a hang or a non-zero exit goes into the deck's log; `l` on an "ended" pane reads it back.
+  `--place KEY` (internal, gen adds it to shell and ssh panes as `TAB.N`) notes the pane's folder and
+  foreground assistant, so a restart brings them back there.
   `--reconnect` (ssh panes) retries a dropped link (ssh's own exit 255) starting at 3s, doubling
   up to a 60s cap while it stays down, back to 3s once a connection actually holds for 30s or
   more -- a real outage doesn't get hammered every 3s for hours.

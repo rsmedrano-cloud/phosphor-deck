@@ -303,6 +303,21 @@ def focused(z, seen):
     except (ValueError, IndexError, KeyError, TypeError):   # another action's answer (#122)
         pass
 
+def steady(procs):
+    """Without what a shell pane's note loop runs every few seconds (its
+    sleep, readlink, tr: place.py, #193): new pids each time, nothing
+    reloaded. The loop itself, `/bin/sh -c K=...`, keeps its pid."""
+    def stat(p):
+        try: return open("/proc/%d/stat" % p).read().rsplit(")", 1)[1].split()
+        except OSError: return None
+    loops = set()
+    for p in procs:
+        try: argv = open("/proc/%d/cmdline" % p, "rb").read().split(b"\0")
+        except OSError: continue
+        if argv[1:2] == [b"-c"] and argv[2:3] and argv[2].startswith(b"K="):
+            loops.add(p)
+    return [p for p in procs if (stat(p) or [None, None])[1] not in {str(l) for l in loops}]
+
 def pids(z, sess=None):
     """{tab name: sorted pids of its panes}, in the probe's session or another of it."""
     import hotswap
@@ -320,7 +335,7 @@ def pids(z, sess=None):
             if not ps: z.pump(0.3)
         out = {}
         for p in ps:
-            out.setdefault(p["tab_name"], []).extend(hotswap.pane_procs(sess, p["id"]))
+            out.setdefault(p["tab_name"], []).extend(steady(hotswap.pane_procs(sess, p["id"])))
         return {k: sorted(v) for k, v in out.items()}
     finally:
         os.environ.clear(); os.environ.update(env)

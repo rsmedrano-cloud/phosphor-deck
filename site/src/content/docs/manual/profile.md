@@ -175,6 +175,11 @@ and `panes`, a list of pane specs:
 
 Every program runs through `phosphor run` (see keys).
 
+A shell pane (no `cmd`) or an `ssh` pane of a named tab comes back after a
+restart in the folder you had `cd`'d into, and with the assistant that was
+running in it started again with its resume flag. The processes don't
+survive; the conversation does. Command panes (`cmd`) are unchanged.
+
 A dashboard pane is `phosphor dash` with those cards: a box each, filling
 the pane, with a command's live value, its first entries, the command
 itself, and a tap that zooms the pane and runs it (the toggles flip, the

@@ -109,11 +109,12 @@ def pane_kdl(spec, ctx, ind):
         tgt = ctx.expand(spec["ssh"])
         tgt = tgt[0] if tgt else "localhost"
         return run_pane(pad, sz, ["ssh", "-t", tgt], extra, name=tgt.split("@")[-1].upper(),
-                        reconnect=spec.get("reconnect", True))
+                        reconnect=spec.get("reconnect", True), place=next_place(ctx))
 
     cmd = spec.get("cmd", "")
     if not cmd:
-        return run_pane(pad, sz, [deckconf.shell(ctx.prof), "-l"], extra, name="SHELL")
+        return run_pane(pad, sz, [deckconf.shell(ctx.prof), "-l"], extra, name="SHELL",
+                        place=next_place(ctx))
     parts = cmd.split()
     exe, sub = parts[0], parts[1:]
     path = PHOSPHOR if exe == "phosphor" else resolve(exe)
@@ -132,10 +133,20 @@ def pane_kdl(spec, ctx, ind):
                     name=pane_title(sub) if exe == "phosphor" and sub else os.path.basename(exe).upper(),
                     wait=spec.get("needs_size"), alt=spec.get("alt"))
 
+def next_place(ctx):
+    """TAB.N for the Nth shell or ssh pane of a named tab: where `phosphor run
+    --place` notes its folder and assistant, to bring them back after a
+    restart (place.py). None outside a tab (the new-tab template)."""
+    tab = getattr(ctx, "tab", None)
+    if not tab: return None
+    ctx.places = getattr(ctx, "places", 0) + 1
+    return "%s.%d" % (tab, ctx.places - 1)
+
 def kdl_str(x):
     return '"' + str(x).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
-def run_pane(pad, sz, argv, extra, name=None, reconnect=False, wait=False, alt=False, borderless=False):
+def run_pane(pad, sz, argv, extra, name=None, reconnect=False, wait=False, alt=False, borderless=False,
+             place=None):
     """A pane whose program runs through `phosphor run`: when it ends, the
     pane asks (Enter opens it again, x closes the tab) instead of vanishing.
 
@@ -148,7 +159,8 @@ def run_pane(pad, sz, argv, extra, name=None, reconnect=False, wait=False, alt=F
     itself as its zellij title costs nothing and means one is never shown
     without the other."""
     opts = (["--name", name] if name else []) + (["--reconnect"] if reconnect else []) \
-        + (["--wait", "1"] if wait else []) + (["--alt"] if alt else [])
+        + (["--wait", "1"] if wait else []) + (["--alt"] if alt else []) \
+        + (["--place", place] if place else [])
     body = ["%s    close_on_exit true" % pad,
             "%s    args %s" % (pad, " ".join(kdl_str(x) for x in ["run"] + opts + ["--"] + argv))] + extra
     nm = (' name=%s' % kdl_str(name)) if name else ""
@@ -172,6 +184,7 @@ def floating_tour(ind):
 
 def tab_body(tab, ctx, ind):
     ctx.tab = tab.get("name")             # a dashboard pane keeps its changes in this tab
+    ctx.places = 0                        # its shell and ssh panes, counted for --place
     panes = tab.get("panes", [{}])
     if len(panes) == 1 and "panes" not in panes[0]:
         return pane_kdl(panes[0], ctx, ind)

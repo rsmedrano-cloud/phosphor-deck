@@ -10,7 +10,11 @@ outage shouldn't get hammered every 3s for hours.
 A program that froze (a resize it never answers, see hung.py) is closed and
 the pane says so, with the same Enter to open it again.
 
-    phosphor run [--name NAME] [--reconnect] [--wait S] [--alt] -- CMD ARGS...
+With --place KEY (a tab's shell or ssh pane) the shell goes back to the
+folder it was in and starts its assistant again with its resume flag, after
+a restart or a dropped link: place.py.
+
+    phosphor run [--name NAME] [--reconnect] [--wait S] [--alt] [--place KEY] -- CMD ARGS...
 """
 import os, shutil, signal, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -107,7 +111,7 @@ def watch(child):
 
 def main():
     a = sys.argv[1:]
-    name, reconnect, wait, alt = None, False, 0.0, False
+    name, reconnect, wait, alt, where = None, False, 0.0, False, None
     asked = bool(a) and a[0] in ("-h", "--help")
     while a and a[0] != "--":
         o = a.pop(0)
@@ -115,10 +119,15 @@ def main():
         elif o == "--reconnect": reconnect = True
         elif o == "--wait" and a: wait = float(a.pop(0))
         elif o == "--alt": alt = True
+        elif o == "--place" and a: where = a.pop(0)
     if a and a[0] == "--": a.pop(0)
     if not a:
-        print("usage: phosphor run [--name N] [--reconnect] [--wait S] [--alt] -- CMD ARGS..."); return 0 if asked else 2
+        print("usage: phosphor run [--name N] [--reconnect] [--wait S] [--alt] [--place KEY] -- CMD ARGS...")
+        return 0 if asked else 2
     name = name or os.path.basename(a[0]).upper()
+    if where:
+        import place
+        a = place.wrap(a, where)
     os.environ["PHOSPHOR_RUN"] = "%d %s" % (os.getpid(), name)   # see crash_name() in phosphor
     if wait: time.sleep(wait)          # some TUIs read the size once, before zellij settles it
     fails = 0    # consecutive drops with no real connection in between; backs off --reconnect

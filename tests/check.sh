@@ -56,6 +56,7 @@ check "Alt-r's map: sizes, splits, closes"  python3 tests/tabmap-check.py
 check "a frozen program is closed"         python3 tests/hang-check.py
 check "a touch screen is never stuck"      python3 tests/touch-check.py
 check "--reconnect backs off instead of hammering a dead link" python3 tests/run-reconnect-check.py
+check "a shell or ssh pane comes back to its folder and assistant" python3 tests/place-check.py
 check "welcome invites, not a key list"    python3 tests/welcome-check.py
 check "a deck for each kind of screen"     python3 tests/screen-kinds-check.py
 check "setup: a deck of its own, or not"   python3 tests/screen-setup-check.py
