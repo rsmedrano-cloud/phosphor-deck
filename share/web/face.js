@@ -204,13 +204,13 @@
     const c = state.cards || {}, ids = new Set();
     const mark = (s, k) => { if (!ids.has(k)) { ids.add(k); s.id = "card-" + k; s.tabIndex = -1; } };
     for (const w of t.views || []) {
-      if (w.view === "fleet") v.append(fleetView((c.fleet || {}).rows || [], mark));
+      if (w.view === "fleet") v.append(fleetView(c.fleet, mark));
       else if (w.view === "panel") v.append(panelView(state.panel || []));
       else if (w.view === "events") v.append(eventsView(state.events || []));
       else if (w.view === "cards") {
         const lists = el("div", "lists");
         for (const k of w.cards) {
-          if (k === "fleet") { v.append(fleetView((c.fleet || {}).rows || [], mark)); continue; }
+          if (k === "fleet") { v.append(fleetView(c.fleet, mark)); continue; }
           lists.append(cardView(k, c[k], mark));
         }
         if (lists.children.length) v.append(lists);
@@ -218,12 +218,20 @@
     }
     if (!v.children.length) v.append(el("p", "empty", "reading the deck's cards…"));
   }
-  function fleetView(rows, mark) {
-    const bad = rows.filter((r) => r.st !== "ok").length;
-    const s = section("FLEET", rows.length ? rows.length + " hosts" + (bad ? " · " + bad + " want a look" : "")
-                               : "reading the fleet…", "fleet");
+  // The fleet's summary: the poller's absence when nobody wrote a reading
+  // for a while (fleet --json's line, #178), else how many hosts and how
+  // many want a look; "reading" only before the card's first answer.
+  function fleetSum(card, well) {
+    const rows = (card || {}).rows || [], bad = rows.filter((r) => r.st !== "ok").length;
+    if (card && card.line) return [card.line, true];
+    if (rows.length) return [rows.length + " hosts" + (bad ? " · " + bad + " want a look" : well), bad > 0];
+    return [card && card.read ? "no hosts in the profile" : "reading the fleet…", false];
+  }
+  function fleetView(card, mark) {
+    const rows = (card || {}).rows || [], [sum, warn] = fleetSum(card, "");
+    const s = section("FLEET", sum, "fleet");
     mark(s, "fleet");
-    if (bad) s.querySelector(".sum").classList.replace("mute", "warn");
+    if (warn) s.querySelector(".sum").classList.replace("mute", "warn");
     const grid = el("div", "hosts");
     const lim = [60, 90], dl = [80, 90];
     for (const r of rows) {
@@ -232,7 +240,7 @@
       top.append(dot(r.st), el("span", "name", r.name),
                  el("span", "mute small", [r.load && "load " + r.load, r.up && "up " + r.up].filter(Boolean).join(" · ")));
       h.append(top);
-      if (r.st === "bad" && r.pct == null) { h.append(el("p", "why small", r.note || "down")); grid.append(h); continue; }
+      if (r.st !== "ok" && r.pct == null) { h.append(el("p", "why small", r.note || "down")); grid.append(h); continue; }
       h.append(meter("cpu", r.pct, lim, ""), meter("mem", r.mem, lim, ""));     // "": a size's column, the disks' bars line up
       for (const d of r.disks || []) h.append(meter(d.mount, d.pct, dl, d.size, "disk"));
       for (const line of [r.ctr, r.gpu && "gpu " + r.gpu]) if (line) h.append(el("p", "mute small", line));
@@ -318,10 +326,9 @@
     if (ag.length) s2.append(at);
     v.append(s2);
 
-    const rows = ((state.cards || {}).fleet || {}).rows || [];
-    const bad = rows.filter((r) => r.st !== "ok").length;
-    const s3 = section("FLEET", rows.length ? rows.length + " hosts" + (bad ? " · " + bad + " want a look" : " · all well") : "reading the fleet…", "lab-fleet");
-    if (bad) s3.querySelector(".sum").classList.replace("mute", "warn");
+    const fc = (state.cards || {}).fleet, rows = (fc || {}).rows || [], [fsum, fwarn] = fleetSum(fc, " · all well");
+    const s3 = section("FLEET", fsum, "lab-fleet");
+    if (fwarn) s3.querySelector(".sum").classList.replace("mute", "warn");
     const ft = el("div", "tiles fleet");
     const lim = [60, 90], dl = [80, 90];
     for (const r of rows) {
@@ -329,7 +336,7 @@
       const top = el("div", "who");
       top.append(dot(r.st), el("span", "name", r.name), el("span", "mute small", r.up ? "up " + r.up : ""));
       t.append(top);
-      if (r.st === "bad" && r.pct == null) { t.append(el("span", "why small", r.note || "down")); ft.append(t); continue; }
+      if (r.st !== "ok" && r.pct == null) { t.append(el("span", "why small", r.note || "down")); ft.append(t); continue; }
       const disk = (r.disks || []).reduce((m, d) => (d.pct != null && (!m || d.pct > m.pct) ? d : m), null);
       t.append(meter("cpu", r.pct, lim, null), meter("mem", r.mem, lim, null));
       if (disk) t.append(meter(disk.mount, disk.pct, dl, null, "disk"));

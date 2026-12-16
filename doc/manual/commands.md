@@ -585,10 +585,12 @@ says its state in words, under the value in a card's box. The ones that ask a se
 reading them every few seconds never gets them rate-limited.
 
 - `phosphor fleet --json` — every host's latest readings, from the fleet's own cache (it polls
-  nothing): `t`, `age` and `stale` (no reading for 90s: the deck's fleet isn't running), and
-  `hosts`, one per profile host (null before its first poll) with `ok`, `cpu`, `memory`, `load`,
-  `uptime`, `disks`, `containers`, `gpus`, `failed_units` (a count) and `failed_names` (up to 8 of
-  them, `[]` when the host doesn't say), `reboot`, `temp`, `battery`, `smart`
+  nothing): `t`, `age` and `stale` (no reading for 90s: the deck's fleet isn't running), `line`
+  (null while fresh; when stale, why and what to run, e.g. "last reading 10 min ago: the deck's
+  fleet poller stopped (phosphor doctor)"), and `hosts`, one per profile host (null before its
+  first poll) with `ok`, `cpu`, `memory`, `load`, `uptime`, `disks`, `containers`, `gpus`,
+  `failed_units` (a count) and `failed_names` (up to 8 of them, `[]` when the host doesn't say),
+  `reboot`, `temp`, `battery`, `smart`
   `updates` and `checks` (each `name`, `ok` and `error`, `[]` with none), or `ok: false` and its
   `error`; `why` is what glance would call out, per host
   (`vault: disk 95%; relay: media-remount failed`), leaving out what's snoozed; `snoozed` lists that:

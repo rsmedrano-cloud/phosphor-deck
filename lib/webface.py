@@ -210,15 +210,21 @@ def state_of(x):
 def rows_of(name, v, n=8):
     """A card's state as at most n rows: {name, note, st} (card.item's words)."""
     import card
+    # fleet: a host not polled yet is null, a row of its own (#178), never
+    # the whole fleet gone
     if isinstance(v, list):
         items = [card.item(x) for x in v]
-    elif isinstance(v, dict) and v and all(isinstance(x, dict) for x in v.values()):
-        items = [card.item(x, k) for k, x in v.items()]
+    elif isinstance(v, dict) and v and all(isinstance(x, dict) or (x is None and name == "fleet")
+                                           for x in v.values()):
+        items = [card.item(x, k) if x is not None else (k, None) for k, x in v.items()]
     else:
         return []
     out = []
     for (what, how), x in zip(items, list(v.values()) if isinstance(v, dict) else v):
         if not what:
+            continue
+        if how is None:
+            out.append({"name": what, "note": "no reading yet", "st": "idle"})
             continue
         r = {"name": what, "note": how, "st": state_of(how)}
         if name == "fleet" and isinstance(x, dict):
@@ -451,7 +457,7 @@ class Deck:
         out = {}
         for n in names:
             v, short, why = self.live.got.get(n, (None, None, None))
-            out[n] = {"short": short, "why": why, "line": self.live.line(n),
+            out[n] = {"short": short, "why": why, "line": self.live.line(n), "read": n in self.live.got,
                       "rows": rows_of(n, v, 32 if n == "fleet" else 8)}
         return out
 

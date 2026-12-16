@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.30 — FLEET says why it has no readings
+
+- **The fleet says why it has no readings (#178).** When the deck's fleet poller isn't running, `phosphor fleet --json` has a `line` that says why and what to run (`phosphor doctor`), and a fleet card box with room shows it under its value. The web face's FLEET no longer says "reading the fleet…" forever: it shows that line, warned. A new host with no reading yet is its own tile, "no reading yet", and no longer empties the whole fleet.
+
 ## 2.9.29 — Web face: talk to an agent
 
 - **The web face can talk to an assistant in a pane (#183).** When an assistant (claude, gemini, codex, opencode, aider, agy) runs in the foreground of a local pane the face shows, a login that may type gets a box under the pane. On a computer Enter sends and Shift+Enter makes a new line; on a phone the SEND button sends. Several lines arrive as one message. Pictures and files go to the assistant's folder under `inbox/`, and the message gets their path. A numbered permission prompt gets buttons that type the number, and an ESC button cancels it. Watch-only logins see none of it.

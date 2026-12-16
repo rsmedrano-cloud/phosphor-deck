@@ -398,10 +398,19 @@ def as_json(hosts, now=None):
     (the deck's fleet isn't running), glance's own threshold. Polls nothing."""
     t, state = read_cache()
     age = int((now or time.time()) - t) if t else None
-    return {"t": int(t) or None, "age": age, "stale": age is None or age > 90,
+    stale = age is None or age > 90
+    return {"t": int(t) or None, "age": age, "stale": stale,
             "hosts": {name: with_checks(name, reading(state.get(name))) for name, _ in hosts},
             "why": why(dict((name, state.get(name)) for name, _ in hosts)),
-            "snoozed": snooze.active()}
+            "snoozed": snooze.active(), "line": stale_line(age) if stale else None}
+
+def stale_line(age):
+    """Why the readings are missing or old, and what to run (#178): the
+    deck's poller writes fleet.json; nobody has for a while."""
+    if age is None:
+        return "no readings: the deck's fleet poller isn't running here (phosphor doctor)"
+    ago = "%d min" % (age // 60) if age < 7200 else "%d h" % (age // 3600)
+    return "last reading %s ago: the deck's fleet poller stopped (phosphor doctor)" % ago
 
 def why(state):
     """What wants a look, glance's own list: per host, "vault: disk 95%"."""
