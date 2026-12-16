@@ -574,7 +574,8 @@ kinds have a session up, and warns about a tab name that doesn't exist.
 ### [screens.web]
 
 `[screens.web]` is the browser face's look (see web). `web` is a reserved
-kind: it never gets a zellij session of its own. Its keys:
+kind: it never gets a zellij session of its own, but each tab in `extra`
+does (below). Its keys:
 
 | key | default | what |
 |---|---|---|
@@ -583,6 +584,7 @@ kind: it never gets a zellij session of its own. Its keys:
 | theme | the deck's | p31, p3, p4, ega, paper |
 | crt | true | scanlines and a vignette; false turns them off; paper has none |
 | terminal_views | true | a viewer with no data of its own (yazi, gping...) shows as a read-only terminal through the engine; false leaves those tabs out of the web |
+| extra | none | tabs only the web has (see below) |
 
     [screens.web]
     tabs  = ["SYS", "CHAT", "NOTES"]
@@ -591,6 +593,25 @@ kind: it never gets a zellij session of its own. Its keys:
 
 Changes show within a few seconds, no restart. `graphs` and `skip` don't
 apply to it.
+
+`extra` holds tabs that only the web face shows. The face adds them: with a
+login that may type, `+ ADD A TAB` at the end of the tab list offers the
+same programs as the terminal deck's `+` menu, and picking one writes a block
+here (a copy of the profile is kept as `deck.toml.bak` first). You can also
+write them by hand. They take the same keys as `[[tabs]]` (`name`, `split`,
+`panes` with the same pane keys). A name already in use gets a number
+(SHELL, SHELL2). A name the deck's own tabs use is left out.
+
+    [[screens.web.extra]]
+    name  = "LAZYGIT"
+    panes = [ { cmd = "lazygit" } ]
+
+Each of these tabs runs in a zellij session of its own on the brain, named
+`deck-web-NAME` (here `deck-web-lazygit`), started in the background with
+nobody attached, so a shell or program keeps its state between visits. Delete
+the block and its session ends within seconds. The terminal deck never shows
+these tabs. The face lists them after the deck's tabs and marks them WEB.
+`phosphor down` and `web off` don't stop these sessions yet.
 
 ## apps.toml
 

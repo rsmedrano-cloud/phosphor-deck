@@ -42,6 +42,12 @@ name = "SYS"
 panes = [ { cmd = "btop", sise = 3, split = "rows", panes = [ { cdw = "/" } ] } ]
 [screens.phone]
 grahps = "blocks"
+[screens.web]
+crt = false
+terminal_views = true
+[[screens.web.extra]]
+name = "LAZY"
+panes = [ { cmd = "lazygit", agrs = ["x"] } ]
 [[tunnels]]
 host = "db-box"
 conf = "x"
@@ -61,11 +67,12 @@ for want in [("profile", "thme is above every [table]: theme in [deck]?"),
              ("[[tabs]] SYS", "unknown key sise: size?"),
              ("[[tabs]] SYS", "unknown key cdw: cwd?"),
              ("[screens.phone]", "unknown key grahps: graphs?"),
+             ("[[screens.web.extra]] LAZY", "unknown key agrs: args?"),
              ("[[tunnels]] db-box", "unknown key conf: config?"),
              ("[[ci.pipelines]] web", 'provider = "gitea" isn\'t one of github, gitlab'),
              ("[comms]", "unknown table")]:
     check("found: %s %s" % want, want in got, got)
-check("nothing else", len(got) == 12, got)
+check("nothing else (the face's own keys are known)", len(got) == 13, got)
 # a TOML date where a choice goes is a warning, not a crash
 got = profcheck.problems(tomllib.loads("[deck]\ngraphs = 2026-01-01\n"))
 check("a date value is named", got == [("[deck]", 'graphs = "2026-01-01" isn\'t one of braille, blocks')], got)
@@ -93,11 +100,11 @@ for p in sorted(glob.glob(os.path.join(ROOT, "recipes/*.toml"))):
 
 # 3. the manual and the schema name the same keys
 SECTION = {"[deck]": profcheck.DECK, "[[hosts]]": profcheck.HOST, "[[tabs]]": profcheck.PANE,
-           "[[tunnels]]": profcheck.TUNNEL, "[screens]": profcheck.SCREEN}
+           "[[tunnels]]": profcheck.TUNNEL, "[screens]": profcheck.SCREEN, "[screens.web]": profcheck.WEB}
 SECTION.update({"[%s]" % k: v for k, v in profcheck.TABLES.items() if k != "deck"})
 import limits
 SECTION["[alerts]"] = limits.DEFAULTS
-NESTED = {"[prometheus]": profcheck.GAUGE, "[ci]": profcheck.PIPELINE}
+NESTED = {"[prometheus]": profcheck.GAUGE, "[ci]": profcheck.PIPELINE, "[screens.web]": profcheck.TAB}
 INHERITED = {"tts", "name", "panes", "split", "gauges", "pipelines"}   # old, or said in prose
 text, cur, body = open(os.path.join(ROOT, "doc/manual/profile.md")).read(), None, {}
 for line in text.splitlines():

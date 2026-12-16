@@ -59,6 +59,8 @@ PIPELINE = {"name": None, "provider": ("github", "gitlab"), "repo": None, "branc
 TUNNEL = {"host": None, "config": None}
 SCREEN = {"tabs": None, "land": None, "theme": "themes", "graphs": ("braille", "blocks"),
           "skip": None}
+# [screens.web]: the face's own keys, its web-only tabs among them (#181)
+WEB = {"tabs": None, "land": None, "theme": "themes", "crt": BOOL, "terminal_views": BOOL, "extra": None}
 SECTIONS = sorted(set(TABLES) | {"hosts", "tabs", "tunnels", "screens", "alerts"})
 
 
@@ -180,11 +182,11 @@ def _alerts(val, hosts, out):
             metrics("[alerts.%s]" % host, t)
 
 
-def tabs(where, items, out):
+def tabs(where, items, out, label="[[tabs]]"):
     _array(where, items, TAB, out)
     for t in items if isinstance(items, list) else []:
         if isinstance(t, dict) and "panes" in t:
-            _panes("[[tabs]] %s" % t.get("name", "?"), t["panes"], out)
+            _panes("%s %s" % (label, t.get("name", "?")), t["panes"], out)
 
 
 def problems(prof):
@@ -223,7 +225,11 @@ def problems(prof):
         elif sec == "screens":
             if isinstance(val, dict):        # its shape is kinds.problems()'s
                 for k, v in val.items():
-                    if isinstance(v, dict):
+                    if isinstance(v, dict) and k == "web":
+                        _table("[screens.web]", {x: y for x, y in v.items() if x != "extra"}, WEB, out)
+                        if "extra" in v:
+                            tabs("screens.web.extra", v["extra"], out, "[[screens.web.extra]]")
+                    elif isinstance(v, dict):
                         _table("[screens.%s]" % k, v, SCREEN, out)
         else:
             _table("[%s]" % sec, val, TABLES[sec], out)

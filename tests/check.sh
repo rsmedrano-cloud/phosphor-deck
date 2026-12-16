@@ -124,6 +124,7 @@ check "web face: the deck's tabs behind zellij's login, a pane's text without a 
 check "web face: its tabs from the profile, zellij only where a pane's process is; a door down to the real pane" python3 tests/webface-tabs-check.py
 check "web face: yazi's place, a folder's files read, sent out and in, nothing outside the folder a tab shows (#162)" python3 tests/webface-files-check.py
 check "web face: the DECK's actions run in a session of their own, never in the terminal deck (#148)" python3 tests/webface-run-check.py
+check "web face: + adds a tab only the web has, in a session of its own (#181)" python3 tests/webface-webtabs-check.py
 check "web face: btop's place drawn from the brain's /proc, behind the login" python3 tests/sysview-check.py
 check "web face: ctop's place drawn from the containers' own listing, behind the login" python3 tests/ctrview-check.py
 check "web face: the deck's start points the browser address at the face" python3 tests/web-repoint-check.py

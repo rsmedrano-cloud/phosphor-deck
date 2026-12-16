@@ -287,11 +287,19 @@ dialog.ask p { margin: 4px 0 16px; }
 .choices button.go { border-color: var(--ph); color: var(--ph); }
 .choices button:focus-visible { outline: 1px solid var(--ph); outline-offset: 2px; }
 dialog.console section { width: min(1100px, 94vw); height: min(720px, calc(var(--vvh, 100vh) - 48px)); display: flex; flex-direction: column; gap: 8px; }
-dialog.console h3 { pointer-events: auto; }
-dialog.console .shut { flex: none; cursor: pointer; background: var(--panel); border: 0; padding: 0 6px; color: var(--mute); letter-spacing: .08em; }
-dialog.console .shut:hover, dialog.console .shut:focus-visible { color: var(--ph); outline: none; }
+dialog.console h3, dialog.picker h3 { pointer-events: auto; }
+dialog.console .shut, dialog.picker .shut { flex: none; cursor: pointer; background: var(--panel); border: 0; padding: 0 6px; color: var(--mute); letter-spacing: .08em; }
+dialog.console .shut:hover, dialog.console .shut:focus-visible, dialog.picker .shut:hover, dialog.picker .shut:focus-visible { color: var(--ph); outline: none; }
 dialog.console .term { flex: 1 1 auto; }
 dialog.console p { margin: 0; }
 @media (max-width: 760px) {
   dialog.console section { width: 100vw; height: var(--vvh, 100vh); border-radius: 0; }
 }
+/* + : a tab only the web has (#181) */
+.tab.add { background: none; border-top: 0; border-right: 0; border-bottom: 0; text-align: left; cursor: pointer; min-height: 44px; color: var(--mute); }
+.tab.add:hover, .tab.add:focus-visible { color: var(--ph); }
+.tab .webonly { font-size: .8em; padding: 0 4px; border: 1px solid var(--line); border-radius: 2px; color: var(--mute); }
+dialog.picker section { width: min(520px, 92vw); }
+dialog.picker .entries { max-height: 60vh; overflow-y: auto; }
+dialog.picker button.act { display: block; width: 100%; min-height: 40px; text-align: left; background: none; border: 0; border-radius: 3px; padding: 4px 8px; cursor: pointer; color: var(--fg); }
+dialog.picker button.act:hover, dialog.picker button.act:focus-visible { background: color-mix(in srgb, var(--ph) 10%, transparent); color: var(--ph); outline: none; }

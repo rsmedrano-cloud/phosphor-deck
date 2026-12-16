@@ -405,28 +405,28 @@ class Deck:
             self.cond.wait_for(lambda: self.version != version, timeout)
             return self.version, self.state
 
-    def kind_of(self, pane):
+    def kind_of(self, pane, sess=None):
         """(program, tool, holds) of a pane: its command line asked once."""
         import apply
         # asked again now and then: a deck the watchdog brought back numbers its panes anew
         pid, now = pane["id"], time.time()
-        key = (pid, pane.get("tab_id"), pane.get("terminal_command"))
+        key = (sess, pid, pane.get("tab_id"), pane.get("terminal_command"))
         hit = self.argv.get(key)
         if not hit or now - hit[0] > 60:
             cmd = (pane.get("terminal_command") or "").split()
-            argv = cmd or __import__("hotswap").argv_of(self.session, pid) or []
+            argv = cmd or __import__("hotswap").argv_of(sess or self.session, pid) or []
             prog, tool = apply.program(argv)
             hit = self.argv[key] = (now, (prog, tool, apply.holds(argv) if argv else "shell"))
         return hit[1]
 
-    def last_line(self, pane_id):
-        now = time.time()
-        if now - self.last_t.get(pane_id, 0) >= LAST_EVERY:
-            text = proc.screen(self.session, "terminal_%d" % pane_id) or ""
+    def last_line(self, pane_id, sess=None):
+        now, key = time.time(), (sess, pane_id)
+        if now - self.last_t.get(key, 0) >= LAST_EVERY:
+            text = proc.screen(sess or self.session, "terminal_%d" % pane_id) or ""
             lines = [re.sub(r"\s+", " ", l).strip() for l in text.splitlines()]
             lines = [l for l in lines if l]
-            self.last[pane_id], self.last_t[pane_id] = (lines[-1][:160] if lines else ""), now
-        return self.last.get(pane_id, "")
+            self.last[key], self.last_t[key] = (lines[-1][:160] if lines else ""), now
+        return self.last.get(key, "")
 
     def cards(self, extra=()):
         """The rail's cards and every one a tab shows: value, why, the
@@ -478,14 +478,14 @@ class Deck:
             self.pdata = (time.time(), groups)
         return self.pdata[1]
 
-    def match(self, specs, zpanes):
+    def match(self, specs, zpanes, sess=None):
         """The zellij pane running each profile pane, or None: by what it
         runs, in order; what's left over by position when the counts agree."""
         free = list(zpanes)
         got = [None] * len(specs)
         for i, (_, (prog, tool, _k)) in enumerate(specs):
             for z in free:
-                zk = self.kind_of(z)
+                zk = self.kind_of(z, sess)
                 if (zk[0], zk[1] if zk[0] == "phosphor" else None) == (prog, tool if prog == "phosphor" else None):
                     got[i] = z; free.remove(z); break
         if len(specs) == len(zpanes):
@@ -517,22 +517,33 @@ class Deck:
         want = lk["tabs"]
         tabs = [(t, [(sp, spec_kind(sp, prof)) for sp in leaves(t.get("panes"))])
                 for t in deckconf.effective_tabs(prof)]
+        import webtabs                       # tabs only the web has, each in a session of its own (#181)
+        extra = webtabs.listing(prof)
+        tabs += [(t, [(sp, spec_kind(sp, prof)) for sp in leaves(t.get("panes"))]) for t in extra]
+        web = {id(t): webtabs.session_of(self.session, t["name"]) for t in extra}
         views = {id(t): views_of(specs) for t, specs in tabs}
         shown = [v for vs in views.values() for v in vs]
         cards = self.cards([c for v in shown for c in v.get("cards", [])])
         out = []
         for t, specs in tabs:
             name = t.get("name")
-            if not isinstance(name, str) or not name or (want and name not in want) \
+            wsess = web.get(id(t))
+            if not isinstance(name, str) or not name or (want and name not in want and not wsess) \
                     or any(x["name"] == name for x in out):
                 continue
             kind = tab_kind([k[2] for _, k in specs])
             if kind == "view" and not lk["views"] and not any(draws(sp, k, prof)[0] for sp, k in specs):
                 continue
-            zt = byname.get(name)
-            mine = [p for p in zpanes if zt and p.get("tab_id") == zt.get("tab_id")]
-            zs = self.match(specs, mine)
+            if wsess:                        # its session's only tab
+                mine = [p for p in proc.listing(wsess, "list-panes", "-a", "-j", wait=1) or []
+                        if not p.get("is_plugin")]
+                zt = {"tab_id": None} if mine else None
+            else:
+                zt = byname.get(name)
+                mine = [p for p in zpanes if zt and p.get("tab_id") == zt.get("tab_id")]
+            zs = self.match(specs, mine, wsess)
             panes = [{"id": z["id"] if z else None,
+                      "src": "/face/api/web/%s/pane/%d" % (webtabs.slug(name), z["id"]) if wsess and z else None,
                       "prog": (k[1] if k[0] == "phosphor" else k[0]) or "shell",
                       "keeps": k[2] == "live", "draws": draws(sp, k, prof)[0], "on": draws(sp, k, prof)[1], "rows": z.get("pane_content_rows") if z else None,
                       "cols": z.get("pane_content_columns") if z else None,
@@ -554,18 +565,21 @@ class Deck:
             elif kind == "notes":
                 es = notes.entries()
                 last = ("%s · %s" % (es[0]["kind"], es[0]["title"] or " ".join(es[0]["body"])[:120])) if es else "an empty notebook"
-            elif not up:
+            elif wsess and not zt:
+                last = "starting its session…"
+            elif not up and not wsess:
                 last = "the engine is down"
             elif not zt:
                 last = "not in the running deck yet: phosphor apply"
             else:
                 main = next((p for p in panes if p["id"] is not None), None)
-                last = self.last_line(main["id"]) if main else ""
+                last = self.last_line(main["id"], wsess) if main else ""
             out.append({"id": zt.get("tab_id") if zt else None, "name": name, "kind": kind, "light": light,
+                        "web": bool(wsess),
                         "what": " · ".join(dict.fromkeys(p["prog"] for p in panes)) or "—", "last": last,
                         "panes": panes, "views": views[id(t)] if kind == "deck" else []})
         if want:
-            out.sort(key=lambda t: want.index(t["name"]))
+            out.sort(key=lambda t: want.index(t["name"]) if t["name"] in want else len(want))
         alerts = [{"st": "bad" if p.get("down") else "warn", "who": p["host"], "what": p["detail"]}
                   for p in (g.get("fleet") or {}).get("problems", [])]
         alerts += [{"st": "warn", "who": n, "what": c["why"]} for n, c in cards.items() if c["why"]]
@@ -622,13 +636,23 @@ class Deck:
 
     def pane_ok(self, pane_id):
         """Only a pane of a tab the face shows can be streamed."""
-        return any(p["id"] == pane_id for t in self.state.get("tabs", []) for p in t["panes"])
+        return any(p["id"] == pane_id for t in self.state.get("tabs", []) if not t.get("web") for p in t["panes"])
+
+    def web_pane(self, sl, pane_id):
+        """The session of a web-only tab's pane the face shows (#181), or None."""
+        import webtabs
+        for t in self.state.get("tabs", []):
+            if t.get("web") and webtabs.slug(t["name"]) == sl and any(p["id"] == pane_id for p in t["panes"]):
+                return webtabs.session_of(self.session, t["name"])
+        return None
 
 
 # ── the server ─────────────────────────────────────────────────
 def handler_for(deck, gate, upstream, session, runs=None):
     streams = threading.BoundedSemaphore(MAX_PANES)
     runs = runs or webrun.Runs(session)
+    import webtabs
+    wtabs = webtabs.Keeper(session)
 
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -664,7 +688,9 @@ def handler_for(deck, gate, upstream, session, runs=None):
             if path.startswith("/face/api/"):
                 typing = re.match(r"^/face/api/pane/(\d+)/keys$", path)
                 run = re.match(r"^/face/api/run(?:/([0-9a-f]{8})(?:/(keys|stop))?)?$", path)
-                posts = typing or path == "/face/api/upload" or (run and (not run.group(1) or run.group(2)))
+                wpane = re.match(r"^/face/api/web/([a-z0-9-]+)/pane/(\d+)(/keys)?$", path)
+                posts = typing or path in ("/face/api/upload", "/face/api/tabs") \
+                    or (run and (not run.group(1) or run.group(2))) or (wpane and wpane.group(3))
                 if self.command != ("POST" if posts else "GET") and not (self.command == "HEAD" and not posts):
                     return self.send(405, '{"error":"not that way"}')
                 if not gate.ok(self.headers.get("Cookie")):
@@ -672,6 +698,16 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 deck.touch()
                 if typing:
                     return self.keys(int(typing.group(1)))
+                if wpane:                            # a web-only tab's pane (#181)
+                    if wpane.group(3):
+                        return self.keys(int(wpane.group(2)), web=wpane.group(1))
+                    return self.pane(int(wpane.group(2)), wpane.group(1))
+                if path == "/face/api/tabs":
+                    return self.tab_add()
+                if path == "/face/api/catalog":
+                    import webtabs
+                    return self.send(200, json.dumps({"entries": webtabs.catalog(deck.prof if deck.prof is not None
+                                                                                  else deckconf.load()[0])}))
                 if run:
                     rid, what = run.group(1), run.group(2)
                     if not rid:
@@ -847,7 +883,7 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 m = None
             return m if isinstance(m, dict) else {}
 
-        def keys(self, pid, run=None):
+        def keys(self, pid, run=None, web=None):
             """Typing in a pane, or in a run's (#148). Only from the face's
             own page: JSON with its header (a cross-site form can send neither
             without asking first, and nothing here answers that), and an
@@ -855,7 +891,14 @@ def handler_for(deck, gate, upstream, session, runs=None):
             m = self.asked("type")
             if m is None:
                 return
-            if run is None:
+            wsess = None
+            if web is not None:
+                if deck.version == 0:
+                    deck.wait(0, 8)
+                wsess = deck.web_pane(web, pid)
+                if not wsess:
+                    return self.send(404, '{"error":"no such pane"}')
+            elif run is None:
                 if deck.version == 0:
                     deck.wait(0, 8)
                 if not deck.pane_ok(pid):
@@ -870,13 +913,13 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     or not (text or keys)):
                 return self.send(400, json.dumps({"error": "printable text and keys from the list",
                                                   "keys": list(KEYS)}))
-            why = deck.type_into(pid, text, keys) if run is None else \
+            why = deck.type_into(pid, text, keys, wsess) if run is None else \
                 deck.type_into(0, text, keys, runs.sess(run))
             if why:
                 return self.send(502, json.dumps({"error": why}))
             return self.send(200, '{"ok":true}')
 
-        def pane(self, pid):
+        def pane(self, pid, web=None):
             """What the pane shows, read once a second and sent when it changed.
             Not `zellij subscribe`: zellij renders, and so reports, only the
             panes a client is looking at, and the face's tab is nearly always
@@ -884,6 +927,11 @@ def handler_for(deck, gate, upstream, session, runs=None):
             kept current either way."""
             if deck.version == 0:
                 deck.wait(0, 8)
+            if web is not None:                     # a web-only tab's, in its own session (#181)
+                wsess = deck.web_pane(web, pid)
+                if not wsess:
+                    return self.send(404, '{"error":"no such pane"}')
+                return self.stream(wsess, "terminal_%d" % pid, wsess)
             if not deck.pane_ok(pid):
                 return self.send(404, '{"error":"no such pane"}')
             return self.stream(session, "terminal_%d" % pid, pid)
@@ -941,6 +989,26 @@ def handler_for(deck, gate, upstream, session, runs=None):
             if why:
                 return self.send(503, json.dumps({"error": why}))
             return self.send(200, json.dumps({"id": rid}))
+
+        def tab_add(self):
+            """+ in the face (#181): an entry of the + menu as a web-only tab.
+            Only its label and note come from the page; what it runs is the
+            menu's own."""
+            m = self.asked("tab")
+            if m is None:
+                return
+            label, note = m.get("label"), m.get("note")
+            if not isinstance(label, str) or not isinstance(note, str):
+                return self.send(400, '{"error":"an entry of the + menu"}')
+            import webtabs
+            prof = deckconf.load()[0]
+            if prof is None:
+                return self.send(409, json.dumps({"error": "the profile doesn't parse: fix it first"}))
+            name, why = webtabs.add(prof, label, note)
+            if why:
+                return self.send(400 if why.startswith("no such") else 409, json.dumps({"error": why}))
+            wtabs.sync()                            # its session now; the next look (TICK) lists it
+            return self.send(200, json.dumps({"name": name}))
 
         def run_stop(self, rid):
             if self.asked("run") is None:

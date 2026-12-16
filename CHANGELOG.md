@@ -6,6 +6,11 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.23 — the web face's + adds a tab only the web has
+
+- **The web face can add a tab only the web has (#181).** With a login that may type, the tab list ends in "+ ADD A TAB". It offers the same programs as the terminal deck's + menu (shells, assistants, your apps, the deck's tools). The tab goes into your profile under `[screens.web]`, not among the deck's tabs, and the terminal deck never shows it. Its programs keep their state between visits, like a terminal tab. A read-only login doesn't see the +.
+- **`phosphor doctor` stops warning about `crt` and `terminal_views` in `[screens.web]`.** Both are documented keys; the check now knows them, and it checks the panes of `[[screens.web.extra]]` like `[[tabs]]`.
+
 ## 2.9.22 — the web face's DECK runs its actions
 
 - **The web face's DECK tab runs its actions (#148).** With a login that may type, every action in the DECK's panel is a button: a click or tap runs it on the brain, in the background, and the console over the view takes its questions and pickers as a live tab does. `restart` and `update` ask yes or no first. A read-only login still sees the rows and runs nothing.

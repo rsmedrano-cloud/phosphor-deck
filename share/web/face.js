@@ -140,11 +140,22 @@
       a.href = "#" + encodeURIComponent(t.name);
       if (cur && t.name === cur.name) a.setAttribute("aria-current", "page");
       const top = el("span", "top");
-      top.append(el("span", "key", String(i + 1)), el("span", "name", t.name), el("span", "what", t.what), dot(t.light));
+      top.append(el("span", "key", String(i + 1)), el("span", "name", t.name));
+      if (t.web) { const w = el("span", "webonly", "WEB"); w.title = "only the web has this tab: the terminal deck doesn't"; top.append(w); }
+      top.append(el("span", "what", t.what), dot(t.light));
       const more = el("span", "more", "›"); more.setAttribute("aria-hidden", "true"); top.append(more);
       a.append(top, el("span", "last", t.last || " "));
       box.append(a);
     });
+    if (canType) {                     // + : a tab only the web has, from the + menu's entries (#181)
+      const add = el("button", "tab add");
+      add.type = "button"; add.title = "add a tab: only the web gets it";
+      const top = el("span", "top");
+      top.append(el("span", "key", "+"), el("span", "name", "ADD A TAB"), el("span", "what", "web only"));
+      add.append(top);
+      add.addEventListener("click", addTab);
+      box.append(add);
+    }
     const al = state.alerts || [];
     $("alerts-head").hidden = !al.length;
     $("alerts-head").textContent = "WANTS A LOOK · " + al.length;
@@ -258,6 +269,51 @@
       document.body.append(d); d.showModal(); no.focus();
     });
   }
+  // ── + : a tab only the web has (#181). The page sends only which entry;
+  // what it runs is the + menu's own, on the brain. ──
+  async function addTab() {
+    let list = [];
+    try {
+      const r = await fetch("/face/api/catalog", {credentials: "same-origin"});
+      if (r.status === 401) { out(); return; }
+      list = (await r.json()).entries || [];
+    } catch (_) { await ask("the deck isn't answering", "OK"); return; }
+    const d = el("dialog", "ask picker");
+    d.setAttribute("aria-label", "add a tab");
+    const s = section("ADD A TAB", "web only", "pane");
+    const shut = el("button", "shut quiet", "✕ CLOSE");
+    shut.type = "button";
+    s.querySelector("h3").append(shut);
+    s.append(el("p", "mute small", "the new tab is the web's only: the terminal deck doesn't get it"));
+    const ul = el("div", "entries");
+    const end = () => { d.close(); d.remove(); };
+    for (const e of list) {
+      const b = el("button", "act");
+      b.type = "button";
+      b.append(el("span", "name", e.label), el("span", "mute", " " + e.note));
+      b.addEventListener("click", async () => {
+        let m = {};
+        try {
+          const r = await fetch("/face/api/tabs", {method: "POST", credentials: "same-origin",
+            headers: {"Content-Type": "application/json", "X-Phosphor-Face": "tab"},
+            body: JSON.stringify({label: e.label, note: e.note})});
+          if (r.status === 401) { end(); out(); return; }
+          try { m = await r.json(); } catch (_) { /* not JSON */ }
+          if (!r.ok) { end(); await ask(m.error || "the deck said " + r.status, "OK"); return; }
+        } catch (_) { end(); await ask("the deck isn't answering", "OK"); return; }
+        end();
+        location.hash = "#" + encodeURIComponent(m.name);
+      });
+      ul.append(b);
+    }
+    if (!list.length) ul.append(el("p", "mute", "nothing to add"));
+    s.append(ul); d.append(s);
+    shut.addEventListener("click", end);
+    d.addEventListener("cancel", (e) => { e.preventDefault(); end(); });
+    document.body.append(d); d.showModal();
+    (ul.querySelector("button") || shut).focus();
+  }
+
   let consoleOpen = null;
   async function runAction(r) {
     if (consoleOpen) { consoleOpen.focus(); return; }
@@ -901,7 +957,7 @@
     sink.autocomplete = "off"; sink.spellcheck = false;
     sink.setAttribute("autocapitalize", "off"); sink.setAttribute("autocorrect", "off");
     sink.value = pad;
-    const q = sent(p.keys || p.id, why);
+    const q = sent(p.keys || (p.src ? p.src + "/keys" : p.id), why);
     const put = (t) => {                           // a newline is Enter, a tab Tab
       const lines = t.replace(/\r\n?/g, "\n").split("\n");
       lines.forEach((l, i) => {
@@ -1037,7 +1093,7 @@
     }
     if (paneId === p.id && pane) { if (pane.last) draw(term, pane.last, p); pane.term = term; return; }
     paneId = p.id; paneTab = t.name;
-    pane = new EventSource("/face/api/pane/" + p.id);
+    pane = new EventSource(p.src || "/face/api/pane/" + p.id);
     pane.term = term;
     pane.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch (_) { return; }
