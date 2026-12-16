@@ -48,6 +48,8 @@
     if (state) applyLook(state.look);
   });
   $("send").addEventListener("click", () => sendTab());
+  $("ask-btn").addEventListener("click", () => askBox());
+  $("mic").addEventListener("click", () => mic());
   if (!document.fonts || !document.fonts.check("16px PhosphorVT")) {
     document.fonts && document.fonts.ready.then(() => {
       document.body.classList.toggle("nofont", !document.fonts.check("16px PhosphorVT"));
@@ -409,6 +411,110 @@
     (ul.querySelector("button") || shut).focus();
   }
 
+  // ── ASK and MIC (#148): the deck's Alt-q and Alt-m, over the tab on
+  // screen. The brain asks and writes down; the page only sends words and sound. ──
+  function onScreen() {         // the live pane the view streams: {pane, web, tab}, or null
+    const cur = current();
+    if (!cur || paneId == null || paneTab !== cur.name) return null;
+    const p = (cur.panes || []).find((q) => q.id === paneId);
+    if (!p) return null;
+    return {pane: p.id, web: p.src ? p.src.split("/")[4] : null, tab: cur.name};
+  }
+  function stripActs(cur) {
+    const at = cur && onScreen();
+    $("ask-btn").hidden = !(cur && canType && state.ask);
+    $("ask-btn").title = at ? "a question about this pane, for " + state.ask : "a question for " + state.ask;
+    $("mic").hidden = !rec && !(at && canType && state.mic);
+    $("mic").title = "talk into this pane: the words land at its prompt, without Enter";
+  }
+  async function post(url, face, body, ctype) {   // {r, m}, or {r: null} when the deck doesn't answer
+    try {
+      const r = await fetch(url, {method: "POST", credentials: "same-origin",
+                                  headers: {"Content-Type": ctype || "application/json", "X-Phosphor-Face": face},
+                                  body: ctype ? body : JSON.stringify(body)});
+      let m = {}; try { m = await r.json(); } catch (_) { /* not JSON */ }
+      return {r, m};
+    } catch (_) { return {r: null, m: {}}; }
+  }
+  function askBox() {
+    const at = onScreen(), d = el("dialog", "ask asking");
+    const s = section("ASK", at ? at.tab : "", "pane");
+    s.append(el("p", "mute small", at ? "about this pane: its last lines and its tab's profile entry go to " + state.ask + "'s provider"
+                                       : "a question for " + state.ask + " (its provider): nothing on screen goes along"));
+    const q = el("textarea"); q.rows = 3; q.maxLength = 4096; q.spellcheck = true;
+    q.setAttribute("aria-label", "Your question");
+    const ans = el("pre", "answer"); ans.hidden = true; ans.setAttribute("aria-live", "polite");
+    const why = el("p", "warn small");
+    const row = el("div", "choices");
+    const no = el("button", "", "CLOSE"), go = el("button", "go", "ASK");
+    no.type = go.type = "button";
+    row.append(no, go); s.append(q, ans, why, row); d.append(s);
+    const end = () => { d.close(); d.remove(); };
+    no.addEventListener("click", end);
+    d.addEventListener("cancel", (e) => { e.preventDefault(); end(); });
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go.click(); } });
+    go.addEventListener("click", async () => {
+      const text = q.value.trim();
+      if (!text || go.disabled) return;
+      go.disabled = true; why.textContent = ""; ans.hidden = false;
+      ans.textContent = "asking " + state.ask + (at ? " about " + at.tab : "") + "…";
+      row.querySelectorAll(".save").forEach((b) => b.remove());
+      const {r, m} = await post("/face/api/ask", "ask", {question: text, pane: at ? at.pane : null, web: at ? at.web : null});
+      go.disabled = false;
+      if (r && r.status === 401) { end(); out(); return; }
+      if (!r || !r.ok) { ans.hidden = true; why.textContent = r ? m.error || "the deck said " + r.status : "the deck isn't answering"; return; }
+      ans.textContent = (m.answer || "").trim() || "(" + m.assistant + " said nothing)";
+      go.textContent = "ASK AGAIN"; q.select();
+      if (!m.request) return;
+      why.textContent = "Phosphor can't do this yet: " + m.request;
+      const sv = el("button", "save", "SAVE AS REQUEST"); sv.type = "button";
+      sv.title = "an idea in the notebook (#phosphor), the question and the answer under it: a maintainer session picks it up";
+      sv.addEventListener("click", async () => {
+        sv.disabled = true;
+        const res = await post("/face/api/ask/request", "ask", {id: m.id});
+        if (res.r && res.r.ok) { sv.remove(); why.className = "mute small"; why.textContent = "saved to the notebook (an idea, #phosphor)"; }
+        else { sv.disabled = false; why.textContent = res.r ? res.m.error || "the deck said " + res.r.status : "the deck isn't answering"; }
+      });
+      row.prepend(sv);
+    });
+    document.body.append(d); d.showModal(); q.focus();
+  }
+  let rec = null;
+  async function mic() {
+    if (rec) { rec.stop(); return; }
+    const at = onScreen(), b = $("mic");
+    if (!at) return;
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
+    catch (e) {
+      await ask("The browser didn't give the microphone (" + (e.name || e) + ")"
+                + (window.isSecureContext ? "." : ": it needs the face's https:// address."), "OK");
+      return;
+    }
+    const chunks = [], mr = new MediaRecorder(stream), t0 = Date.now(), cap = state.mic || 60;
+    rec = mr;
+    const clock = () => { const n = Math.floor((Date.now() - t0) / 1000);
+                          b.textContent = "● " + Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0") + " STOP";
+                          if (n >= cap && mr.state === "recording") mr.stop(); };
+    const timer = setInterval(clock, 250);
+    clock(); b.classList.add("rec"); b.setAttribute("aria-pressed", "true");
+    mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    mr.onstop = async () => {
+      clearInterval(timer); stream.getTracks().forEach((t) => t.stop());
+      b.classList.remove("rec"); b.setAttribute("aria-pressed", "false");
+      b.textContent = "… WRITING"; b.disabled = true;
+      const blob = new Blob(chunks, {type: mr.mimeType || "audio/webm"});
+      const {r, m} = await post("/face/api/voice?pane=" + at.pane + (at.web ? "&web=" + encodeURIComponent(at.web) : ""),
+                                "voice", blob, (blob.type || "audio/webm").split(";")[0]);
+      rec = null; b.disabled = false; b.textContent = "◉ MIC"; stripActs(current());
+      if (r && r.status === 401) { out(); return; }
+      if (!r || !r.ok) {
+        await ask("MIC: " + (r ? m.error || "the deck said " + r.status : "the deck isn't answering")
+                  + (m.text ? ". It heard: " + m.text : ""), "OK");
+      } else if (!m.text) await ask("MIC: it heard nothing.", "OK");
+    };
+    mr.start();
+  }
   // ── SEND TO TERMINAL: a web-only tab into the terminal deck's tabs
   // (#180). The brain moves its block in the profile and applies. ──
   async function sendTab() {
@@ -1246,11 +1352,11 @@
                                state.cards && Object.values(state.cards).map((c) => [c.short, c.why]),
                                state.fleet, state.up, cur && cur.name]);
     if (force || rk !== railKey) { railKey = rk; readouts(); rail(cur); }
-    if (!force && viewKeyOf(cur) === viewKey) return;
+    if (!force && viewKeyOf(cur) === viewKey) { stripActs(cur); return; }
     refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
     stopSys(); stopFiles();
-    if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = $("send").hidden = true; return; }
+    if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = $("send").hidden = true; stripActs(null); return; }
     const low = drawn(cur) && terminal();
     $("send").hidden = !(cur.web && canType);   // a web-only tab can go to the terminal deck (#180)
     const dn = $("down");     // every tab the web draws has a door down to its real pane, and back
@@ -1278,6 +1384,7 @@
     else if (cur.kind === "notes") { stopPane(); notesView(v); }
     else paneView(v, cur);
     viewKey = viewKeyOf(cur);              // after: paneView may have just picked the pane
+    stripActs(cur);                         // after too: ASK and MIC go by the pane it streams
   }
   function viewKeyOf(cur) {
     const low = drawn(cur || {}) && terminal();

@@ -32,6 +32,26 @@ into the deck's `[[tabs]]`, as written. What you type
 goes only to that pane: no other screen moves, and no tab changes focus, even
 in a tab no screen has open.
 
+Two more buttons in that top strip do what Alt-q and Alt-m do in the terminal
+deck. Only a login that may type sees them; a read-only login sees neither.
+
+**? ASK** opens a box for a question. It shows when an assistant that
+`phosphor ask` would pick is installed. If the tab on screen shows a live pane,
+the pane's last lines and the tab's profile entry go along, as Alt-q sends them,
+and the assistant runs read-only. Otherwise only the question goes. The answer
+shows in the box. Enter asks, Shift+Enter starts a new line, and ASK AGAIN asks
+another (the last answer doesn't go along). One question runs at a time, and the face waits up to 5 minutes for
+the answer. If the answer says Phosphor can't do it yet, SAVE AS REQUEST writes
+the question to the notebook as an idea (#phosphor), as the r key does after
+Alt-q.
+
+**◉ MIC** shows only while `[voice]` is on and the tab on screen shows a live
+pane. Tap it to record; the browser asks for the microphone, which needs the
+face's https:// address. Tap again to stop, or it stops by itself after
+`max_seconds` in `[voice]`. The sound goes to the brain, where `phosphor voice`'s
+whisper writes it down, and the words are typed into that pane without Enter,
+as Alt-m does. No phone link is needed.
+
 ![The web face on a computer: the tabs and what wants a look on the left, SYS's version, screens and fleet drawn as panes with their title in the frame](../img/web/face-desktop.png)
 
 ![The web face on a phone: SYS's panes in one column, ‹ TABS back to the list, RAW PANE to the pane itself](../img/web/face-phone.png)
@@ -180,8 +200,9 @@ in the profile turns them off for everyone who opens the face.
 **Install it.** On a phone, the browser's "Add to home screen" (or "Install app")
 makes the face an app that opens full screen.
 
-**Limits in phase one:** no MIC, no ASK, and no editing tabs. Besides typing
-into a pane, running a DECK action, and uploading a file, it changes nothing.
+**Limits in phase one:** no editing tabs. Besides typing into a pane, asking an
+assistant, dictating into a pane, running a DECK action, and uploading a file, it
+changes nothing (SAVE AS REQUEST writes a notebook idea when you ask for it).
 
 ### LAB
 

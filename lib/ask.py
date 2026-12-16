@@ -279,12 +279,12 @@ def missing(answer):
     return answer, None
 
 
-def save_request(question, answer, request, tab=""):
+def save_request(question, answer, request, tab="", how="phosphor ask --here"):
     """The deck writes it, not the assistant: an idea for Phosphor's
     maintainers, the question and the answer under it."""
     import notes
     notes.append(notes.PATH, "idea", "ask", "Request: " + request,
-                 "Asked over a pane (phosphor ask --here): " + question + "\n\n" + answer.strip(),
+                 "Asked over a pane (" + how + "): " + question + "\n\n" + answer.strip(),
                  tab=tab, project="phosphor")
 
 
@@ -318,6 +318,20 @@ def key_dump(fresh=30):
     return text
 
 
+def about_pane(chosen, q, tab, title, text, argv, **kw):
+    """One question over a pane, its screen and its tab's entry along:
+    (returncode, answer, request or None). Alt-q and the web face's ASK
+    (#148) both ask through this. OSError if the assistant won't start."""
+    import mcp
+    tools = bool(mcp_flags(chosen))
+    context = deck_context(tab, argv, mcp.profile_tab(tab), with_tools=tools) + "\n\n" + \
+        screen_context(tab, title, text)
+    r = run(chosen, prompt([q], context), readonly=True, tools=tools,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
+    answer, request = missing(r.stdout.decode("utf-8", "replace"))
+    return r.returncode, answer, request
+
+
 def interactive_here(assistant):
     """The ask key: a question about the pane it covers, its screen along."""
     import form
@@ -337,15 +351,10 @@ def interactive_here(assistant):
         form.leave(); return 0
     form.leave()
     print(DIM + "  asking " + chosen + " about " + tab + "..." + RST)
-    import mcp
-    context = deck_context(tab, argv, mcp.profile_tab(tab), with_tools=tools) + "\n\n" + \
-        screen_context(tab, title, text)
     try:
-        r = run(chosen, prompt([q], context), readonly=True, tools=tools,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        rc, answer, request = about_pane(chosen, q, tab, title, text, argv)
     except OSError as e:
         print(BAD + " couldn't run %s: %s" % (chosen, e) + RST); return 1
-    answer, request = missing(r.stdout.decode("utf-8", "replace"))
     back = form.back_line()
     if request:
         answer += "\n  Phosphor can't do this yet: r, after you close this, saves it as a request.\n"
@@ -355,7 +364,7 @@ def interactive_here(assistant):
         save_request(q, answer, request, tab)
         print(DIM + "  saved to the notebook (an idea, #phosphor); a maintainer session picks it up" + RST)
         time.sleep(1.2)
-    return r.returncode
+    return rc
 
 
 def interactive(assistant, with_notes):

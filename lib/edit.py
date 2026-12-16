@@ -90,9 +90,10 @@ def back_line():
         return ""
     return "  " + DIM + "Esc: back to " + RST + FG + over[0] + RST + DIM + (" (still running)" if over[1] else "") + RST
 
-def argv_of(pane_id):
-    """The command line a pane was started with, from its first process."""
-    procs = pane_procs(pane_id)
+def argv_of(pane_id, session=None):
+    """The command line a pane was started with, from its first process
+    (of this session, or of `session`: the web face's ASK, #148)."""
+    procs = pane_procs(pane_id, session)
     for p in procs:
         try:
             ppid = int(open("/proc/%d/stat" % p).read().rsplit(")", 1)[1].split()[1])
@@ -264,10 +265,10 @@ def wait_gone(pane_id, under=None, timeout=10):
         time.sleep(0.2)
     return False
 
-def pane_procs(pane_id):
-    """The processes of one pane of this session."""
+def pane_procs(pane_id, session=None):
+    """The processes of one pane of this session (or of `session`)."""
     want = [b"ZELLIJ_PANE_ID=%d" % pane_id,
-            ("ZELLIJ_SESSION_NAME=%s" % os.environ.get("ZELLIJ_SESSION_NAME", "")).encode()]
+            ("ZELLIJ_SESSION_NAME=%s" % (session or os.environ.get("ZELLIJ_SESSION_NAME", ""))).encode()]
     if os.environ.get("ZELLIJ_SOCKET_DIR"):  # a stray session of that name on another socket isn't this one
         want.append(("ZELLIJ_SOCKET_DIR=%s" % os.environ["ZELLIJ_SOCKET_DIR"]).encode())
     out = []

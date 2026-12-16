@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.28 — Web face: ASK and MIC
+
+- **The web face can ask an assistant and dictate into a pane (#148).** Two buttons in the tab strip, for a login that may type: `? ASK` asks an assistant a question about the tab on screen, read-only, and the answer shows in the box; SAVE AS REQUEST keeps a "can't do it yet" answer as a notebook idea. `◉ MIC` records your voice, and the words are typed into the pane without Enter. MIC shows only while voice is on. Nothing new to install or configure.
+
 ## 2.9.27 — shell and ssh panes come back to their folder and assistant
 
 - **A shell or ssh pane comes back where it was (#193).** After a restart, a crash, a reboot or a dropped ssh link, a tab's shell and ssh panes open in the folder you had `cd`'d into. If an assistant was running in the foreground (claude, agy, gemini, aider), it starts again with its resume flag and the flags it was started with, so the conversation picks up. A typed prompt is left out. The processes themselves still end: the scrollback of a remote shell doesn't come back. Nothing is installed on your hosts, and a host without /proc or base64 (macOS, for one) gets its plain login shell as before. Command panes, like a workspace's assistant, are unchanged. An ssh pane now runs a command on the host, so its motd and "Last login" line no longer show.

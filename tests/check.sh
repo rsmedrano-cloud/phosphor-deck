@@ -125,6 +125,7 @@ check "web face: the deck's tabs behind zellij's login, a pane's text without a 
 check "web face: its tabs from the profile, zellij only where a pane's process is; a door down to the real pane" python3 tests/webface-tabs-check.py
 check "web face: yazi's place, a folder's files read, sent out and in, nothing outside the folder a tab shows (#162)" python3 tests/webface-files-check.py
 check "web face: the DECK's actions run in a session of their own, never in the terminal deck (#148)" python3 tests/webface-run-check.py
+check "web face: ASK and MIC over the pane on screen: the question with its screen, the words typed in (#148)" python3 tests/webface-ask-check.py
 check "web face: + adds a tab only the web has, in a session of its own (#181)" python3 tests/webface-webtabs-check.py
 check "web face: LAB, the lab's front page: services with latency, agents in the tabs, the fleet (#182)" python3 tests/webface-lab-check.py
 check "web face: btop's place drawn from the brain's /proc, behind the login" python3 tests/sysview-check.py

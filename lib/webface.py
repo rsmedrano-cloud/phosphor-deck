@@ -32,7 +32,7 @@ panes' text. Typing goes to the pane by its id (`write-chars`/`send-keys
 
     phosphor web serve [--port N] [--upstream N] [--session NAME]
 """
-import hashlib, http.client, json, os, re, select, socket, sqlite3, subprocess, sys, threading, time
+import hashlib, http.client, json, os, re, secrets, select, socket, sqlite3, subprocess, sys, tempfile, threading, time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -70,6 +70,8 @@ KEYS = (("Enter", "Esc", "Tab", "Shift Tab", "Backspace", "Delete", "Insert", "U
         + tuple("Ctrl " + c for c in "abcdefghijklmnopqrstuvwxyz")
         + tuple("Alt " + c for c in "abcdefghijklmnopqrstuvwxyz"))
 TEXT_MAX = 4096
+ASK_SECS = 300                    # an ASK from the face waits this long for its answer (#148)
+VOICE_MAX = 16 * 1024 * 1024      # a MIC recording, at most (the browser's opus: minutes)
 CONFIRM = {"r": "restart the deck? every screen comes back by itself",
            "u": "update Phosphor now? the deck restarts and every screen comes back"}   # asked by the face first (#148)
 # deck tools drawn natively: those with a card, and the dashboards built of them
@@ -603,6 +605,12 @@ class Deck:
                "notes": [{"kind": e["kind"], "when": e["when"], "by": e["by"], "tab": e["tab"],
                           "title": e["title"], "body": e["body"][:2000]} for e in es],
                "todos": g.get("todos", 0), "mentions": g.get("mentions", 0)}
+        try:                                # ASK and MIC in the strip (#148): who'd answer, and how long MIC records
+            import ask as ask_, voice as voice_
+            new["ask"] = ask_.pick()
+            new["mic"] = voice_.max_seconds(prof) if voice_.on(prof) else 0
+        except Exception:
+            new["ask"], new["mic"] = None, 0
         if lk["lab"]:
             try:
                 new["lab"] = {"services": lab.services(prof, fake=bool(((prof or {}).get("deck") or {}).get("demo"))),
@@ -673,6 +681,9 @@ def handler_for(deck, gate, upstream, session, runs=None):
     import webtabs
     wtabs = webtabs.Keeper(session)
 
+    asking, hearing = threading.BoundedSemaphore(1), threading.BoundedSemaphore(1)
+    answers = {}                     # an ASK's id: (question, answer, request, tab), for SAVE AS REQUEST
+
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "phosphor-face"
@@ -708,7 +719,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 typing = re.match(r"^/face/api/pane/(\d+)/keys$", path)
                 run = re.match(r"^/face/api/run(?:/([0-9a-f]{8})(?:/(keys|stop))?)?$", path)
                 wpane = re.match(r"^/face/api/web/([a-z0-9-]+)/pane/(\d+)(/keys)?$", path)
-                posts = typing or path in ("/face/api/upload", "/face/api/tabs", "/face/api/tabs/send") \
+                posts = typing or path in ("/face/api/upload", "/face/api/tabs", "/face/api/tabs/send",
+                                           "/face/api/ask", "/face/api/ask/request", "/face/api/voice") \
                     or (run and (not run.group(1) or run.group(2))) or (wpane and wpane.group(3))
                 if self.command != ("POST" if posts else "GET") and not (self.command == "HEAD" and not posts):
                     return self.send(405, '{"error":"not that way"}')
@@ -721,6 +733,12 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     if wpane.group(3):
                         return self.keys(int(wpane.group(2)), web=wpane.group(1))
                     return self.pane(int(wpane.group(2)), wpane.group(1))
+                if path == "/face/api/ask":
+                    return self.ask()
+                if path == "/face/api/ask/request":
+                    return self.ask_request()
+                if path == "/face/api/voice":
+                    return self.voice()
                 if path == "/face/api/tabs":
                     return self.tab_add()
                 if path == "/face/api/tabs/send":
@@ -995,6 +1013,134 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 streams.release()
                 if run:
                     runs.watch(run, False)
+
+        def pane_of(self, m):
+            """(session, pane id, tab name, its title) of the pane an ASK or a
+            MIC names ({"pane": id, "web": slug or null}), None if it names
+            none, False if it names one the face doesn't show."""
+            pid, web = m.get("pane"), m.get("web")
+            if pid is None:
+                return None
+            if not isinstance(pid, int) or isinstance(pid, bool) or not (web is None or isinstance(web, str)):
+                return False
+            if deck.version == 0:
+                deck.wait(0, 8)
+            sess = deck.web_pane(web, pid) if web is not None else (session if deck.pane_ok(pid) else None)
+            if not sess:
+                return False
+            for t in deck.state.get("tabs", []):
+                if bool(t.get("web")) == (web is not None) and (web is None or webtabs.slug(t["name"]) == web):
+                    for p in t["panes"]:
+                        if p["id"] == pid:
+                            return sess, pid, t["name"], p.get("prog") or ""
+            return False
+
+        def ask(self):
+            """ASK (#148): a question for the assistant `phosphor ask` picks,
+            about the pane on screen if there is one (its last lines and its
+            tab's entry, as Alt-q sends them), answered when it answers."""
+            m = self.asked("ask")
+            if m is None:
+                return
+            import ask as ask_
+            q = m.get("question")
+            if not isinstance(q, str) or not q.strip() or len(q) > TEXT_MAX \
+                    or any(ord(c) < 32 and c not in "\n\t" or 127 <= ord(c) < 160 for c in q):
+                return self.send(400, '{"error":"a question, in printable text"}')
+            where = self.pane_of(m)
+            if where is False:
+                return self.send(404, '{"error":"no such pane"}')
+            chosen = ask_.pick()
+            if not chosen:
+                return self.send(503, json.dumps({"error": "no assistant to ask: install claude, gemini or codex"}))
+            if not asking.acquire(blocking=False):
+                return self.send(429, '{"error":"another question is being answered"}')
+            try:
+                tab = ""
+                if where:
+                    import edit
+                    sess, pid, tab, title = where
+                    text = ask_.last_lines(proc.screen(sess, "terminal_%d" % pid, "--full") or "")
+                    rc, answer, request = ask_.about_pane(chosen, q.strip(), tab, title, text,
+                                                          edit.argv_of(pid, sess), timeout=ASK_SECS)
+                else:
+                    cwd, env = ask_.runs_in(chosen)
+                    r = subprocess.run(ask_.command(chosen, q.strip(), readonly=True), cwd=cwd, env=env,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=ASK_SECS)
+                    rc, answer, request = r.returncode, r.stdout.decode("utf-8", "replace"), None
+            except subprocess.TimeoutExpired:
+                return self.send(504, json.dumps({"error": "%s took longer than %d s" % (chosen, ASK_SECS)}))
+            except OSError as e:
+                return self.send(502, json.dumps({"error": "couldn't run %s: %s" % (chosen, e)}))
+            finally:
+                asking.release()
+            aid = secrets.token_hex(4)
+            if request:
+                answers[aid] = (q.strip(), answer, request, tab)
+                while len(answers) > 16:
+                    answers.pop(next(iter(answers)))
+            return self.send(200, json.dumps({"id": aid, "assistant": chosen, "tab": tab, "ok": rc == 0,
+                                              "answer": answer, "request": request}))
+
+        def ask_request(self):
+            """SAVE AS REQUEST: the deck writes it, from the answer it kept,
+            as the deck's r does after Alt-q."""
+            m = self.asked("ask")
+            if m is None:
+                return
+            got = answers.pop(m.get("id"), None) if isinstance(m.get("id"), str) else None
+            if not got:
+                return self.send(404, '{"error":"that answer is gone: ask again"}')
+            import ask as ask_
+            ask_.save_request(got[0], got[1], got[2], got[3], how="the web face's ASK")
+            return self.send(200, '{"ok":true}')
+
+        def voice(self):
+            """MIC (#148): what the browser recorded, written down by
+            phosphor voice's whisper, typed into the pane without Enter."""
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= VOICE_MAX:
+                self.close_connection = True         # its body stays unread: never parsed as a request
+                return self.send(413, '{"error":"no recording, or one too long"}')
+            body = self.rfile.read(n)
+            ctype = self.headers.get("Content-Type", "").split(";")[0].strip()
+            if not self.from_face("voice") or not ctype.startswith("audio/"):
+                return self.send(403, '{"error":"only from the face"}')
+            if not gate.types(self.headers.get("Cookie")):
+                return self.send(403, '{"error":"this login only watches"}')
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                m = {"pane": int(qs["pane"][0]) if "pane" in qs else None, "web": qs.get("web", [None])[0]}
+            except ValueError:
+                return self.send(400, '{"error":"which pane"}')
+            where = self.pane_of(m)
+            if not where:
+                return self.send(404, '{"error":"no such pane"}')
+            import voice as voice_
+            prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+            if not voice_.on(prof):
+                return self.send(503, '{"error":"[voice] is off: phosphor voice says why"}')
+            if not hearing.acquire(blocking=False):
+                return self.send(429, '{"error":"still writing down the last one"}')
+            try:
+                with tempfile.TemporaryDirectory(prefix="phosphor-mic-") as d:
+                    f = os.path.join(d, "rec")
+                    with open(f, "wb") as fh:
+                        fh.write(body)
+                    text, why = voice_.transcribe(f, prof)
+            except (OSError, subprocess.SubprocessError) as e:
+                text, why = None, str(e)[:200]
+            finally:
+                hearing.release()
+            if why:
+                return self.send(502, json.dumps({"error": why}))
+            text = "".join(c for c in (text or "") if c.isprintable()).strip()[:TEXT_MAX]
+            if text:
+                sess, pid = where[0], where[1]
+                why = deck.type_into(pid, text, [], None if sess == session else sess)
+                if why:
+                    return self.send(502, json.dumps({"error": why, "text": text}))
+            return self.send(200, json.dumps({"text": text}))
 
         def run_start(self):
             """A DECK action, in a session of its own (lib/webrun.py, #148).

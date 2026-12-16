@@ -89,11 +89,10 @@ body.paper .dot { box-shadow: none; }
 #main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 #strip { flex: none; display: flex; align-items: center; gap: 22px; padding: 10px 22px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
 #strip h2 { margin: 0; font-size: 1.4em; font-weight: 400; letter-spacing: .12em; color: var(--ph); text-shadow: var(--glow-big); }
-#tab-where { overflow: hidden; text-overflow: ellipsis; }
-#down { margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; letter-spacing: .12em; }
-#down[hidden], #send[hidden] { display: none; }
-#send { margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; letter-spacing: .12em; }
-#send:not([hidden]) + #down { margin-left: 0; }
+#tab-where { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#ask-btn, #mic, #send, #down { flex: none; display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; letter-spacing: .12em; }
+#ask-btn[hidden], #mic[hidden], #down[hidden], #send[hidden] { display: none; }
+#mic.rec { color: var(--bad); text-shadow: var(--glow-big); }
 #back { display: none; min-height: 40px; padding: 8px 10px 8px 0; text-decoration: none; }
 #view { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 24px; display: flex; flex-direction: column; gap: 18px; }
 
@@ -304,6 +303,12 @@ dialog section { position: relative; padding: 18px 16px 12px; border: 1px solid 
   box-shadow: 0 0 24px color-mix(in srgb, var(--ph) 22%, transparent); }
 dialog.ask section { width: min(440px, 92vw); }
 dialog.ask p { margin: 4px 0 16px; }
+dialog.asking section { width: min(760px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+dialog.asking p { margin: 0; }
+dialog.asking textarea { width: 100%; box-sizing: border-box; resize: vertical; background: none; color: inherit; font: inherit;
+  border: 1px solid var(--line); border-radius: 2px; padding: 6px 8px; }
+dialog.asking textarea:focus-visible { outline: 1px solid var(--ph); }
+dialog.asking .answer { margin: 0; max-height: min(52vh, calc(var(--vvh, 100vh) - 300px)); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .choices { display: flex; justify-content: flex-end; gap: 10px; }
 .choices button { background: none; border: 1px solid var(--line); border-radius: 2px; padding: 6px 18px; min-height: 40px; cursor: pointer; text-shadow: inherit; }
 .choices button.go { border-color: var(--ph); color: var(--ph); }
