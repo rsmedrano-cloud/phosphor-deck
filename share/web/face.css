@@ -203,6 +203,29 @@ article.note { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
 article.note .meta { display: flex; gap: 12px; color: var(--mute); flex-wrap: wrap; }
 article.note .kind-todo { color: var(--warn); } article.note .kind-done { color: var(--ph); }
 article.note p { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; }
+/* NOTES (#156): a filter row, kind chips, WRITE; the list scrolls, nothing above it */
+.notebook { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.nbar input, .nbar select, .ncompose input, .ncompose select { background: none; color: inherit; font: inherit; text-shadow: inherit;
+  border: 1px solid var(--line); border-radius: 2px; padding: 4px 8px; min-height: 40px; box-sizing: border-box; max-width: 100%; }
+.nbar select option, .ncompose select option { background: var(--bg); color: var(--fg); }
+.nbar .nfind { flex: 1 1 200px; min-width: 0; }
+.nbar input:focus-visible, .nbar select:focus-visible, .ncompose input:focus-visible, .ncompose select:focus-visible { outline: 1px solid var(--ph); outline-offset: 0; }
+.ftools a.btn { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 2px; padding: 4px 12px; min-height: 40px;
+  box-sizing: border-box; color: var(--fg); text-decoration: none; }
+.nkinds { display: flex; gap: 6px; flex-wrap: wrap; }
+.nkinds button { background: none; border: 1px solid var(--line); border-radius: 2px; padding: 2px 10px; min-height: 34px; cursor: pointer; color: var(--fg); text-shadow: inherit; }
+.nkinds button[aria-pressed="true"] { border-color: var(--ph); color: var(--ph); }
+.nkinds .kind-todo { color: var(--warn); } .nkinds .kind-done { color: var(--ph); }
+.ncompose { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 2px; padding: 10px; }
+.ncompose[hidden] { display: none; }
+.ncompose textarea { width: 100%; box-sizing: border-box; resize: vertical; background: none; color: inherit; font: inherit;
+  border: 1px solid var(--line); border-radius: 2px; padding: 6px 8px; }
+.ncompose textarea:focus-visible { outline: 1px solid var(--ph); }
+.ncompose .nsaid:empty { display: none; }
+.ncount { margin: 0; }
+.nlist { flex: 1 1 auto; min-height: 0; overflow: auto; }
+article.note .meta a { color: inherit; }
+article.note .meta .issue { color: var(--ph); }
 
 /* a pane */
 .panes { display: flex; gap: 8px; flex-wrap: wrap; }

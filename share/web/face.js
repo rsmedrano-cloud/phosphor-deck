@@ -828,20 +828,189 @@
     }
     return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
-  function notesView(v) {
-    if (!state.notes.length) { v.append(el("p", "empty", "an empty notebook: phosphor note \"…\"")); return; }
-    for (const n of state.notes) {
-      const a = el("article", "note");
-      const m = el("div", "meta");
-      m.append(el("span", "kind-" + n.kind, (n.kind || "").toUpperCase()), el("span", "", n.when));
-      if (n.tab) m.append(el("span", "", "from " + n.tab));
-      if (n.by) m.append(el("span", "", n.by));
-      a.append(m);
-      if (n.title) a.append(el("p", "", n.title));
-      const body = prose(n.body);
-      if (body) a.append(el("p", "mute", body));
-      v.append(a);
+  // ── NOTES (#156): the notebook filtered, written and exported. The filter
+  // lives in the address (#NOTES/f?kind=done&q=…), so Back undoes one; the
+  // words in the search box replace it as you type, without a new step. A
+  // draft is kept here, so a note arriving (a re-draw) never loses it. ──
+  let nb = null, nbDraft = {open: false, kind: "note", project: "", text: ""};
+  const NB_DAYS = [["", "any day"], ["1", "today"], ["7", "7 days"], ["30", "30 days"], ["365", "a year"]];
+  function nbParams() {
+    const rest = location.hash.slice(1).split("/").slice(1).join("/");
+    return new URLSearchParams(rest.startsWith("f?") ? rest.slice(2) : "");
+  }
+  function nbHash(name, p) { const s = p.toString(); return "#" + encodeURIComponent(name) + (s ? "/f?" + s : ""); }
+  function nbQuery(p) {         // the address's filter as the API's: days → since
+    const q = new URLSearchParams();
+    for (const k of ["project", "kind", "by", "q", "since", "until", "archive"]) if (p.get(k)) q.set(k, p.get(k));
+    const days = parseInt(p.get("days") || "", 10);
+    if (days > 0 && !q.get("since")) {
+      const d = new Date(Date.now() - (days - 1) * 86400000), two = (n) => String(n).padStart(2, "0");
+      q.set("since", d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()));
     }
+    return q;
+  }
+  function nbSelect(label, opts, value, onpick) {
+    const s = el("select"); s.setAttribute("aria-label", label);
+    for (const [v, t] of opts) { const o = el("option", "", t); o.value = v; s.append(o); }
+    if (value && !opts.some(([v]) => v === value)) { const o = el("option", "", value); o.value = value; s.append(o); }
+    s.value = value || "";
+    s.addEventListener("change", () => onpick(s.value));
+    return s;
+  }
+  function notesView(v, cur) {
+    const p = nbParams(), name = cur.name;
+    const me = nb = {name, seq: 0, head: JSON.stringify((state.notes || [])[0] || null), facets: null, last: null};
+    const go = (k, val) => {                      // one step back in the address per pick
+      const n = nbParams();
+      if (val) n.set(k, val); else n.delete(k);
+      location.hash = nbHash(name, n);
+    };
+    const box = el("div", "notebook");
+    const top = el("div", "fbar nbar");
+    const find = el("input", "nfind"); find.type = "search"; find.placeholder = "search the notes";
+    find.setAttribute("aria-label", "Search the notes"); find.value = p.get("q") || "";
+    let typing = null;
+    find.addEventListener("input", () => {
+      clearTimeout(typing);
+      typing = setTimeout(() => {
+        const n = nbParams();
+        if (find.value.trim()) n.set("q", find.value.trim()); else n.delete("q");
+        history.replaceState(null, "", nbHash(name, n));
+        me.load();
+      }, 300);
+    });
+    const proj = el("span"), who = el("span");
+    const days = nbSelect("Which days", NB_DAYS, p.get("days") || "", (x) => go("days", x));
+    const tools = el("div", "ftools");
+    const arch = el("button", "", "ARCHIVE"); arch.type = "button";
+    arch.setAttribute("aria-pressed", p.get("archive") === "1" ? "true" : "false");
+    arch.title = "the archived notes (notes-archive.md) instead of the notebook";
+    arch.addEventListener("click", () => go("archive", p.get("archive") === "1" ? "" : "1"));
+    const exp = el("a", "btn", "↓ EXPORT");
+    exp.title = "what this filter shows, as a Markdown file";
+    exp.setAttribute("download", "");
+    const write = el("button", "", "+ WRITE"); write.type = "button";
+    write.hidden = !canType;
+    write.setAttribute("aria-expanded", nbDraft.open ? "true" : "false");
+    tools.append(write, arch, exp);
+    top.append(find, proj, who, days, tools);
+
+    const kinds = el("div", "nkinds"); kinds.setAttribute("role", "group"); kinds.setAttribute("aria-label", "Kind");
+    const form = el("form", "ncompose"); form.hidden = !(canType && nbDraft.open);
+    const count = el("p", "mute small ncount", "reading the notebook…");
+    const list = el("div", "nlist");
+    box.append(top, kinds, form, count, list);
+    v.append(box);
+
+    function drawKinds(all) {
+      clear(kinds);
+      for (const k of [""].concat(all)) {
+        const b = el("button", k ? "kind-" + k : "", k ? k.toUpperCase() : "ALL"); b.type = "button";
+        b.setAttribute("aria-pressed", (p.get("kind") || "") === k ? "true" : "false");
+        b.addEventListener("click", () => go("kind", k));
+        kinds.append(b);
+      }
+    }
+    function drawFacets(f) {
+      const key = JSON.stringify([f.projects, f.by, f.none]);
+      if (key === me.facets) return;
+      me.facets = key;
+      clear(proj).append(nbSelect("Project", [["", "every project"]].concat(f.none ? [["-", "no project"]] : [],
+                                                f.projects.map((x) => [x, "#" + x])), p.get("project") || "", (x) => go("project", x)));
+      clear(who).append(nbSelect("Written by", [["", "anyone"]].concat(f.by.map((x) => [x, x])), p.get("by") || "", (x) => go("by", x)));
+    }
+    function drawForm(j) {
+      if (!canType || form.dataset.drawn) return;
+      form.dataset.drawn = "1";
+      const kind = nbSelect("Kind of note", (j.kinds || ["note"]).map((k) => [k, k]), nbDraft.kind, (x) => { nbDraft.kind = x; });
+      const pj = el("input"); pj.setAttribute("list", "nb-projects"); pj.placeholder = j.require_project ? "project (needed)" : "project (optional)";
+      pj.setAttribute("aria-label", "Project"); pj.value = nbDraft.project || p.get("project") && p.get("project") !== "-" && p.get("project") || "";
+      pj.addEventListener("input", () => { nbDraft.project = pj.value; });
+      const dl = el("datalist"); dl.id = "nb-projects";
+      for (const x of [...new Set((j.facets.projects || []).concat(j.workspaces || []))]) { const o = el("option"); o.value = x; dl.append(o); }
+      const ta = el("textarea"); ta.rows = 4; ta.maxLength = 20000; ta.spellcheck = true; ta.value = nbDraft.text;
+      ta.placeholder = "the first line is its title";
+      ta.setAttribute("aria-label", "The note");
+      ta.addEventListener("input", () => { nbDraft.text = ta.value; });
+      const said = el("p", "small mute nsaid");
+      const ok = el("button", "go", "WRITE"); ok.type = "submit";
+      const no = el("button", "", "CANCEL"); no.type = "button";
+      const row = el("div", "choices"); row.append(ok, no);
+      const head = el("div", "fbar"); head.append(kind, pj, dl);
+      form.append(head, ta, row, said);
+      ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+      no.addEventListener("click", () => { nbDraft.open = false; form.hidden = true; write.setAttribute("aria-expanded", "false"); write.focus(); });
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!ta.value.trim()) { said.textContent = "nothing to write"; ta.focus(); return; }
+        ok.disabled = true; said.textContent = "writing…";
+        const {r, m} = await post("/face/api/notes", "notes", {kind: nbDraft.kind, project: pj.value, text: ta.value});
+        ok.disabled = false;
+        if (r && r.status === 401) { out(); return; }
+        if (!r || !r.ok) { said.textContent = (m && m.error) || "the deck isn't answering: the note is still here"; return; }
+        nbDraft.text = ""; ta.value = ""; said.textContent = "written · " + m.said.replace(/^## /, "");
+        me.load();
+      });
+      if (nbDraft.open) setTimeout(() => ta.focus(), 0);
+    }
+    write.addEventListener("click", () => {
+      nbDraft.open = form.hidden; form.hidden = !nbDraft.open;
+      write.setAttribute("aria-expanded", nbDraft.open ? "true" : "false");
+      if (nbDraft.open) { const t = form.querySelector("textarea"); if (t) t.focus(); }
+    });
+    function drawList(j) {
+      clear(list);
+      const filtered = j.found !== j.total;
+      count.textContent = (j.archive ? "the archive: " : "") + (filtered ? j.found + " of " + j.total + " notes" : j.total + " notes")
+        + (j.shown < j.found ? " · the newest " + j.shown + " shown: narrow it, or export them all" : "");
+      if (!j.notes.length) {
+        list.append(el("p", "empty", j.total ? "no note matches: ALL, every project, anyone, any day shows them all"
+                                            : j.archive ? "nothing archived yet" : "an empty notebook: + WRITE, or phosphor note \"…\""));
+        return;
+      }
+      for (const n of j.notes) {
+        const a = el("article", "note");
+        const m = el("div", "meta");
+        m.append(el("span", "kind-" + n.kind, (n.kind || "").toUpperCase()), el("span", "", n.when));
+        if (n.project) {
+          const pl = el("a", "", "#" + n.project); pl.href = nbHash(name, (() => { const x = nbParams(); x.set("project", n.project); return x; })());
+          pl.title = "only " + n.project + "'s notes"; m.append(pl);
+        }
+        if (n.tab) m.append(el("span", "", "from " + n.tab));
+        if (n.by) m.append(el("span", "", n.by));
+        if (n.issue) {
+          const il = el(n.issue.url ? "a" : "span", "issue", "#" + n.issue.n + (n.issue.url ? " ↗" : ""));
+          if (n.issue.url) { il.href = n.issue.url; il.target = "_blank"; il.rel = "noopener noreferrer"; il.title = "the issue, at its forge"; }
+          m.append(il);
+        }
+        a.append(m);
+        if (n.title) a.append(el("p", "", n.title));
+        const body = prose(n.body);
+        if (body) a.append(el("p", "mute", body));
+        list.append(a);
+      }
+    }
+    me.load = async () => {
+      const q = nbQuery(nbParams()), seq = ++me.seq;
+      exp.href = "/face/api/notes/export" + (q.toString() ? "?" + q : "");
+      let r, j = {};
+      try { r = await fetch("/face/api/notes?" + q, {credentials: "same-origin", cache: "no-store"}); j = await r.json(); }
+      catch (_) { r = null; }
+      if (me !== nb || seq !== me.seq) return;      // a newer look, or another tab, by now
+      if (r && r.status === 401) { out(); return; }
+      if (!r || !r.ok) { count.textContent = (j && j.error) || "the deck isn't answering"; return; }
+      me.last = j;
+      drawKinds(j.kinds.filter((k) => j.facets.kinds.includes(k)).concat(j.facets.kinds.filter((k) => !j.kinds.includes(k))));
+      drawFacets(j.facets);
+      drawForm(j);
+      drawList(j);
+    };
+    me.sync = () => {                               // a new note somewhere: the list again, nothing else
+      const h = JSON.stringify((state.notes || [])[0] || null);
+      if (h !== me.head) { me.head = h; me.load(); }
+    };
+    drawKinds(p.get("kind") ? [p.get("kind")] : []);
+    me.load();
   }
 
   // ── viewers drawn from data: btop's place (#159), ctop's (#160) ──
@@ -1690,10 +1859,13 @@
                                state.cards && Object.values(state.cards).map((c) => [c.short, c.why]),
                                state.fleet, state.up, cur && cur.name]);
     if (force || rk !== railKey) { railKey = rk; readouts(); rail(cur); }
-    if (!force && viewKeyOf(cur) === viewKey) { stripActs(cur); return; }
+    if (!force && viewKeyOf(cur) === viewKey) {
+      if (nb && cur && cur.kind === "notes" && nb.name === cur.name && !(drawn(cur) && terminal())) nb.sync();
+      stripActs(cur); return;
+    }
     refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
-    stopSys(); stopFiles(); stopAgent();
+    stopSys(); stopFiles(); stopAgent(); nb = null;
     if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = $("send").hidden = true; stripActs(null); return; }
     const low = drawn(cur) && terminal();
     $("send").hidden = !(cur.web && canType);   // a web-only tab can go to the terminal deck (#180)
@@ -1719,7 +1891,7 @@
     if (low) paneView(v, cur);
     else if (cur.kind === "lab") { stopPane(); labView(v); }
     else if (cur.kind === "deck") { stopPane(); deckView(v, cur); landed(); }
-    else if (cur.kind === "notes") { stopPane(); notesView(v); }
+    else if (cur.kind === "notes") { stopPane(); notesView(v, cur); }
     else paneView(v, cur);
     viewKey = viewKeyOf(cur);              // after: paneView may have just picked the pane
     stripActs(cur);                         // after too: ASK and MIC go by the pane it streams
@@ -1729,7 +1901,7 @@
     return !cur ? "" : JSON.stringify([cur.name, cur.kind, low, state.up,
       low ? [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]
         : cur.kind === "lab" ? [state.lab, (state.cards || {}).fleet, Math.floor(Date.now() / 30000)]
-        : cur.kind === "deck" ? [cur.views, state.cards, state.fleet, state.panel, state.events] : cur.kind === "notes" ? state.notes
+        : cur.kind === "deck" ? [cur.views, state.cards, state.fleet, state.panel, state.events] : cur.kind === "notes" ? [nbParams().toString().replace(/(^|&)q=[^&]*/, ""), canType]
         : [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]]);
   }
   window.addEventListener("hashchange", () => render(true));

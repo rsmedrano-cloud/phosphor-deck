@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.34 — Web face: NOTES filtered, written, exported
+
+- **The web face's NOTES is the whole notebook, and you can write in it (#156).** It used to show only the latest notes. Now a filter row narrows them: words anywhere in a note, project, author, days and kind. The filter stays in the page's address, so Back undoes a pick and a filtered view can be bookmarked. A project's name filters to it, a note about an issue shows `#N ↗` linking to the issue, and ↓ EXPORT downloads what the filter shows as a Markdown file. A login that may type also gets `+ WRITE`, which writes the same note as `phosphor note`. The page draws at most 200 notes; the export takes them all.
+
 ## 2.9.33 — Web face: a fleet host's hands
 
 - **The web face can act on a fleet host (#184).** With a login that may type, each FLEET host card has an `ACT ›` menu: failed units (when there are any), upgrade, reboot, containers (when it runs some), ssh (not for the brain), and the host's runbooks by name. Upgrade, reboot, failed units and runbooks open `phosphor upkeep` in a console over the page, on the brain, in a session of its own. upkeep asks its questions there, and sudo asks its password there; the web never answers for you. Container rows get restart, stop/start and LOGS buttons; restart, stop and start ask yes or no first. Nothing new runs on the hosts, and the page only names the action, never a command.

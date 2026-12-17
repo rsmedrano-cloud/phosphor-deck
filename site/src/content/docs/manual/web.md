@@ -111,9 +111,24 @@ as Alt-m does. No phone link is needed.
   home) gives the DECK's panel. `phosphor adjutant` gives the latest events:
   what the adjutant announced in the last week. A pane the web can't draw
   (gping, for one) is only behind RAW PANE ›. A tab running `phosphor notes`
-  shows the notebook. Any other tab shows what its pane shows, as text with
+  shows the notebook (see NOTES below). Any other tab shows what its pane shows, as text with
   its colors. A tab with several panes has a button for each pane, and opens
   on one the web draws (btop, ctop) if it has one, else on the biggest.
+- **NOTES.** The whole notebook, not just the latest notes. A filter row
+  narrows it: a search box (every word must match the title, body, author,
+  tab or project), project (every project, no project, or each one), author,
+  days, and kind chips (only the kinds the notebook has). The filter is in the
+  address (`#NOTES/f?kind=done&project=nimbus`), so Back undoes a pick and a
+  filtered view can be bookmarked. Typing in the search box doesn't add steps
+  to Back. A note's project filters to it, and a note about an issue shows
+  `#N ↗`, linking to the issue at its forge. The page draws at most 200 notes
+  and says "N of M notes". ARCHIVE shows `notes-archive.md` instead. ↓ EXPORT
+  downloads what the filter shows as a Markdown file (`phosphor-notes-YYYY-MM-DD.md`),
+  oldest first. Any login can read and export. **+ WRITE** (a login that may
+  type) writes a note as the brain's user, with the same header and lock as
+  `phosphor note`: kind, project (required when `[notes] require_project` is on),
+  and the text. Its first line is the title. The draft stays while a new note arrives.
+- **What the cards show.** SYS's fleet has one card per host, as `phosphor
 - **What the cards show.** SYS's fleet has one card per host, as `phosphor
   fleet` draws it: CPU and memory bars, load, uptime, every disk with its bar
   and size, containers, GPU, and what wants a look (failed units, updates, a
@@ -236,8 +251,9 @@ makes the face an app that opens full screen.
 
 **Limits in phase one:** no editing tabs. Besides typing into a pane, asking an
 assistant, dictating into a pane, running a DECK action, acting on a fleet host
-(ACT ›, the container buttons), uploading a file, and writing to an assistant
-in a pane (see the live terminal), it changes nothing
+(ACT ›, the container buttons), uploading a file, writing a note (+ WRITE in
+NOTES), and writing to an assistant in a pane (see the live terminal), it
+changes nothing
 (SAVE AS REQUEST writes a notebook idea when you ask for it).
 
 ### LAB

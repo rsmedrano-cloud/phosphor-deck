@@ -133,6 +133,7 @@ check "web face: LAB, the lab's front page: services with latency, agents in the
 check "web face: FLEET says why it has no readings, never reading forever (#178)" python3 tests/webface-fleet-check.py
 check "web face: the fleet's last 24 hours as sparklines (#185)" python3 tests/webface-history-check.py
 check "web face: a fleet host's hands: upkeep, ssh, containers (#184)" python3 tests/webface-fleetact-check.py
+check "web face: NOTES filtered, written, exported (#156)" python3 tests/webface-notes-check.py
 check "web face: btop's place drawn from the brain's /proc, behind the login" python3 tests/sysview-check.py
 check "web face: ctop's place drawn from the containers' own listing, behind the login" python3 tests/ctrview-check.py
 check "web face: the deck's start points the browser address at the face" python3 tests/web-repoint-check.py

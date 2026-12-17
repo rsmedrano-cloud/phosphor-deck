@@ -19,6 +19,9 @@ fleet host's (#148, #184) you start and confirm.
                            a host's hands (#184): upkeep, ssh or a container's
                            logs in a run; a container restarted, stopped or
                            started, with a login that may type
+    /face/api/notes, notes/export
+                           the notebook (#156): filtered with any login, as
+                           Markdown, a note written with a login that may type
     /face/api/agent, say, attach
                            the assistant in a pane (#183): what and where it
                            is, a message for it, a file into its inbox/
@@ -804,6 +807,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                                            "/face/api/say", "/face/api/attach", "/face/api/fleet/run",
                                            "/face/api/containers/act") \
                     or (run and (not run.group(1) or run.group(2))) or (wpane and wpane.group(3))
+                if path == "/face/api/notes":        # the notebook (#156): read with GET, a note with POST
+                    posts = self.command == "POST"
                 if self.command != ("POST" if posts else "GET") and not (self.command == "HEAD" and not posts):
                     return self.send(405, '{"error":"not that way"}')
                 if not gate.ok(self.headers.get("Cookie")):
@@ -839,6 +844,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     if m is None:
                         return self.send(404, '{"error":"no such host"}')
                     return self.send(200, json.dumps(m))
+                if path in ("/face/api/notes", "/face/api/notes/export"):
+                    return self.notebook(path.endswith("/export"))
                 if path == "/face/api/tabs":
                     return self.tab_add()
                 if path == "/face/api/tabs/send":
@@ -1386,6 +1393,24 @@ def handler_for(deck, gate, upstream, session, runs=None):
             prof = deck.prof if deck.prof is not None else deckconf.load()[0]
             ok, said = fleetact.act(prof, m.get("host"), m.get("verb"), m.get("name"))
             return self.send(200 if ok else 409, json.dumps({"ok": ok, "said": said}))
+
+        def notebook(self, export=False):
+            """NOTES in the face (#156): the notebook filtered (any login), the
+            same as a Markdown file, or a note written (a login that may type,
+            from the face's page)."""
+            import webnotes
+            if self.command == "POST":
+                m = self.asked("notes", webnotes.TEXT_MOST)
+                if m is None:
+                    return
+                ok, said = webnotes.write(m)       # notes.append takes the notebook's lock
+                return self.send(200 if ok else 400, json.dumps({"ok": ok, "said": said} if ok else {"error": said}))
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            if export:
+                name, text = webnotes.export(q)
+                return self.send(200, text, "text/markdown; charset=utf-8",
+                                 [("Content-Disposition", "attachment; filename=\"%s\"" % name)])
+            return self.send(200, json.dumps(webnotes.query(q, (q.get("limit") or [""])[0])))
 
         def tab_add(self):
             """+ in the face (#181): an entry of the + menu as a web-only tab.
