@@ -220,3 +220,71 @@ def write_into(d, name, stream, length):
             pass
         raise
     return n
+
+
+# ── finding a file by name, for Ctrl+K (#187) ──────────────────
+FIND_MAX = 40            # matches it answers
+FIND_SCAN = 20000        # entries it looks at, in all
+FIND_SECS = 1.0          # and for how long
+SKIP = {".git", "node_modules", "__pycache__", ".cache", ".venv", "venv", "target", ".npm", ".cargo", ".rustup"}
+
+
+def mountpoints(text=None):
+    """Every mount's path: a find never goes into one (another disk, an
+    sftp mount of a fleet host that may hang), and never stats it either."""
+    if text is None:
+        try:
+            text = open("/proc/self/mounts").read()
+        except OSError:
+            text = ""
+    out = set()
+    for line in text.splitlines():
+        f = line.split()
+        if len(f) > 1:
+            out.add(f[1].replace("\\040", " ").replace("\\011", "\t").replace("\\134", "\\"))
+    return out
+
+
+def find(roots, q, mounts=None, clock=None):
+    """Files and folders whose name has every word of q, under the roots the
+    face shows: [{root, path, name, dir}], breadth first, a bounded walk
+    (FIND_SCAN entries, FIND_SECS seconds). Links aren't followed, hidden
+    folders and SKIP aren't entered, a mount isn't entered (the root itself
+    may be one)."""
+    import time
+    clock = clock or time.monotonic
+    words = str(q or "").lower().split()
+    if not words:
+        return {"found": [], "more": False}
+    mounts = mountpoints() if mounts is None else mounts
+    end = clock() + FIND_SECS
+    found, seen = [], 0
+    queue = []
+    for root in roots:
+        top = os.path.expanduser(root)
+        if os.path.isdir(top):
+            queue.append((root, top, ""))
+    while queue:
+        root, d, rel = queue.pop(0)
+        try:
+            with os.scandir(d) as it:
+                es = sorted(it, key=lambda e: e.name)
+        except OSError:
+            continue
+        for e in es:
+            seen += 1
+            if seen > FIND_SCAN or clock() > end:
+                return {"found": found, "more": True}
+            try:
+                isdir = e.is_dir(follow_symlinks=False)
+            except OSError:
+                continue
+            r = rel + "/" + e.name if rel else e.name
+            name = e.name.lower()
+            if all(w in name for w in words):
+                found.append({"root": root, "path": r, "name": e.name, "dir": isdir})
+                if len(found) >= FIND_MAX:
+                    return {"found": found, "more": True}
+            if isdir and not e.name.startswith(".") and e.name not in SKIP and e.path not in mounts:
+                queue.append((root, e.path, r))
+    return {"found": found, "more": False}

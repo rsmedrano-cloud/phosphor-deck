@@ -133,3 +133,20 @@ def wrap(argv, place, session=None):
     if argv[1:] in ([], ["-l"]) and os.path.isabs(argv[0]) and os.access(argv[0], os.X_OK):
         return ["/bin/sh", "-c", script(k), "sh", argv[0]]
     return argv
+
+
+def remote_of(argv):
+    """(ssh target, KEY) of a pane whose foreground is wrap()'s `ssh -t
+    HOST`, read back out of the script it carries; None for anything else
+    (the web face's composer for an assistant over ssh, #194)."""
+    if not argv or len(argv) != 4 or os.path.basename(argv[0]) != "ssh" or argv[1] != "-t":
+        return None
+    m = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", argv[3])
+    if not m:
+        return None
+    try:
+        text = base64.b64decode(m.group(1)).decode()
+    except (ValueError, UnicodeDecodeError):
+        return None
+    k = re.match(r"K=([A-Za-z0-9._-]+)\n", text)
+    return (argv[2], k.group(1)) if k else None

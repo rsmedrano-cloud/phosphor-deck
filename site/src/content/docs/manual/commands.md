@@ -6,7 +6,7 @@ sidebar:
 
 
 ## Getting started
-- `phosphor doctor` — check this machine: systemd, FUSE, locales, binaries, the PATH the deck's panes
+- `phosphor doctor [--json]` — check this machine: systemd, FUSE, locales, binaries, the PATH the deck's panes
   get, fleet reach, and profile keys it doesn't know (a typo, a key in the wrong table).
 - `phosphor security [--local] [--json]` — how exposed the deck is, where doctor says whether it works. Read-only:
   each finding says what to run, nothing is changed. The profile and its backups (writable by
@@ -601,6 +601,9 @@ reading them every few seconds never gets them rate-limited.
   (`vault: disk 95%; relay: media-remount failed`), leaving out what's snoozed; `snoozed` lists that:
   `host`, `kind`, `detail`, `level`, `until` and `when` (`till 18:30`).
 - `phosphor snooze --json` — `snoozed`, the same list, and `line` (`1 snoozed`).
+- `phosphor doctor --json` — the same checks: `sections` (each `title` and `rows`: `st` (`ok`, `warn`,
+  `bad` or `info`), `label`, `value`, `note`), `issues` and `blockers` (the summary's lines, each a
+  string), and `exit` (0 all good, 1 something to look at, 2 something blocks). It exits 0 itself.
 - `phosphor glance --json` — the four questions with a `status` light (see above).
 - `phosphor issues --json` — one object: `provider` (`gitlab`, `github` or null), `repo`, `problem` (null, or why it couldn't ask; exit 1 then), `issues` (each `id`, `title`, `priority` (`p1`..`p3` or null), `milestone`, `labels` (the others), `url`, `updated`), `line` and `why`.
 - `phosphor services --json` — `units`: `unit`, `scope`, `state` (the panel's word), `load`,

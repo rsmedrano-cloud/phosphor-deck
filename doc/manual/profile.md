@@ -118,7 +118,8 @@ itself is down), and "while you were away". `phosphor snooze HOST checks`
 quiets it. It answers or it doesn't: no history, no certificate dates. The
 latency of the latest round (ms) shows on the web face's LAB tile; a check
 that's down shows no latency. Read again every round: a new check needs no
-restart.
+restart. The web face's LAB proposes checks for containers with a published
+port that no check covers yet; ADD writes the block here (see web, LAB).
 
 ### [[hosts.actions]]
 

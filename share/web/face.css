@@ -55,6 +55,7 @@ body.paper .head .mark { filter: none; }
 #clock { margin-left: auto; color: var(--ph); }
 .quiet { background: none; border: 0; cursor: pointer; color: var(--mute); padding: 0 4px; min-height: 32px; }
 .quiet[aria-pressed="true"] { color: var(--ph); }
+.head .quiet { padding: 0 2px; font-size: .9em; white-space: nowrap; }
 .readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .readouts > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 a.door { color: inherit; text-decoration: none; cursor: pointer; }
@@ -230,7 +231,7 @@ article.note .meta .issue { color: var(--ph); }
 /* a workspace's screen (#188): four boxes that fill the view, each scrolling inside */
 .wspace { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 18px; }
-#view .wspace section.wbox { display: flex; flex-direction: column; min-height: 0; overflow: hidden; gap: 6px; }
+#view .wspace section.wbox { display: flex; flex-direction: column; min-height: 0; overflow: clip; overflow-clip-margin: 1em; gap: 6px; }   /* its title sits in the top edge */
 .wlist { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .wlist button.act { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 3px; padding: 6px 4px;
   min-height: 40px; cursor: pointer; color: inherit; font: inherit; text-shadow: inherit; }
@@ -355,7 +356,64 @@ body.out #screen > nav, body.out #screen > main { visibility: hidden; }
   .sys .cores .note, .sys .wide { display: none; }
   .sys .ctrs td.state { white-space: normal; }
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* SETUP (#189): tunnels, the clipboard, doctor, the profile */
+.surow { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.surow .line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.surow .line > span:last-of-type { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.surow .line button { flex: none; margin-left: auto; }
+.surow .fwd { padding-left: 22px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+pre.clipgot { margin: 0; max-height: 9em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid var(--line); padding-left: 8px; }
+section.wbox.over { border-color: var(--ph); }
+details.dsec summary { cursor: pointer; padding: 3px 0; }
+.drow { display: flex; gap: 10px; padding-left: 14px; }
+.drow .name { flex: 0 0 13em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+textarea.proftext { flex: 1 1 auto; min-height: 12em; min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; resize: none; background: none; color: inherit;
+  font: inherit; line-height: 1.25; padding: 8px; border: 1px solid var(--line); border-radius: 4px; tab-size: 4; white-space: pre; }
+textarea.proftext:focus-visible { outline: 1px solid var(--ph); }
+.profres { flex: none; max-height: 30vh; overflow: auto; }
+.profres p { margin: 2px 0; white-space: pre-wrap; }
+
+/* LAB's FOUND (#191): proposed tiles */
+.found { margin-top: 12px; }
+.found .label { display: block; padding: 0 0 6px; }
+.tile.found { border-left-style: dashed; }
+.tile.found button, .surow button { background: none; border: 1px solid var(--line); border-radius: 2px; padding: 2px 12px;
+  min-height: 34px; cursor: pointer; color: var(--fg); text-shadow: inherit; }
+.tile.found button { align-self: flex-start; margin-top: 6px; }
+.tile.found button:hover, .surow button:hover { border-color: var(--ph); color: var(--ph); }
+
+/* Ctrl+K (#187): go to anything; the keys */
+dialog.palette section { width: min(640px, 94vw); }
+dialog.palette input { width: 100%; box-sizing: border-box; background: none; color: inherit; font: inherit; padding: 6px 8px;
+  border: 1px solid var(--line); border-radius: 4px; }
+dialog.palette input:focus-visible { outline: 1px solid var(--ph); }
+.palist { list-style: none; margin: 0; padding: 0; max-height: min(56vh, calc(var(--vvh, 100vh) - 200px)); overflow: auto; }
+.palist li { display: flex; gap: 10px; align-items: baseline; padding: 4px 8px; cursor: pointer; min-height: 32px; box-sizing: border-box; }
+.palist li.on { background: color-mix(in srgb, var(--ph) 18%, transparent); color: var(--ph); }
+.palist .kind { flex: 0 0 5.5em; font-size: .85em; }
+.palist .name { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palist .note { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85em; }
+table.keylist { border-collapse: collapse; margin-bottom: 10px; }
+table.keylist td { padding: 2px 12px 2px 0; vertical-align: top; }
+table.keylist td.key { color: var(--ph); white-space: nowrap; }
+
+/* powering on (#186): the terminal's splash (#47), and a sweep when the tab changes */
+#boot { position: absolute; inset: 0; z-index: 4; background: var(--bg); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 16px; cursor: pointer; border-radius: inherit; }
+#boot[hidden] { display: none; }
+#boot .dotline { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 16px #fff, 0 0 36px var(--ph); animation: boot-line .55s ease-out forwards; }
+#boot .logo { margin: 0; font: inherit; font-size: clamp(1em, 4.2vw, 2.4em); line-height: 1; white-space: pre; color: #fff;
+  opacity: 0; animation: boot-name .9s .3s ease-out forwards; }
+#boot .bootline, #boot .skip { margin: 0; opacity: 0; animation: boot-fade .3s .75s forwards; }
+@keyframes boot-line { 0% { transform: scale(1); } 55% { transform: scale(90, .5); opacity: 1; } 100% { transform: scale(110, .2); opacity: 0; } }
+@keyframes boot-name { 0% { opacity: 0; color: #fff; text-shadow: 0 0 18px #fff; } 30% { opacity: 1; color: #fff; text-shadow: 0 0 18px #fff; }
+  100% { opacity: 1; color: var(--ph); text-shadow: var(--glow-big); } }
+@keyframes boot-fade { to { opacity: 1; } }
+#view.sweep { animation: sweep .24s ease-out; transform-origin: 50% 50%; }
+@keyframes sweep { 0% { transform: scaleY(.02); filter: brightness(2.6); opacity: .5; }
+  60% { transform: scaleY(1.01); filter: brightness(1.3); opacity: 1; } 100% { transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #boot { display: none; } }
 
 /* the DECK's actions run from here (#148): a row is a button, its key and
    command kept small as the terminal's hint; a confirm and the console are

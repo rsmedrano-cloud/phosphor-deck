@@ -59,8 +59,12 @@ PORT = 8083                       # the face; tailscale serve points here
 UPSTREAM = 8082                   # zellij's web client (lib/web.py's LOCAL)
 UNIT = "phosphor-web.service"
 WEB = os.path.join(REPO, "share", "web")
+try:                                         # the code this face runs, for the boot's line (#186)
+    VERSION = open(os.path.join(REPO, "VERSION")).read().strip()
+except OSError:
+    VERSION = ""
 FILES = {"/": "index.html", "/face/face.js": "face.js", "/face/face.css": "face.css",
-         "/face/manifest.webmanifest": "manifest.webmanifest", "/face/icon.svg": "icon.svg",
+         "/face/manifest.webmanifest": "manifest.webmanifest", "/face/icon.svg": "icon.svg", "/face/sw.js": "sw.js",
          "/face/vt323-latin.woff2": "vt323-latin.woff2", "/face/vt323-latin-ext.woff2": "vt323-latin-ext.woff2"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".webmanifest": "application/manifest+json",
@@ -644,7 +648,7 @@ class Deck:
         if g.get("mentions"):
             alerts.append({"st": "warn", "who": "mentions", "what": "%d unread" % g["mentions"]})
         es = notes.entries()[:40]
-        new = {"up": up, "session": self.session, "look": lk, "status": g.get("status"),
+        new = {"up": up, "session": self.session, "version": VERSION, "look": lk, "status": g.get("status"),
                "tabs": out, "cards": cards, "alerts": alerts,
                "fleet": {"ok": (g.get("fleet") or {}).get("ok", 0), "total": (g.get("fleet") or {}).get("total", 0)},
                "notes": [{"kind": e["kind"], "when": e["when"], "by": e["by"], "tab": e["tab"],
@@ -674,6 +678,7 @@ class Deck:
                 new["panel"] = []
         if "events" in drawn:
             new["events"] = self.events()
+        new["news"] = [e for e in self.events() if e["when"] > time.time() - 86400][:5]   # for notices (#187)
         with self.cond:
             if new != self.state:
                 self.state, self.version = new, self.version + 1
@@ -720,19 +725,120 @@ class Deck:
 
 
 # ── the agent in a pane (#183) ───────────────────────────────
-def agent_of(pane_id, sess):
-    """(name, folder) of the assistant (ask.ORDER's) in a pane's
-    foreground, past an interpreter (node, bun, python); (None, None) when
-    something else runs there."""
-    import ask, edit
+REMOTE_FRESH = 5                    # seconds the far side's place note is served again (#194)
+_remote, _remote_lock = {}, threading.Lock()
+
+
+def agent_in(argv, folder):
+    """The assistant's name if argv runs one (past node, bun, python), else None."""
+    import ask
+    if argv and re.match(r"(node|bun|deno|python[\d.]*)$", os.path.basename(argv[0])) and len(argv) > 1:
+        argv = argv[1:]
+    name = os.path.basename(argv[0]) if argv else ""
+    return name if name in ask.ORDER else None
+
+
+def remote_agent(target, key, run=None):
+    """(name, folder) of the assistant on the far side of an ssh pane, as
+    place's script there noted it (~/.cache/phosphor/place/KEY: its folder,
+    then its foreground's argv, #193); (None, None) when none runs there or
+    the host doesn't answer. Asked over the pane's own ssh target, riding
+    FLEET's connection, at most every REMOTE_FRESH seconds per pane."""
+    now = time.time()
+    with _remote_lock:
+        t, got = _remote.get((target, key), (0, None))
+        if got is not None and now - t < REMOTE_FRESH:
+            return got
+    argv = proc.ssh(target, "cat .cache/phosphor/place/%s" % key, 6, persist="60s")
+    try:
+        out = (run or subprocess.run)(argv, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    lines = out.split("\n")
+    folder, fg = lines[0].strip(), [l for l in lines[1:] if l]
+    name = agent_in(fg, folder) if folder.startswith("/") else None
+    got = (name, folder) if name else (None, None)
+    with _remote_lock:
+        _remote[(target, key)] = (now, got)
+    return got
+
+
+def agent_at(pane_id, sess):
+    """(name, folder, host) of the assistant in a pane: in its foreground
+    on the brain (host None), or on the far side of a place-wrapped ssh
+    pane (host: its ssh target, #194); (None, None, None) otherwise."""
+    import edit, place
     fg = edit.foreground(pane_id, sess)
     if not fg or not fg[0]:
-        return None, None
-    argv = fg[0]
-    if re.match(r"(node|bun|deno|python[\d.]*)$", os.path.basename(argv[0])) and len(argv) > 1:
-        argv = argv[1:]
-    name = os.path.basename(argv[0])
-    return (name, fg[1]) if name in ask.ORDER else (None, None)
+        return None, None, None
+    far = place.remote_of(fg[0])
+    if far:
+        name, folder = remote_agent(*far)
+        return (name, folder, far[0]) if name else (None, None, None)
+    name = agent_in(fg[0], fg[1])
+    return (name, fg[1], None) if name else (None, None, None)
+
+
+SEND_SH = r"""set -e
+d=%(dir)s/inbox
+mkdir -p "$d"
+[ -e "$d/.gitignore" ] || printf '# files sent from the web face (#183): kept out of git\n*\n' > "$d/.gitignore"
+b=%(base)s; x=%(ext)s; n="$b$x"; i=1
+# noclobber in a subshell: a name that's taken fails there, never over it
+until (set -C; : > "$d/$n") 2>/dev/null; do
+  i=$((i+1)); [ $i -lt 1000 ] || { echo "too many of that name" >&2; exit 3; }
+  n="$b-$i$x"
+done
+cat >> "$d/$n"
+s=$(wc -c < "$d/$n")
+[ "$s" -eq %(size)d ] || { rm -f "$d/$n"; echo "the upload stopped halfway" >&2; exit 4; }
+printf '%%s\n' "$n"
+"""
+
+
+def send_remote(target, folder, name, stream, length, popen=None):
+    """length bytes of stream into folder/inbox/ on the far side of an ssh
+    pane (#194), named as write_into() names them, never over a file
+    that's there, a .gitignore of * with a new inbox. Returns the name it
+    got, or raises fileview.Refused. One ssh, the body on its stdin; the
+    script reaches the host base64-wrapped, as place's does, so any login
+    shell passes it untouched."""
+    import base64, shlex
+    if length < 0 or length > fileview.UPLOAD_MAX:
+        raise fileview.Refused(413, "up to %d MB" % (fileview.UPLOAD_MAX // (1024 * 1024)))
+    base, ext = os.path.splitext(fileview.clean_name(name))
+    sh = SEND_SH % {"dir": shlex.quote(folder), "base": shlex.quote(base), "ext": shlex.quote(ext) if ext else "''",
+                    "size": length}
+    b = base64.b64encode(sh.encode()).decode()
+    argv = proc.ssh(target, "exec sh -c 'eval \"$(echo %s | base64 -d)\"'" % b, 8, persist="60s")
+    try:
+        p = (popen or subprocess.Popen)(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError:
+        raise fileview.Refused(503, "can't run ssh")
+    left = length
+    try:
+        while left:
+            chunk = stream.read(min(fileview.CHUNK, left))
+            if not chunk:
+                break
+            p.stdin.write(chunk)
+            left -= len(chunk)
+        p.stdin.close()
+    except (OSError, ValueError):
+        pass
+    try:
+        out, err = p.stdout.read(), p.stderr.read()
+        p.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        raise fileview.Refused(504, "the host took too long")
+    if p.returncode != 0:
+        why = err.decode("utf-8", "replace").strip().splitlines()
+        raise fileview.Refused(502 if p.returncode == 255 else 409, (why[-1] if why else "the host said no")[:160])
+    if left:
+        raise fileview.Refused(400, "the upload stopped halfway")
+    got = out.decode("utf-8", "replace").strip().splitlines()
+    return got[-1] if got else fileview.clean_name(name)
 
 
 # a numbered choice on an agent's screen: "❯ 1. Yes", "  2) No, and tell..."
@@ -777,6 +883,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
     wtabs = webtabs.Keeper(session)
 
     asking, hearing = threading.BoundedSemaphore(1), threading.BoundedSemaphore(1)
+    import websetup
+    clip = websetup.Clip()                # SETUP's clipboard link, only while a browser looks (#189)
     answers = {}                     # an ASK's id: (question, answer, request, tab), for SAVE AS REQUEST
 
     class H(BaseHTTPRequestHandler):
@@ -817,10 +925,14 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 posts = typing or path in ("/face/api/upload", "/face/api/tabs", "/face/api/tabs/send",
                                            "/face/api/ask", "/face/api/ask/request", "/face/api/voice",
                                            "/face/api/say", "/face/api/attach", "/face/api/fleet/run",
-                                           "/face/api/containers/act") \
+                                           "/face/api/containers/act", "/face/api/lab/add") \
                     or (run and (not run.group(1) or run.group(2))) or (wpane and wpane.group(3))
                 if path == "/face/api/notes":        # the notebook (#156): read with GET, a note with POST
                     posts = self.command == "POST"
+                setup = re.match(r"^/face/api/setup/(tunnels|tunnel|clip|drop|profile|profile/check|profile/save|doctor|fix)$", path)
+                if setup:                            # SETUP (#189): what changes something is a POST
+                    posts = setup.group(1) in ("tunnel", "drop", "profile/check", "profile/save", "fix") \
+                        or (setup.group(1) == "clip" and self.command == "POST")
                 wsp = re.match(r"^/face/api/workspaces(?:/(new|open|close|note))?$", path)
                 wone = re.match(r"^/face/api/workspace/([a-z0-9][a-z0-9-]{0,39})$", path)
                 if wsp and wsp.group(1):             # the workspaces (#188): changed with POST only
@@ -885,6 +997,25 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     return self.stream(runs.sess(rid), webrun.PANE, runs.sess(rid), rid)
                 if path in ("/face/api/files", "/face/api/preview", "/face/api/file", "/face/api/upload"):
                     return self.files(path.rsplit("/", 1)[1])
+                if setup:
+                    return self.setup_page(setup.group(1))
+                if path == "/face/api/lab/found":    # LAB's proposed tiles (#191), only while a LAB asks
+                    import lab
+                    prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+                    return self.send(200, json.dumps(lab.found(prof, demo=bool(((prof or {}).get("deck") or {}).get("demo")))))
+                if path == "/face/api/lab/add":
+                    return self.lab_add()
+                if path == "/face/api/find":         # Ctrl+K's files (#187): the folders a tab shows, by name
+                    q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    if deck.version == 0:
+                        deck.wait(0, 8)
+                    roots = sorted(self.roots())
+                    return self.send(200, json.dumps(fileview.find(roots, (q.get("q") or [""])[0][:80])))
+                if path == "/face/api/push":         # NOTIFY's line: whether [push] rings when the face is closed
+                    import push
+                    c = push.get_config(deck.prof if deck.prof is not None else deckconf.load()[0])
+                    on = bool(c["enabled"] and c.get("url") and c.get("topic"))
+                    return self.send(200, json.dumps({"on": on, "server": urllib.parse.urlsplit(c.get("url") or "").netloc if on else ""}))
                 if path == "/face/api/me":
                     return self.send(200, json.dumps({"types": gate.types(self.headers.get("Cookie"))}))
                 if path == "/face/api/state":
@@ -931,8 +1062,10 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 return self.send(404, "missing", "text/plain")
             if name == "index.html":
                 body = body.replace(b"{{SESSION}}", re.sub(r"[^\w.-]", "", session).encode())
-            self.send(200, body, TYPES[os.path.splitext(name)[1]],
-                      [("Content-Security-Policy", CSP), ("Referrer-Policy", "no-referrer")])
+            extra = [("Content-Security-Policy", CSP), ("Referrer-Policy", "no-referrer")]
+            if name == "sw.js":              # served under /face/, it looks after the whole face (#187)
+                extra.append(("Service-Worker-Allowed", "/"))
+            self.send(200, body, TYPES[os.path.splitext(name)[1]], extra)
 
         def sse_head(self):
             self.send_response(200)
@@ -967,6 +1100,11 @@ def handler_for(deck, gate, upstream, session, runs=None):
             hosts = {self.headers.get("Host", ""), self.headers.get("X-Forwarded-Host", "")} - {""}
             return self.headers.get("X-Phosphor-Face") == header and not (origin and origin not in hosts)
 
+        def roots(self):
+            """The folders the face shows: a file manager's pane, a workspace's FILES › (#188)."""
+            roots = {p["on"] for t in deck.state.get("tabs", []) for p in t["panes"] if p["draws"] == "files"}
+            return roots | {t["ws_path"] for t in deck.state.get("tabs", []) if t.get("ws_path")}
+
         def files(self, what):
             """yazi's place (#162): a folder, a preview, a file out, a file
             in. The root is one a tab shows; the path stays inside it
@@ -975,9 +1113,7 @@ def handler_for(deck, gate, upstream, session, runs=None):
             root, rel = (q.get("root") or [""])[0], (q.get("path") or [""])[0]
             if deck.version == 0:
                 deck.wait(0, 8)
-            roots = {p["on"] for t in deck.state.get("tabs", []) for p in t["panes"] if p["draws"] == "files"}
-            roots |= {t["ws_path"] for t in deck.state.get("tabs", []) if t.get("ws_path")}   # its FILES › (#188)
-            if root not in roots:
+            if root not in self.roots():
                 return self.send(404, '{"error":"no tab shows that folder"}')
             prof = deck.prof if deck.prof is not None else deckconf.load()[0]
             try:
@@ -1297,8 +1433,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
             where = self.query_pane()
             if not where:
                 return
-            name, folder = agent_of(where[1], where[0])
-            return self.send(200, json.dumps({"agent": name, "folder": folder}))
+            name, folder, host = agent_at(where[1], where[0])
+            return self.send(200, json.dumps({"agent": name, "folder": folder, "host": host}))
 
         def say(self):
             """A message for the agent in a pane (#183): pasted the way a
@@ -1351,7 +1487,15 @@ def handler_for(deck, gate, upstream, session, runs=None):
             if not where:
                 self.close_connection = True
                 return
-            name, folder = agent_of(where[1], where[0])
+            name, folder, host = agent_at(where[1], where[0])
+            if host and name:                # an assistant over ssh (#194): into its folder there
+                try:
+                    got = send_remote(host, folder, urllib.parse.unquote(self.headers.get("X-File-Name") or ""),
+                                      self.rfile, n)
+                except fileview.Refused as e:
+                    self.close_connection = True
+                    return self.send(e.code, json.dumps({"error": e.why}))
+                return self.send(200, json.dumps({"path": INBOX + "/" + got, "name": got, "host": host}))
             if not name or not folder or not os.path.isdir(folder):
                 self.close_connection = True
                 return self.send(409, '{"error":"no assistant runs in that pane now"}')
@@ -1412,6 +1556,99 @@ def handler_for(deck, gate, upstream, session, runs=None):
             prof = deck.prof if deck.prof is not None else deckconf.load()[0]
             ok, said = fleetact.act(prof, m.get("host"), m.get("verb"), m.get("name"))
             return self.send(200 if ok else 409, json.dumps({"ok": ok, "said": said}))
+
+        def setup_page(self, what):
+            """SETUP (#189): tunnels, the clipboard, the profile, doctor.
+            Reading tunnels, doctor and whether the clipboard is shared:
+            any login. The clipboard's text, the profile and every change:
+            a login that may type, from the face's own page."""
+            prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+            types = gate.types(self.headers.get("Cookie"))
+            if what == "tunnels":
+                return self.send(200, json.dumps({"tunnels": websetup.tunnels()}))
+            if what == "doctor":
+                q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                return self.send(200, json.dumps(websetup.doctor(again=(q.get("again") or [""])[0] == "1")))
+            if what == "clip" and self.command != "POST":
+                return self.send(200, json.dumps(clip.state(prof, full=types)))
+            if what == "profile":
+                if not types:
+                    return self.send(403, '{"error":"this login only watches: the profile may hold a token"}')
+                p = websetup.profile()
+                return self.send(200, json.dumps(p)) if p else self.send(404, '{"error":"no profile yet: phosphor init"}')
+            if what == "drop":
+                return self.setup_drop(prof)
+            m = self.asked("setup", websetup.TEXT_MAX)
+            if m is None:
+                return
+            if what == "tunnel":
+                ok, said = websetup.tunnel(m.get("host"), bool(m.get("on")))
+                return self.send(200 if ok else 409, json.dumps({"ok": ok, "said": said}))
+            if what == "clip":
+                text = m.get("text")
+                why = clip.send(text, prof) if isinstance(text, str) else "text to send"
+                return self.send(409 if why else 200, json.dumps({"error": why} if why else {"ok": True}))
+            if what == "profile/check":
+                return self.send(200, json.dumps(websetup.check(m.get("text"))))
+            if what == "profile/save":
+                got, why = websetup.save(m.get("text"), m.get("base"))
+                return self.send(409 if why else 200, json.dumps({"error": why} if why else got))
+            if what == "fix":
+                argv = websetup.fix_argv(m.get("fix"))
+                if not argv:
+                    return self.send(400, '{"error":"no such fix"}')
+                rid, why = runs.start(m.get("fix"), argv=argv)
+                if why:
+                    return self.send(503, json.dumps({"error": why}))
+                return self.send(200, json.dumps({"id": rid, "label": m.get("fix")}))
+            return self.send(404, '{"error":"no such thing"}')
+
+        def setup_drop(self, prof):
+            """A file dropped on SETUP's clipboard (#189): into ~/received,
+            as phosphor receive puts it (never over one), its path onto every
+            linked screen's clipboard."""
+            if (not self.from_face("setup")
+                    or self.headers.get("Content-Type", "").split(";")[0].strip() != "application/octet-stream"):
+                self.close_connection = True
+                return self.send(403, '{"error":"only from the face"}')
+            if not gate.types(self.headers.get("Cookie")):
+                self.close_connection = True
+                return self.send(403, '{"error":"this login only watches"}')
+            try:
+                n = int(self.headers.get("Content-Length") or "-1")
+            except ValueError:
+                n = -1
+            if not 0 < n <= fileview.UPLOAD_MAX:
+                self.close_connection = True
+                return self.send(413, json.dumps({"error": "up to %d MB" % (fileview.UPLOAD_MAX // (1024 * 1024))}))
+            d = websetup.received()
+            try:
+                os.makedirs(d, exist_ok=True)
+                got = fileview.write_into(d, urllib.parse.unquote(self.headers.get("X-File-Name") or ""), self.rfile, n)
+            except fileview.Refused as e:
+                self.close_connection = True
+                return self.send(e.code, json.dumps({"error": e.why}))
+            except OSError as e:
+                self.close_connection = True
+                return self.send(503, json.dumps({"error": e.strerror or "can't write there"}))
+            path = os.path.join(d, got)
+            why = clip.send(path, prof)
+            return self.send(200, json.dumps({"path": path.replace(os.path.expanduser("~"), "~", 1), "name": got,
+                                              "clip": why is None, "why": why}))
+
+        def lab_add(self):
+            """ADD on a found tile (#191): a check for that port, into the
+            profile under its host (a .bak first). Only a port LAB itself
+            found is written."""
+            m = self.asked("lab")
+            if m is None:
+                return
+            import lab
+            prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+            c, why = lab.add(m.get("host"), m.get("port"), demo=bool(((prof or {}).get("deck") or {}).get("demo")))
+            if why:
+                return self.send(409, json.dumps({"error": why}))
+            return self.send(200, json.dumps({"check": c}))
 
         def notebook(self, export=False):
             """NOTES in the face (#156): the notebook filtered (any login), the

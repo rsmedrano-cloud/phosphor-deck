@@ -127,14 +127,17 @@ check "web face: yazi's place, a folder's files read, sent out and in, nothing o
 check "web face: the DECK's actions run in a session of their own, never in the terminal deck (#148)" python3 tests/webface-run-check.py
 check "web face: ASK and MIC over the pane on screen: the question with its screen, the words typed in (#148)" python3 tests/webface-ask-check.py
 check "web face: talk to an agent: its prompt's choices, a message pasted whole, a file into its inbox/ (#183)" python3 tests/webface-agent-check.py
+check "web face: the composer for an assistant over ssh: its box, a file into its inbox on the far side (#194)" python3 tests/webface-remote-agent-check.py
+check "web face: SETUP: tunnels, the shared clipboard, doctor and its fixes, the profile checked, saved and applied (#189)" python3 tests/webface-setup-check.py
 check "web face: + adds a tab only the web has, in a session of its own (#181)" python3 tests/webface-webtabs-check.py
 check "web-only tabs go down with the deck: down and web off end them, restart leaves them (#190)" python3 tests/webtabs-down-check.py
-check "web face: LAB, the lab's front page: services with latency, agents in the tabs, the fleet (#182)" python3 tests/webface-lab-check.py
+check "web face: LAB, the lab's front page: services with latency, agents in the tabs, the fleet, containers found (#182, #191)" python3 tests/webface-lab-check.py
 check "web face: FLEET says why it has no readings, never reading forever (#178)" python3 tests/webface-fleet-check.py
 check "web face: the fleet's last 24 hours as sparklines (#185)" python3 tests/webface-history-check.py
 check "web face: a fleet host's hands: upkeep, ssh, containers (#184)" python3 tests/webface-fleetact-check.py
 check "web face: NOTES filtered, written, exported (#156)" python3 tests/webface-notes-check.py
 check "web face: workspaces seen, made, opened, closed (#188)" python3 tests/webface-workspaces-check.py
+check "web face: an app: its boot and sweep, installed, notices, Ctrl+K, the deck's keys (#186, #187)" python3 tests/webface-app-check.py
 check "web face: btop's place drawn from the brain's /proc, behind the login" python3 tests/sysview-check.py
 check "web face: ctop's place drawn from the containers' own listing, behind the login" python3 tests/ctrview-check.py
 check "web face: the deck's start points the browser address at the face" python3 tests/web-repoint-check.py

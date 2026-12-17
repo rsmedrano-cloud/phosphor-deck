@@ -21,6 +21,7 @@ reaches the remote 3306.
 
 The wizard offers the hosts it finds (default no), setup has a tunnels entry,
 the + menu a "tunnels" tab, `phosphor up` starts them, and doctor reports them.
+The web face's SETUP page lists them too, with ON and OFF (web manual).
 A comment right above a LocalForward names it in the list.
 
 Two things to know:

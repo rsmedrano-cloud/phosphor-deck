@@ -13,8 +13,9 @@ half-typed message still in the box.
 The only thing you carry is one command. No launcher, no apps to open and
 close: a handful of tabs, arranged once, with the tools you actually use.
 A browser shows the same tabs, drawn for the page, with a LAB front page of
-your services and assistants, and types into them, only inside your tailnet
-(`phosphor web on`). Everything is text, every
+your services and assistants and a SETUP page for tunnels, the clipboard,
+doctor and the profile, and types into them, only inside your tailnet
+(`phosphor web on`); it installs as an app. Everything is text, every
 tool a static binary.
 
 ```

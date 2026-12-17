@@ -362,3 +362,43 @@ def run(profile=None):
         print("  " + DIM + "nothing blocking: the deck starts, with those warnings" + RST)
     print()
     return 2 if blockers else (1 if issues else 0)
+
+
+def report(profile=None):
+    """doctor --json: the same checks as run(), as data: {sections: [{title,
+    rows: [{st, label, value, note}]}], issues, blockers, exit}. st is ok,
+    warn, bad, or info. What run() prints goes nowhere."""
+    import contextlib, io, re
+    g = globals()
+    sections, cur = [], None
+    mark = {OK: "ok", WARN: "warn", BAD: "bad"}
+    strip = lambda t: re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", str(t or "")).strip()
+    real_row, real_rule = g["row"], g["rule"]
+
+    def rule_(title, w=None):
+        nonlocal cur
+        cur = {"title": strip(title), "rows": []}
+        sections.append(cur)
+        return "@@SUMMARY@@" if cur["title"] == "summary" else ""
+
+    def row_(sym, label, value, w=None, note=""):
+        if cur is not None:
+            cur["rows"].append({"st": mark.get(sym, "info"), "label": strip(label),
+                                "value": strip(value), "note": strip(note)})
+        return ""
+    buf = io.StringIO()
+    g["row"], g["rule"] = row_, rule_
+    try:
+        with contextlib.redirect_stdout(buf):
+            code = run(profile)
+    finally:
+        g["row"], g["rule"] = real_row, real_rule
+    issues, blockers = [], []
+    for line in buf.getvalue().split("@@SUMMARY@@", 1)[-1].splitlines():
+        t = strip(line)
+        if t.startswith("✗ "):
+            blockers.append(t[2:])
+        elif t.startswith("⚠ "):
+            issues.append(t[2:])
+    return {"sections": [x for x in sections if x["title"] != "summary"], "issues": issues,
+            "blockers": blockers, "exit": code}

@@ -20,6 +20,12 @@ from services' demo states, checks.json is written here.
   its folder; `[screens.web] lab = false` leaves it out.
 - the page: LAB first in the rail at #~lab, landed on when `land` names no
   tab, its three sections. (Driven in a browser on the demo machine.)
+- found (#191): an engine's Ports column read (tcp, published only); a
+  container's published port no check of its host covers is proposed, a
+  fleet host's loopback-bound one never, the brain's is; each host read at
+  most once every FOUND_EVERY; ADD writes only a found port, a url check
+  when http answers else a port check, after the host's block, a .bak
+  first; the endpoints behind the login, ADD only for one that may type.
 """
 import http.server, json, os, sys, tempfile, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -198,6 +204,139 @@ bad = profcheck.problems(dict(PROFILE, hosts=[dict(PROFILE["hosts"][0], checks=[
                            screens={"web": {"lab": "yes"}}))
 need("profcheck: open must be a URL, lab a true/false",
      any("open is the URL" in w for _, w in bad) and any("lab" in str(x) for x in bad), bad)
+
+# ── found: containers no check covers yet (#191) ────────────────
+need("Ports: published tcp, both families; not exposed-only, udp or a range",
+     lab.published("0.0.0.0:8096->8096/tcp, :::8096->8096/tcp, 8080/tcp, 0.0.0.0:53->53/udp, "
+                   "0.0.0.0:8000-8002->8000-8002/tcp, 127.0.0.1:5432->5432/tcp")
+     == [("0.0.0.0", 8096), ("::", 8096), ("127.0.0.1", 5432)])
+need("Ports: an engine's listing parsed, its text cleaned",
+     lab.parse_ports("ENGINE=docker\njelly\x1b[31mfin\t0.0.0.0:8096->8096/tcp\nquiet\t\n")
+     == ("docker", [("jellyfin", "0.0.0.0:8096->8096/tcp"), ("quiet", "")]), lab.parse_ports("ENGINE=docker\njelly\x1b[31mfin\t0.0.0.0:8096->8096/tcp\n"))
+PTEXT = '''[deck]
+session = "nosuch"
+
+[[hosts]]
+name = "brainy"
+local = true
+role = "brain"
+
+[[hosts]]
+name = "db-box"
+ssh  = "db-box"
+ip   = "203.0.113.10"
+
+[[hosts.checks]]
+name = "postgres"
+port = 5432
+
+# the next host
+[[hosts]]
+name = "relay"
+ssh  = "relay"
+
+[[tabs]]
+name = "SHELL"
+panes = [ { cmd = "" } ]
+'''
+PPATH = os.path.join(tmp, "deck.toml")
+open(PPATH, "w").write(PTEXT)
+os.environ["PHOSPHOR_PROFILE"] = PPATH
+LIST = {"db-box": "ENGINE=docker\njellyfin\t0.0.0.0:8096->8096/tcp, :::8096->8096/tcp\n"
+                  "pg\t0.0.0.0:5432->5432/tcp\nadmin\t127.0.0.1:9000->9000/tcp\nworker\t\n",
+        "brainy": "ENGINE=podman\ngrafana\t127.0.0.1:3000->3000/tcp\n",
+        "relay": ""}
+reads = []
+def fake_run(target, script, timeout=30):
+    reads.append(target)
+    name = {None: "brainy", "db-box": "db-box", "relay": "relay"}[target]
+    return (255, "") if name == "relay" else (0, LIST[name])
+lab._found.clear()
+f = lab.found(tomllib.loads(PTEXT), run=fake_run)
+got = sorted((x["host"], x["name"], x["port"]) for x in f["found"])
+need("found: a fleet host's published port, once for both families", ("db-box", "jellyfin", 8096) in got, got)
+need("found: a port a check covers isn't", not any(p == 5432 for _, _, p in got), got)
+need("found: a fleet host's loopback-bound port never is", not any(p == 9000 for _, _, p in got), got)
+need("found: the brain's loopback-bound port is (the brain checks it)", ("brainy", "grafana", 3000) in got, got)
+need("found: a host that doesn't answer says so", f["problems"] == [{"host": "relay", "why": "can't reach it over ssh"}]
+     and f["brain"] is True, f)
+n = len(reads)
+lab.found(tomllib.loads(PTEXT), run=fake_run)
+need("found: each host read at most once every FOUND_EVERY, however many ask", len(reads) == n, reads)
+need("found: no brain in [[hosts]], it says so",
+     lab.found({"hosts": [{"name": "db-box", "ssh": "db-box"}]}, run=fake_run)["brain"] is False)
+
+need("covers: a url's own port, or 80/443", lab.covers({"checks": [{"url": "http://x:8096/health"}, {"url": "https://x/"},
+                                                                   {"url": "http://y/"}, {"port": 22}]}) == {8096, 443, 80, 22})
+need("host_end: after the host's block and its checks, before the next host's comment",
+     PTEXT.split("\n")[lab.host_end(PTEXT, "db-box") - 1] == "port = 5432"
+     and PTEXT.split("\n")[lab.host_end(PTEXT, "brainy") - 1] == 'role = "brain"', lab.host_end(PTEXT, "db-box"))
+need("host_end: no such host", lab.host_end(PTEXT, "nimbus") is None)
+
+c, why = lab.add("db-box", 9000, run=fake_run, probe=lambda c: None)
+need("add: only a port found there, never what a request names", c is None and "nothing found" in why
+     and open(PPATH).read() == PTEXT, why)
+c, why = lab.add("db-box", 8096, run=fake_run, probe=lambda c: None)
+text = open(PPATH).read()
+pr = tomllib.loads(text)
+db = next(h for h in pr["hosts"] if h["name"] == "db-box")
+need("add: http answers, a url check on the host's address", why is None and c == {"name": "jellyfin", "url": "http://203.0.113.10:8096/"}
+     and db["checks"][-1] == c, (c, why))
+need("add: written under its host, before the next host's comment",
+     text.index('url  = "http://203.0.113.10:8096/"') < text.index("# the next host"), text)
+need("add: the profile as it was in deck.toml.bak", open(PPATH + ".bak").read() == PTEXT)
+need("add: what it covers now isn't found again", not any(x["port"] == 8096 for x in lab.found(pr, run=fake_run)["found"]))
+c, why = lab.add("brainy", 3000, run=fake_run, probe=lambda c: "refused")
+need("add: no http there, a port check", why is None and c == {"name": "grafana", "port": 3000}
+     and next(h for h in tomllib.loads(open(PPATH).read())["hosts"] if h["name"] == "brainy")["checks"] == [c], (c, why))
+
+# the endpoints
+class Gate:
+    def ok(self, cookie): return cookie in ("t=yes", "t=watch")
+    def types(self, cookie): return cookie == "t=yes"
+import webtabs, urllib.request, urllib.error
+class Keeper:
+    def __init__(self, *a, **k): pass
+    def sync(self, *a, **k): pass
+webtabs.Keeper = Keeper
+open(PPATH, "w").write(PTEXT)
+lab._found.clear()
+import containers
+containers.run = fake_run
+deck = webface.Deck("nosuch", tomllib.loads(PTEXT))
+deck.touch = lambda: None
+srv = webface.Server(("127.0.0.1", 0), webface.handler_for(deck, Gate(), 1, "nosuch"))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+api = "http://127.0.0.1:%d/face/api/" % srv.server_address[1]
+def call(path, body=None, cookie="t=yes", face="lab"):
+    h = {"Cookie": cookie}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        h.update({"Content-Type": "application/json", "X-Phosphor-Face": face})
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(api + path, data=data, headers=h), timeout=20)
+        return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.load(e)
+        except ValueError:
+            return e.code, None
+code, body = call("lab/found", cookie="t=watch")
+need("GET lab/found: any login", code == 200 and ("db-box", 8096) in [(x["host"], x["port"]) for x in body["found"]], (code, body))
+need("GET lab/found: not without the login", call("lab/found", cookie="")[0] == 401)
+need("GET lab/add isn't the way", call("lab/add")[0] == 405)
+need("POST lab/add: a login that only watches is refused", call("lab/add", {"host": "db-box", "port": 8096}, cookie="t=watch")[0] == 403)
+need("POST lab/add: only with the face's lab header", call("lab/add", {"host": "db-box", "port": 8096}, face="tab")[0] == 403)
+need("nothing written by a refused POST", open(PPATH).read() == PTEXT)
+checks.probe = lambda c, timeout=5: "not http"
+code, body = call("lab/add", {"host": "db-box", "port": 8096})
+need("POST lab/add: written", code == 200 and body["check"] == {"name": "jellyfin", "port": 8096} and "port = 8096" in open(PPATH).read(), (code, body))
+code, body = call("lab/add", {"host": "db-box", "port": 8096})
+need("POST lab/add: twice is refused, says why", code == 409 and "nothing found" in body["error"], (code, body))
+srv.shutdown()
+need("the page: FOUND asked only while LAB is drawn, its tiles ADD with a question",
+     "discover(fbox)" in js and "stopDisc();" in js and '"/face/api/lab/add", "lab"' in js and 'el("button", "", "ADD")' in js)
 
 print("\n%d failed" % len(fails) if fails else "\nall ok")
 sys.exit(1 if fails else 0)

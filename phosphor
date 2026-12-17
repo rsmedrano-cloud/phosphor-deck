@@ -94,6 +94,10 @@ def main():
         # hosts would report problems that aren't yours.
         mine = os.path.exists(CONF) or os.environ.get("PHOSPHOR_PROFILE")
         prof = load_profile()[0] if mine else None
+        if "--json" in sys.argv[2:]:
+            import json
+            print(json.dumps(doctor.report(prof)))
+            return 0
         return doctor.run(prof)
 
     if cmd == "init":

@@ -19,6 +19,8 @@
       <header class="head">
         <svg class="mark" viewBox="0 0 96 96" fill="none" aria-hidden="true"><rect x="10" y="10" width="76" height="76" rx="12" stroke="currentColor" stroke-width="3"/><rect x="18" y="18" width="34" height="60" rx="4" fill="currentColor"/><rect x="58" y="18" width="20" height="26" rx="4" stroke="currentColor" stroke-width="3"/><rect x="58" y="52" width="20" height="26" rx="4" stroke="currentColor" stroke-width="3"/></svg>
         <h1>PHOSPHOR</h1>
+        <button type="button" id="install" class="quiet" hidden title="Install the face as an app: its own window, full screen, its icon">⤓ APP</button>
+        <button type="button" id="bell" class="quiet" aria-pressed="false" title="Notices from this browser while the face is open: a host down, a mention, an agent waiting">BELL</button>
         <button type="button" id="crt-switch" class="quiet" aria-pressed="true" title="The CRT layer: scanlines and vignette">CRT</button>
         <span id="clock"></span>
       </header>
@@ -53,6 +55,7 @@
       <p id="login-why" class="warn" role="alert"></p>
     </form>
   </div>
+  <div id="boot" hidden aria-hidden="true"><div class="dotline"></div><pre class="logo"></pre><p class="bootline mute"></p><p class="skip mute small">any key skips</p></div>
   <div id="crt" aria-hidden="true"></div>
 </div>
 </body>

@@ -268,12 +268,41 @@ gets it, and the page loads nothing from outside your tailnet. Each part of a
 view is drawn as one of the deck's panes, its title in the frame, and the
 logo and the browser tab's icon take the theme's color. Scanlines and a
 vignette sit over the screen (on a phone the vignette is only a thin edge);
-there's no flicker or brightness animation. The
+there's no flicker. The
 "CRT" switch in the rail's header turns those off for that browser. `crt = false`
 in the profile turns them off for everyone who opens the face.
 
-**Install it.** On a phone, the browser's "Add to home screen" (or "Install app")
-makes the face an app that opens full screen.
+**Powering on.** The first time you open the face in a browser session it
+warms up like the terminal deck's splash: a dot, a line, PHOSPHOR glowing
+white-hot and settling into the theme's color, and one line (session, version,
+tabs, hosts up). It lasts about a second; any key or a tap skips it, and that
+key goes nowhere else. Changing tab sweeps the view open like a tube, only
+while the CRT effect is on. Neither runs on the paper theme or when the
+system asks for reduced motion.
+
+**Install it.** When the browser offers to install the face, **⤓ APP** shows
+in the rail's header: a tap installs it, an app with its own icon that opens
+full screen. On a phone, the browser's "Add to home screen" (or "Install
+app") does the same. The face caches nothing on the device: offline, it says
+so instead of showing old state.
+
+**BELL** turns on notices for that browser (it asks the browser's permission
+first). While the face is open but you're not looking at it (another tab,
+the installed app in the background), a new line in the events feed (a host
+down or back, a chat mention, anything `phosphor notify` sends) and a tab
+whose bell rings (an assistant waiting on you) show as a system notification;
+a tap opens that tab. Closed, the face can't ring: no push goes through the
+browser makers' clouds. `[push]` (ntfy, your own server or ntfy.sh) sends the
+same notices to the phone, and BELL says whether it's on.
+
+**Keys.** When no pane has the keys (you haven't clicked or tapped into one)
+and no box is being typed in, the face takes the deck's: **Ctrl+K** finds a
+tab, a DECK action, a fleet host, a note or a file (by name, in the folders
+the face's tabs show; it never walks into another disk or a fleet mount) and
+goes there; **Alt-1** to **Alt-9** a tab, in the order of your profile;
+**Alt-← →** the previous or next tab; **Alt-n** + ; **Alt-q** ? ASK;
+**Alt-m** ◉ MIC; **Esc** back to the tabs on a phone; **?** lists them. Some
+browsers keep Alt-1…9 for their own tabs; the installed app doesn't.
 
 **Limits in phase one:** no editing tabs. Besides typing into a pane, asking an
 assistant, dictating into a pane, running a DECK action, acting on a fleet host
@@ -281,7 +310,9 @@ assistant, dictating into a pane, running a DECK action, acting on a fleet host
 NOTES), the workspace box and the workspace form or close (see Workspaces),
 and writing to an assistant in a pane (see the live terminal), it changes
 nothing
-(SAVE AS REQUEST writes a notebook idea when you ask for it).
+(SAVE AS REQUEST writes a notebook idea when you ask for it; ADD on a LAB
+FOUND tile writes a check into the profile; SETUP turns tunnels on and off,
+shares the clipboard, runs doctor's fixes and saves the profile).
 
 ### LAB
 
@@ -296,6 +327,18 @@ list (`#~lab`), and a wide screen opens on it unless `land` in
   isn't opened). A port check opens nothing unless it has `open`. Then a tile
   per `[services] extra` unit, active or not. The face checks nothing itself;
   the deck's worker does, and LAB reads the result.
+
+  Under them, **FOUND** proposes what isn't watched yet: a container with a
+  published port (docker, else podman, on the brain and every fleet host)
+  that no check of its host covers, as "jellyfin · db-box · :8096". A fleet
+  host's port bound to 127.0.0.1 is never proposed; the brain's is (the brain
+  runs the checks). LAB asks each host at most every 20 seconds, and only
+  while a browser has LAB open. **ADD** (a login that may type) writes the
+  `[[hosts.checks]]` under that host's block in your profile, keeping the
+  old one as `deck.toml.bak`: a `url` check when `http://` answers on that
+  port, else a `port` check. The next round, about 30 seconds later, shows it
+  up or down. A brain that isn't a `[[hosts]]` entry gets no proposals;
+  `phosphor setup` adds it.
 - **AGENTS**: every tab with a pane running an assistant (claude, codex,
   gemini, aider, opencode, aichat, agy), also inside a workspace. Each shows
   the tab, the assistant, its folder, and whether it's waiting on you (the tab
@@ -307,6 +350,45 @@ list (`#~lab`), and a wide screen opens on it unless `land` in
 The rail's LAB entry reads "N services · M agents", and its line says what
 wants you first: an agent waiting on you, a service not answering, or else
 that every service answers. On a phone the services go two by two.
+
+### SETUP
+
+SETUP is the deck's own plumbing, after the tabs in the rail (`#~setup`):
+four boxes, each scrolling inside.
+
+- **TUNNELS**: every host with `LocalForward` lines in `~/.ssh/config`, up,
+  down or off, each forward listening or not (the same list as `phosphor
+  tunnel`). **ON** keeps a host's tunnels up and **OFF** stops and forgets
+  them, as Enter does in the tunnel panel; ON says first what it means (the
+  forwards listen on the brain's 127.0.0.1, and the brain keeps a key for
+  that host).
+- **CLIPBOARD**: with `[clipboard] sync = true`, the page joins the shared
+  clipboard while SETUP is open: what another screen copies shows here
+  (**COPY** puts it on this device's clipboard), and what you paste or type
+  goes to every linked screen with **SEND TO EVERY SCREEN**. A file dropped
+  on the box (or + FILE) goes into `~/received` on the brain, as
+  `phosphor receive` would put it (never over one that's there), and its
+  path goes onto the clipboard. Nothing is kept: the latest clip lives in
+  memory until a minute after SETUP closes. With sync off, the box says so.
+- **DOCTOR**: `phosphor doctor`, run when you open SETUP (up to a minute: it
+  reaches every host) and again with **RUN AGAIN**. What blocks and what
+  wants a look come first, each section below it folded. An issue whose fix
+  is `phosphor apply`, `gen`, `migrate`, `update` or `voice install` has a
+  **FIX** button that runs it in a console of its own, like a DECK action.
+- **PROFILE**: **EDIT ›** (`#~setup/profile`) opens `deck.toml` in a box.
+  **CHECK** says whether it parses, what's wrong in it (doctor's profile
+  checks), and what `phosphor apply` would do with it: which tabs reload,
+  open or close, and whether a restart would be needed. Nothing is written.
+  **SAVE & APPLY** checks again and asks, showing that; then the profile is
+  written (the old one kept as `deck.toml.bak`; if it changed since you
+  opened it, nothing is written) and applied. The web never restarts the
+  deck: a restart, and a tab that holds something (a shell, an editor, an
+  assistant), stay pending, and the page says so; f in the DECK tab, or
+  `phosphor apply` in a terminal, asks again.
+
+Reading tunnels, doctor and whether the clipboard is shared takes any login.
+The clipboard's text, the profile (it may hold a token) and every button
+take a login that may type.
 
 ## The live terminal
 
@@ -353,8 +435,13 @@ own page: a request from another site is refused.
 
 **Talking to an assistant:** with a login that may type, a pane that runs an
 assistant in its foreground (claude, gemini, codex, opencode, aider or agy,
-started directly or typed in a shell) gets a box under it. Only a local pane
-gets one; an assistant over ssh shows as ssh. On a computer, Enter sends and
+started directly or typed in a shell) gets a box under it. An ssh pane the
+deck opened to a fleet host (a tab's `ssh` pane, which keeps a small note
+of its folder and foreground program under `~/.cache/phosphor/place` on the
+host) gets one too when an assistant
+runs there: the deck reads that note over the same ssh, at most every 5
+seconds, and the box says which host. An ssh you typed by hand in a shell
+isn't noted, so it gets no box. On a computer, Enter sends and
 Shift+Enter makes a new line; Ctrl+Enter sends from anywhere. On a phone, the
 SEND button sends. The message goes into the pane the way a terminal pastes,
 so several lines arrive as one message, up to 16 000 characters, and then
@@ -363,7 +450,9 @@ Enter. The draft stays when the screen redraws.
 **Pictures and files:** paste a picture into the box, drop a file on it, or
 use + FILE. The file goes into the assistant's folder (its working directory)
 under `inbox/`, and never over a file that's already there (name-2, name-3...).
-`inbox/` is made with a `.gitignore` of `*`, so a repo never takes it in. Its
+`inbox/` is made with a `.gitignore` of `*`, so a repo never takes it in. For
+an assistant over ssh, the file goes to its folder on that host, through the
+same ssh (nothing installed there). Its
 path, relative to the folder, goes into the message at the cursor, so the
 assistant reads it. The size limit is the file browser's upload limit. A
 pasted picture is named `paste-YYYYMMDD-HHMMSS.png`.

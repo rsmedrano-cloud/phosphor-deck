@@ -89,7 +89,7 @@ Every page's sections, so a grep finds the right one:
 - **mentions** (`doc/manual/mentions.md`): the read-only chat feed and "prepare notes"
   Sections: How a message becomes a notification; Reading the feed; Prepare notes.
 - **web** (`doc/manual/web.md`): the deck in a browser, only inside your tailnet
-  Sections: The face; LAB; The live terminal; Turning it on.
+  Sections: The face; LAB; SETUP; The live terminal; Turning it on.
 - **tunnels** (`doc/manual/tunnels.md`): keeping your ssh config's LocalForward tunnels up
 - **clipboard** (`doc/manual/clipboard.md`): one clipboard for every screen
   Sections: Copy on one screen, paste on another; A real file; The other way: getting a file in.

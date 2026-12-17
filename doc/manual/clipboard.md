@@ -64,7 +64,7 @@ what was copied before it was there.
 | Linux, Wayland | yes | yes | wl-clipboard (`wl-paste`, `wl-copy`) |
 | macOS | yes | yes | nothing: pbcopy and pbpaste |
 | Android (Termux) | no | yes | the Termux:API app and `pkg install termux-api` |
-| the browser (`phosphor web`) | no | no | |
+| the browser (`phosphor web`) | yes, from SETUP | yes, SETUP's COPY | SETUP open (web manual) |
 
 Android lets only the app in front read the clipboard, so a copy on the
 phone still reaches the deck the way it always did: paste it into Termux,

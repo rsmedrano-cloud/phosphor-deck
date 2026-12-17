@@ -84,10 +84,13 @@
   const LAB = "~lab";
   function labOn() { return !!(state && (state.look || {}).lab && state.lab); }
   const labTab = {name: LAB, kind: "lab", panes: [], views: [], what: ""};
+  const SETUP = "~setup";
+  const setupTab = {name: SETUP, kind: "setup", panes: [], views: [], what: ""};
   function current() {
     if (!state) return null;
     const w = wanted();
     if (w === LAB && labOn()) return labTab;
+    if (w === SETUP) return setupTab;
     const t = state.tabs.find((t) => t.name === w);
     if (t) return t;
     if (narrow()) return null;
@@ -175,6 +178,16 @@
       a.append(top, el("span", "last", t.last || " "));
       box.append(a);
     });
+    {                                  // SETUP (#189): the deck's own plumbing, after its tabs
+      const a = el("a", "tab setup");
+      a.href = "#" + SETUP;
+      if (cur && cur.kind === "setup") a.setAttribute("aria-current", "page");
+      const top = el("span", "top");
+      top.append(el("span", "key", "~"), el("span", "name", "SETUP"), el("span", "what", "tunnels · clipboard · doctor · profile"));
+      const more = el("span", "more", "›"); more.setAttribute("aria-hidden", "true"); top.append(more);
+      a.append(top);
+      box.append(a);
+    }
     if (canType) {                     // + : a tab only the web has, from the + menu's entries (#181)
       const add = el("button", "tab add");
       add.type = "button"; add.title = "add a tab: only the web gets it";
@@ -378,6 +391,9 @@
       tiles.append(t);
     }
     if (sv.length) s1.append(tiles);
+    const fbox = el("div", "found");             // containers no check covers yet (#191)
+    s1.append(fbox);
+    discover(fbox);
     v.append(s1);
 
     const wait = ag.filter((a) => a.st === "waiting").length, work = ag.filter((a) => a.st === "working").length;
@@ -426,6 +442,345 @@
     const all = door(el("span", "small", "ALL ›"), "fleet", "the fleet's card: every disk, containers, what wants a look");
     if (all.tagName === "A") s3.querySelector("h3").append(all);
     v.append(s3);
+  }
+
+  // LAB's FOUND (#191): a container with a published port no check covers
+  // yet, on the brain or the fleet. Asked only while LAB is on screen; ADD
+  // writes the check into the profile (a .bak first).
+  let disc = null;
+  const FOUND = "/face/api/lab/found", FOUND_EVERY = 20000;
+  function stopDisc() { if (disc) { disc.dead = true; clearTimeout(disc.timer); disc = null; } }
+  function discover(box) {
+    stopDisc();
+    const me = disc = {dead: false, timer: null};
+    if (seen[FOUND]) drawFound(box, seen[FOUND]);
+    const go = async () => {
+      if (me.dead) return;
+      try {
+        const r = await fetch(FOUND, {credentials: "same-origin", cache: "no-store"});
+        if (r.status === 401) { out(); return; }
+        if (r.ok) { seen[FOUND] = await r.json(); seen[FOUND].at = Date.now(); if (!me.dead) drawFound(box, seen[FOUND]); }
+      } catch (_) { /* the next look tells */ }
+      if (!me.dead) me.timer = setTimeout(go, document.hidden ? 3 * FOUND_EVERY : FOUND_EVERY);
+    };
+    me.timer = setTimeout(go, seen[FOUND] ? Math.max(0, FOUND_EVERY - (Date.now() - seen[FOUND].at)) : 0);
+  }
+  function drawFound(box, j) {
+    clear(box);
+    const fs = j.found || [];
+    if (!fs.length && !(j.problems || []).length && j.brain !== false) return;
+    box.append(el("span", "label", "FOUND · published ports no check covers yet"));
+    const tiles = el("div", "tiles");
+    for (const f of fs) {
+      const t = el("div", "tile found idle");
+      const top = el("div", "who");
+      top.append(dot("idle"), el("span", "name", f.name), el("span", "mute small", "not checked"));
+      t.append(top, el("span", "where mute small", f.host + " · :" + f.port));
+      if (canType) {
+        const add = el("button", "", "ADD"); add.type = "button";
+        add.title = "a [[hosts.checks]] for it under " + f.host + " in the profile (deck.toml.bak first)";
+        add.addEventListener("click", () => addFound(f, t, add));
+        t.append(add);
+      }
+      tiles.append(t);
+    }
+    if (fs.length) box.append(tiles);
+    for (const p of j.problems || []) box.append(el("p", "mute small", p.host + ": " + p.why));
+    if (j.brain === false) box.append(el("p", "mute small", "The brain isn't a [[hosts]] entry, so its containers can't get a check: phosphor setup adds it."));
+  }
+  async function addFound(f, tile, btn) {
+    if (!await ask("Add a check for " + f.name + " (:" + f.port + ") under " + f.host + " in the profile? deck.toml.bak keeps the old one.", "ADD")) return;
+    btn.disabled = true;
+    const {r, m} = await post("/face/api/lab/add", "lab", {host: f.host, port: f.port});
+    if (!r) { btn.disabled = false; await ask("the deck isn't answering", "OK"); return; }
+    if (!r.ok) { btn.disabled = false; await ask(m.error || "the deck said " + r.status, "OK"); return; }
+    const c = m.check || {};
+    btn.remove();
+    tile.querySelector(".who .small").textContent = "added";
+    tile.append(el("span", "mute small", (c.url ? "a url check" : "a port check") + ": the next round says up or down"));
+    if (seen[FOUND]) seen[FOUND].found = seen[FOUND].found.filter((x) => !(x.host === f.host && x.port === f.port));
+  }
+
+  // ── SETUP (#189): tunnels, the shared clipboard, doctor, the profile ──
+  let su = null, clipDraft = "", profDraft = null;
+  function stopSetup() { if (su) { su.dead = true; for (const t of su.timers) clearTimeout(t); su = null; } }
+  async function jget(url) {        // {r, m}; {r: null} when the deck doesn't answer
+    try {
+      const r = await fetch(url, {credentials: "same-origin", cache: "no-store"});
+      if (r.status === 401) { out(); return {r: null, m: {}}; }
+      let m = {}; try { m = await r.json(); } catch (_) { /* not JSON */ }
+      return {r, m};
+    } catch (_) { return {r: null, m: {}}; }
+  }
+  function every(me, fn, ms) {      // fn now, then again every ms while SETUP is on screen
+    const go = async () => { if (me.dead) return; await fn(); if (!me.dead) me.timers.push(setTimeout(go, document.hidden ? ms * 3 : ms)); };
+    go();
+  }
+  function setupView(v, sub) {
+    stopSetup();
+    const me = su = {dead: false, timers: []};
+    if (sub === "profile") { profileView(v, me); return; }
+    const head = el("div", "fbar wshead"), tools = el("div", "ftools");
+    const ed = el("a", "btn", "PROFILE ›"); ed.href = "#" + SETUP + "/profile";
+    ed.title = canType ? "deck.toml: edit it, check it, save and apply" : "a full login edits the profile";
+    tools.append(ed); head.append(el("span", "mute", "what the deck runs on, from here"), tools);
+    const grid = el("div", "wspace");
+    const tu = section("TUNNELS", "", "wbox"), cl = section("CLIPBOARD", "", "wbox"),
+          dr = section("DOCTOR", "", "wbox"), pr = section("PROFILE", "", "wbox");
+    grid.append(tu, cl, dr, pr);
+    v.append(head, grid);
+    tunnelsBox(tu, me); clipBox(cl, me); doctorBox(dr, me, false); profileBox(pr);
+  }
+  function setSum(box, text, cls) {
+    const h = box.querySelector("h3"), s = h.querySelector(".sum") || h.appendChild(el("span", "sum"));
+    s.className = "sum " + (cls || "mute"); s.textContent = text;
+  }
+  function tunnelsBox(box, me) {
+    const list = el("div", "wlist"), said = el("p", "small mute");
+    box.append(list, said);
+    let busy = false;
+    const load = async () => {
+      if (busy) return;
+      const {r, m} = await jget("/face/api/setup/tunnels");
+      if (me.dead || !r) return;
+      const ts = m.tunnels || [];
+      const up = ts.filter((t) => t.state === "up").length, kept = ts.filter((t) => t.state !== "off").length;
+      setSum(box, kept ? up + " of " + kept + " up" : "", up < kept ? "warn" : "mute");
+      clear(list);
+      if (!ts.length) list.append(el("p", "empty", "No LocalForward lines in ~/.ssh/config: nothing to keep up."));
+      for (const t of ts) {
+        const row = el("div", "surow");
+        const line = el("div", "line");
+        line.append(dot(t.state === "up" ? "ok" : t.state === "down" ? "bad" : "idle"), el("span", "name", t.host),
+                    el("span", t.state === "down" ? "warn" : "mute", t.state === "off" ? "off" : t.state));
+        if (canType) {
+          const b = el("button", "", t.state === "off" ? "ON" : "OFF"); b.type = "button";
+          b.title = t.state === "off" ? "keep its tunnels up: a unit of its own runs ssh -N " + t.host : "stop its tunnels and forget them";
+          b.addEventListener("click", async () => {
+            const on = t.state === "off";
+            if (!await ask(on ? "Keep " + t.host + "'s tunnels up? The forwards listen on the brain's 127.0.0.1 (its other users can reach them), and the brain keeps a key that logs into " + t.host + "."
+                              : "Stop " + t.host + "'s tunnels and take it out of the profile?", on ? "ON" : "OFF")) return;
+            busy = true; b.disabled = true; said.textContent = (on ? "starting " : "stopping ") + t.host + "…";
+            const res = await post("/face/api/setup/tunnel", "setup", {host: t.host, on});
+            busy = false;
+            said.textContent = res.r ? res.m.said || res.m.error || "" : "the deck isn't answering";
+            said.className = "small " + (res.r && res.r.ok ? "mute" : "warn");
+            load();
+          });
+          line.append(b);
+        }
+        row.append(line);
+        for (const f of t.forwards || [])
+          row.append(el("div", "fwd small " + (f.listening === false ? "warn" : "mute"),
+            (f.listening == null ? "  " : f.listening ? "✓ " : "✗ ") + f.local + " → " + f.target + (f.label ? "  " + f.label : "")));
+        list.append(row);
+      }
+    };
+    every(me, load, 10000);
+  }
+  function clipBox(box, me) {
+    const info = el("p", "small mute"), got = el("pre", "clipgot"), tools = el("div", "say-row");
+    const copy = el("button", "", "COPY"); copy.type = "button"; copy.title = "onto this device's clipboard";
+    tools.append(copy);
+    const ta = el("textarea", "say"); ta.rows = 3; ta.value = clipDraft;
+    ta.placeholder = "paste or type here: SEND puts it on every linked screen's clipboard · drop a file: it goes into ~/received, its path on the clipboard";
+    ta.setAttribute("aria-label", "Text for every screen's clipboard");
+    const row = el("div", "say-row");
+    const pick = el("input"); pick.type = "file"; pick.hidden = true;
+    const file = el("button", "", "+ FILE"); file.type = "button"; file.title = "a file into ~/received on the brain, its path onto the clipboard";
+    const send = el("button", "send", "SEND TO EVERY SCREEN"); send.type = "button";
+    const said = el("p", "small mute"); said.setAttribute("role", "status");
+    row.append(file, pick, send);
+    box.append(info, got, tools, ta, row, said);
+    got.hidden = copy.hidden = true;
+    ta.hidden = row.hidden = !canType;
+    ta.addEventListener("input", () => { clipDraft = ta.value; });
+    let last = null;
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(last || ""); said.textContent = "on this device's clipboard"; }
+      catch (_) { said.textContent = "this browser won't write its clipboard here: select the text and copy it"; }
+    });
+    const tell = (t, ok) => { said.textContent = t; said.className = "small " + (ok ? "mute" : "warn"); };
+    send.addEventListener("click", async () => {
+      if (!ta.value) return;
+      send.disabled = true;
+      const {r, m} = await post("/face/api/setup/clip", "setup", {text: ta.value});
+      send.disabled = false;
+      if (!r || !r.ok) return tell(r ? m.error || "the deck said " + r.status : "the deck isn't answering", false);
+      tell("on every linked screen's clipboard", true); ta.value = clipDraft = "";
+    });
+    async function drop(f) {
+      tell("sending " + f.name + "…", true);
+      try {
+        const r = await fetch("/face/api/setup/drop", {method: "POST", credentials: "same-origin", body: f,
+          headers: {"Content-Type": "application/octet-stream", "X-Phosphor-Face": "setup", "X-File-Name": encodeURIComponent(f.name || "")}});
+        let m = {}; try { m = await r.json(); } catch (_) { /* not JSON */ }
+        if (!r.ok) return tell(f.name + ": " + (m.error || "the deck said " + r.status), false);
+        tell(m.path + (m.clip ? " · its path is on every linked screen's clipboard" : " · " + (m.why || "")), true);
+      } catch (_) { tell("the deck isn't answering", false); }
+    }
+    file.addEventListener("click", () => pick.click());
+    pick.addEventListener("change", () => { [...pick.files].forEach(drop); pick.value = ""; });
+    if (canType) {
+      box.addEventListener("dragover", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); box.classList.add("over"); } });
+      box.addEventListener("dragleave", () => box.classList.remove("over"));
+      box.addEventListener("drop", (e) => {
+        box.classList.remove("over");
+        if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+        e.preventDefault(); [...e.dataTransfer.files].forEach(drop);
+      });
+    }
+    every(me, async () => {
+      const {r, m} = await jget("/face/api/setup/clip");
+      if (me.dead || !r || !r.ok) return;
+      info.textContent = !m.on ? "Not shared: [clipboard] sync = true in the profile links every screen's clipboard (clipboard manual)."
+        : (m.screens.length ? "linked: " + m.screens.join(", ") : "no screen linked right now") + " · up to " + Math.round(m.max / 1024) + " KB of text";
+      send.disabled = !m.on;
+      if (m.clip != null && m.clip !== last) {
+        last = m.clip;
+        got.textContent = m.clip.length > 4000 ? m.clip.slice(0, 4000) + "…" : m.clip;
+        got.hidden = copy.hidden = false;
+      }
+    }, 3000);
+  }
+  function doctorBox(box, me, again) {
+    const wl = el("div", "wlist"), foot = el("div", "say-row");
+    const run = el("button", "", "RUN AGAIN"); run.type = "button"; run.title = "phosphor doctor, now";
+    foot.append(run);
+    for (const c of [...box.children]) if (c.tagName !== "H3") c.remove();
+    box.append(wl, foot);
+    wl.append(el("p", "empty", "running phosphor doctor… (up to a minute: it reaches every host)"));
+    run.disabled = true;
+    run.addEventListener("click", () => doctorBox(box, me, true));
+    (async () => {
+      const {r, m} = await jget("/face/api/setup/doctor" + (again ? "?again=1" : ""));
+      if (me.dead) return;
+      run.disabled = false;
+      clear(wl);
+      if (!r || !r.ok) { wl.append(el("p", "warn", "the deck isn't answering")); return; }
+      setSum(box, (m.blockers.length ? m.blockers.length + " blocking · " : "") + (m.issues.length ? m.issues.length + " to look at" : m.blockers.length ? "" : "all good"),
+             m.blockers.length ? "bad" : m.issues.length ? "warn" : "mute");
+      const issue = (it, cls) => {
+        const row = el("div", "surow");
+        const line = el("div", "line");
+        line.append(el("span", cls, cls === "bad" ? "✗" : "!"), el("span", "", it.text));
+        if (it.fix && canType) {
+          const b = el("button", "", "FIX"); b.type = "button"; b.title = "runs " + it.fix + " here, in a console of its own";
+          b.addEventListener("click", async () => {
+            const res = await post("/face/api/setup/fix", "setup", {fix: it.fix});
+            if (!res.r || !res.r.ok) { await ask(res.r ? res.m.error || "the deck said " + res.r.status : "the deck isn't answering", "OK"); return; }
+            openConsole({name: it.fix}, res.m.id);
+          });
+          line.append(b);
+        }
+        row.append(line); wl.append(row);
+      };
+      m.blockers.forEach((b) => issue(b, "bad"));
+      m.issues.forEach((i) => issue(i, "warn"));
+      for (const sec of m.sections || []) {
+        const d = el("details", "dsec");
+        const bad = sec.rows.filter((x) => x.st === "bad").length, warn = sec.rows.filter((x) => x.st === "warn").length;
+        const smry = el("summary", "", sec.title);
+        smry.append(el("span", bad ? "bad small" : warn ? "warn small" : "mute small", bad ? " · " + bad + " ✗" : warn ? " · " + warn + " !" : " · ok"));
+        d.append(smry);
+        for (const x of sec.rows) {
+          const l = el("div", "drow small");
+          l.append(el("span", x.st === "ok" ? "" : x.st, x.st === "ok" ? "✓" : x.st === "bad" ? "✗" : x.st === "warn" ? "!" : "·"),
+                   el("span", "name", x.label), el("span", "mute", x.value + (x.note ? " · " + x.note : "")));
+          d.append(l);
+        }
+        wl.append(d);
+      }
+      wl.append(el("p", "mute small", "read " + new Date(m.when * 1000).toLocaleTimeString()));
+    })();
+  }
+  function profileBox(box) {
+    box.append(el("p", "", "deck.toml: every tab, host, check and setting the deck runs on."));
+    box.append(el("p", "mute small", canType ? "PROFILE › opens it: CHECK says what's wrong and what applying it would change, before SAVE & APPLY writes it (the old one kept as deck.toml.bak)."
+                                             : "A full login edits it: this one only watches, and the profile may hold a token."));
+    if (canType) { const t = el("div", "ftools"), a = el("a", "btn", "EDIT ›"); a.href = "#" + SETUP + "/profile"; t.append(a); box.append(t); }
+  }
+  function planLines(p) {
+    if (!p) return ["apply couldn't say what changes: the deck may not be running"];
+    const out = [];
+    if (p.reload.length) out.push("reloads in place: " + p.reload.join(", "));
+    if (p.add.length) out.push("opens: " + p.add.join(", "));
+    if (p.remove.length) out.push("closes: " + p.remove.join(", "));
+    if (p.order.length) out.push("puts the tabs in a new order");
+    if (p.units.length) out.push("restarts its units: " + p.units.join(", "));
+    if (p.screens.length) out.push("screens that take it when they restart: " + p.screens.join(", "));
+    if (p.restart.length) out.push("needs a restart, which only phosphor restart (or DECK's own) does: " + p.restart.join("; "));
+    return out.length ? out : ["nothing changes in the running deck"];
+  }
+  function profileView(v, me) {
+    const head = el("div", "fbar wshead"), tools = el("div", "ftools");
+    const where = el("span", "mute", "deck.toml");
+    const back = el("a", "btn", "‹ SETUP"); back.href = "#" + SETUP;
+    const chk = el("button", "", "CHECK"), sv = el("button", "go", "SAVE & APPLY");
+    chk.type = sv.type = "button";
+    chk.title = "it parses, what's wrong in it, and what applying it would change: nothing written";
+    sv.title = "written (the old one kept as deck.toml.bak), then applied: tabs reload; a restart is never done from here";
+    tools.append(chk, sv, back); head.append(where, tools);
+    const ta = el("textarea", "proftext"); ta.spellcheck = false; ta.setAttribute("aria-label", "The profile, deck.toml");
+    ta.wrap = "off";
+    const res = el("div", "profres small"); res.setAttribute("aria-live", "polite");
+    v.append(head, ta, res);
+    if (!canType) { ta.hidden = chk.hidden = sv.hidden = true; res.append(el("p", "mute", "A full login edits the profile: this one only watches, and the profile may hold a token.")); return; }
+    ta.disabled = chk.disabled = sv.disabled = true;
+    ta.addEventListener("input", () => { if (profDraft) profDraft.text = ta.value; });
+    const say = (lines, cls) => { clear(res); for (const l of [].concat(lines)) res.append(el("p", cls || "mute", l)); };
+    (async () => {
+      const {r, m} = await jget("/face/api/setup/profile");
+      if (me.dead) return;
+      if (!r || !r.ok) { say(r ? m.error || "the deck said " + r.status : "the deck isn't answering", "warn"); return; }
+      where.textContent = m.path;
+      if (!profDraft || profDraft.base !== m.text) profDraft = {text: m.text, base: m.text};
+      ta.value = profDraft.text;
+      ta.disabled = chk.disabled = sv.disabled = false;
+      if (profDraft.text !== profDraft.base) say("your changes from before, not saved yet");
+    })();
+    async function checked() {
+      say("checking… (apply's dry run reads the running deck)");
+      const {r, m} = await post("/face/api/setup/profile/check", "setup", {text: ta.value});
+      if (me.dead) return null;
+      if (!r || !r.ok) { say(r ? m.error || "the deck said " + r.status : "the deck isn't answering", "warn"); return null; }
+      clear(res);
+      if (!m.ok) { res.append(el("p", "bad", "it doesn't parse: " + m.error)); return m; }
+      if (m.problems.length) {
+        res.append(el("p", "warn", m.problems.length + " to look at:"));
+        for (const [w, x] of m.problems) res.append(el("p", "warn", "  " + w + ": " + x));
+      } else res.append(el("p", "", "✓ it parses, and nothing in it looks wrong"));
+      res.append(el("p", "label", "APPLYING IT"));
+      for (const l of planLines(m.plan)) res.append(el("p", "mute", "  " + l));
+      return m;
+    }
+    chk.addEventListener("click", () => checked());
+    sv.addEventListener("click", async () => {
+      if (ta.value === profDraft.base) { say("nothing changed"); return; }
+      const m = await checked();
+      if (!m || !m.ok) return;
+      if (!await ask("Save the profile and apply it? " + planLines(m.plan).join(" · ") + (m.problems.length ? " · " + m.problems.length + " problems shown below" : "")
+                     + " · the old one stays as deck.toml.bak.", "SAVE & APPLY")) return;
+      sv.disabled = chk.disabled = true;
+      say("saving, then applying…");
+      const {r, m: got} = await post("/face/api/setup/profile/save", "setup", {text: ta.value, base: profDraft.base});
+      sv.disabled = chk.disabled = false;
+      if (me.dead) return;
+      if (!r || !r.ok) { say(r ? got.error || "the deck said " + r.status : "the deck isn't answering", "warn"); return; }
+      profDraft = {text: ta.value, base: ta.value};
+      const a = got.applied || {}, lines = ["✓ saved · the old one is deck.toml.bak"];
+      if (!a.ok) lines.push("apply didn't finish: phosphor apply in a terminal says why");
+      else {
+        if ((a.reloaded || []).length) lines.push("reloaded: " + a.reloaded.join(", "));
+        if ((a.opened || []).length) lines.push("opened: " + a.opened.join(", "));
+        if ((a.closed || []).length) lines.push("closed: " + a.closed.join(", "));
+        const pd = a.pending || {};
+        if ((pd.tabs || []).length) lines.push("left as they are (they hold something): " + pd.tabs.join(", ") + " · f in the DECK tab asks again");
+        if ((pd.restart || []).length) lines.push("a restart is pending: " + pd.restart.join("; "));
+        if (lines.length === 1) lines.push("nothing else to do: the running deck already matches");
+      }
+      say(lines);
+    });
   }
 
   // ── the DECK's actions, run from here (#148) ─────────────────
@@ -1958,7 +2313,7 @@
         if (!r.ok) said = name + ": " + (m.error || "the deck said " + r.status);
         else {
           if (!ui.dead) insert(m.path);
-          said = "in " + (ui.folder || "its folder") + "/" + m.path + " · the agent reads it from the message"; ok = true;
+          said = "in " + (m.host ? m.host + ":" : "") + (ui.folder || "its folder") + "/" + m.path + " · the agent reads it from the message"; ok = true;
         }
       } catch (_) { said = "the deck isn't answering"; }
       finally { sending--; }
@@ -1986,10 +2341,10 @@
           const m = r.ok ? await r.json() : {};
           if (ui.dead) return;
           const was = ui.agent;
-          ui.agent = m.agent || null; ui.folder = m.folder || null;
+          ui.agent = m.agent || null; ui.folder = m.folder || null; ui.host = m.host || null;
           box.hidden = !ui.agent;
           if (ui.agent !== was) {
-            ta.placeholder = "write to " + ui.agent + (computer() ? " · Enter sends, Shift+Enter a new line" : "")
+            ta.placeholder = "write to " + ui.agent + (ui.host ? " on " + ui.host : "") + (computer() ? " · Enter sends, Shift+Enter a new line" : "")
               + " · paste a picture or drop a file: it lands in its folder";
             ta.setAttribute("aria-label", "A message for " + ui.agent);
             grow();
@@ -2119,7 +2474,7 @@
     }
     refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
-    stopSys(); stopFiles(); stopAgent(); stopWs(); nb = null;
+    stopSys(); stopFiles(); stopAgent(); stopWs(); stopDisc(); stopSetup(); nb = null;
     if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = $("send").hidden = true; stripActs(null); return; }
     const low = drawn(cur) && terminal();
     $("send").hidden = !(cur.web && canType);   // a web-only tab can go to the terminal deck (#180)
@@ -2136,12 +2491,13 @@
       dn.href = "#" + encodeURIComponent(cur.name) + (home ? "/live" : "");
       dn.title = home ? "its assistants' panes, live" : "back to the workspace's screen";
     }
-    $("tab-name").textContent = cur.kind === "lab" ? "LAB" : cur.name;
+    $("tab-name").textContent = cur.kind === "lab" ? "LAB" : cur.kind === "setup" ? "SETUP" : cur.name;
     $("tab-where").textContent = {deck: (cur.views || []).length && cur.views.every((w) => w.view === "panel")
                                    ? (canType ? "the deck's own state: tap an action to run it here" : "the deck's own state, every action and its command") : "drawn from the deck's cards", notes: "the deck's notebook",
                                   lab: "the lab at a glance: services, agents, the fleet",
+                                  setup: wsSub() === "profile" ? "deck.toml: check it, then save and apply" : "tunnels, the shared clipboard, doctor, the profile",
                                   live: cur.what + (canType ? "" : " · read-only here"), view: cur.what}[cur.kind] || cur.what;
-    document.title = (cur.kind === "lab" ? "LAB" : cur.name) + " · Phosphor";
+    document.title = (cur.kind === "lab" ? "LAB" : cur.kind === "setup" ? "SETUP" : cur.name) + " · Phosphor";
     if (low) $("tab-where").textContent = "the pane itself, as a terminal shows it";
     else if (drawn(cur) && cur.kind !== "deck" && cur.kind !== "notes") {
       const p = chosen(cur);
@@ -2150,10 +2506,13 @@
         : p.draws === "files" ? "the files under " + p.on + (canType ? "" : " · read-only here")
         : "drawn from the brain's own readings";
     }
+    if (lastTab !== null && lastTab !== cur.name) sweep();
+    lastTab = cur.name;
     if (wsAt === "") $("tab-where").textContent = "workspace " + cur.ws + ": its agents, folder, notebook and issues";
     else if (wsAt === "files") $("tab-where").textContent = "the files under " + cur.ws_path + (canType ? "" : " · read-only here");
     if (low) paneView(v, cur);
     else if (cur.kind === "lab") { stopPane(); labView(v); }
+    else if (cur.kind === "setup") { stopPane(); setupView(v, wsSub()); }
     else if (wsAt === "") { stopPane(); wsView(v, cur); }
     else if (wsAt === "files") { stopPane(); filesView(v, cur.ws_path); }
     else if (cur.kind === "deck") { stopPane(); deckView(v, cur); landed(); }
@@ -2162,7 +2521,230 @@
     viewKey = viewKeyOf(cur);              // after: paneView may have just picked the pane
     stripActs(cur);                         // after too: ASK and MIC go by the pane it streams
   }
+  // ── an app (#187): installed, ringing while it's open, Ctrl+K, the deck's keys ──
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("/face/sw.js", {scope: "/"}).catch(() => {});
+    navigator.serviceWorker.addEventListener("message", (e) => {     // a tap on a notice: its tab
+      if (e.data && e.data.tab) location.hash = "#" + encodeURIComponent(e.data.tab);
+    });
+  }
+  let offer = null;                 // the browser's install offer, kept for ⤓ INSTALL
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offer = e; $("install").hidden = false; });
+  window.addEventListener("appinstalled", () => { offer = null; $("install").hidden = true; });
+  $("install").addEventListener("click", async () => {
+    if (!offer) return;
+    offer.prompt();
+    try { await offer.userChoice; } catch (_) { /* dismissed */ }
+    offer = null; $("install").hidden = true;
+  });
+
+  // Notices: a new line in the events feed (a host down or back, a mention:
+  // whatever phosphor notify sends) and a tab whose bell rings (an agent
+  // waiting on you), while the face is open but not looked at. Closed, the
+  // face can't ring: [push] (ntfy) does.
+  let rang = null;
+  function notifying() {
+    return localStorage.getItem("phosphor-notify") === "on" && "Notification" in window && Notification.permission === "granted";
+  }
+  function bellState() { $("bell").setAttribute("aria-pressed", String(notifying())); }
+  async function notice(title, body, tab, tag) {
+    const opt = {body, tag: "phosphor-" + tag, data: {tab}, icon: "/face/icon.svg"};
+    try {
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration("/");
+      if (reg) await reg.showNotification(title, opt); else new Notification(title, opt);
+    } catch (_) { /* the browser said no */ }
+  }
+  function notices() {
+    const news = state.news || [];
+    const top = news.length ? news[0].when : 0;
+    const seen = localStorage.getItem("phosphor-news");
+    const bells = new Set(state.tabs.filter((t) => t.kind !== "deck" && t.light === "warn").map((t) => t.name));
+    if (seen !== null && notifying() && (document.hidden || !document.hasFocus())) {
+      for (const n of news.filter((n) => n.when > +seen).slice(0, 3).reverse())
+        notice(n.tab || "Phosphor", n.what, n.tab, n.when + n.what.slice(0, 40));
+      if (rang) for (const b of bells) if (!rang.has(b)) notice(b, "waiting on you", b, "bell-" + b);
+    }
+    if (seen === null || top > +seen) localStorage.setItem("phosphor-news", String(Math.max(top, +seen || 0)));
+    rang = bells;
+  }
+  $("bell").addEventListener("click", async () => {
+    if (!("Notification" in window)) { await ask("this browser has no notifications", "OK"); return; }
+    if (notifying()) { localStorage.setItem("phosphor-notify", "off"); bellState(); return; }
+    const p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+    if (p !== "granted") { await ask("the browser blocks notifications for this page: allow them in its site settings", "OK"); bellState(); return; }
+    localStorage.setItem("phosphor-notify", "on"); bellState();
+    let push = {};
+    try { push = await (await fetch("/face/api/push", {credentials: "same-origin"})).json(); } catch (_) { /* unknown */ }
+    await ask("This browser rings while the face is open, even in the background: a host down or back, a mention, an agent waiting on you. "
+      + (push.on ? "Closed, [push] still sends them to " + push.server + "." : "Closed, it can't: turn on [push] (phosphor push) for the phone."), "OK");
+  });
+
+  // Ctrl+K: every tab, DECK action, host, note and file, by a few letters.
+  let palette = null;
+  function palItems() {
+    const out = [], go = (name) => () => { location.hash = "#" + encodeURIComponent(name); };
+    if (labOn()) out.push({kind: "tab", label: "LAB", note: "the lab at a glance", go: go(LAB)});
+    state.tabs.forEach((t) => out.push({kind: "tab", label: t.name, note: t.what || "", go: go(t.name)}));
+    out.push({kind: "tab", label: "SETUP", note: "tunnels, the clipboard, doctor, the profile", go: go(SETUP)});
+    for (const g of state.panel || [])
+      for (const r of g.rows) if (canType && r.key && r.st !== "done")
+        out.push({kind: "action", label: r.name, note: g.title + (r.cmd ? " · " + r.cmd : ""), go: () => runAction(r)});
+    const fd = doorTo("fleet");
+    for (const r of ((state.cards || {}).fleet || {}).rows || [])
+      out.push({kind: "host", label: r.name, note: (r.flags || []).slice(0, 2).join(" · ") || r.st,
+                go: canType ? () => hostMenu(r) : () => { if (fd) { land = fd.card; go(fd.tab)(); } }});
+    const nt = state.tabs.find((t) => t.kind === "notes");
+    if (nt) for (const n of state.notes || [])
+      out.push({kind: "note", label: n.title, note: n.kind + " · " + n.by, go: () => { location.hash = nbHash(nt.name, new URLSearchParams({q: n.title})); }});
+    return out;
+  }
+  function palFind(items, q) {          // every word in the label or note; the label's own matches first
+    const ws = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!ws.length) return items.filter((i) => i.kind === "tab" || i.kind === "action");
+    const l = q.toLowerCase().trim();
+    const rank = (i) => { const a = i.label.toLowerCase(); return a === l ? 0 : a.startsWith(l) ? 1 : a.includes(l) ? 2 : 3; };
+    return items.filter((i) => ws.every((w) => (i.label + " " + i.note).toLowerCase().includes(w)))
+      .sort((a, b) => rank(a) - rank(b));
+  }
+  function openPalette() {
+    if (palette || !state) { if (palette) palette.q.focus(); return; }
+    const d = el("dialog", "ask asking palette");
+    const s = section("GO TO", "tabs, actions, hosts, notes, files", "pane");
+    const q = el("input"); q.type = "text"; q.placeholder = "a few letters"; q.setAttribute("aria-label", "Go to");
+    q.autocomplete = "off"; q.spellcheck = false;
+    const list = el("ul", "palist"); list.setAttribute("role", "listbox");
+    s.append(q, list); d.append(s);
+    const me = palette = {d, q, items: palItems(), shown: [], i: 0, files: [], seq: 0, timer: null};
+    const end = () => { clearTimeout(me.timer); d.close(); d.remove(); palette = null; };
+    function draw() {
+      me.shown = palFind(me.items, q.value).slice(0, 30).concat(me.files);
+      me.i = Math.min(me.i, Math.max(0, me.shown.length - 1));
+      clear(list);
+      if (!me.shown.length) list.append(el("li", "mute", q.value.trim() ? "nothing by that name" : "type to find"));
+      me.shown.forEach((it, i) => {
+        const li = el("li", i === me.i ? "on" : "");
+        li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === me.i));
+        li.append(el("span", "kind mute", it.kind.toUpperCase()), el("span", "name", it.label), el("span", "note mute", it.note));
+        li.addEventListener("click", () => { me.i = i; pickIt(); });
+        list.append(li);
+      });
+      const on = list.children[me.i];
+      if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest"});
+    }
+    function pickIt() { const it = me.shown[me.i]; if (!it) return; end(); it.go(); }
+    async function files() {
+      const v = q.value.trim(), seq = ++me.seq;
+      if (v.length < 2) { me.files = []; draw(); return; }
+      try {
+        const r = await fetch("/face/api/find?q=" + encodeURIComponent(v), {credentials: "same-origin"});
+        const j = r.ok ? await r.json() : {found: []};
+        if (seq !== me.seq || palette !== me) return;
+        me.files = j.found.slice(0, 20).map((f) => ({kind: f.dir ? "folder" : "file", label: f.name, note: f.root + "/" + f.path,
+          go: () => openFile(f)}));
+        draw();
+      } catch (_) { /* no files, then */ }
+    }
+    q.addEventListener("input", () => { me.i = 0; draw(); clearTimeout(me.timer); me.timer = setTimeout(files, 250); });
+    q.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || (e.key === "n" && e.ctrlKey)) { e.preventDefault(); me.i = Math.min(me.i + 1, me.shown.length - 1); draw(); }
+      else if (e.key === "ArrowUp" || (e.key === "p" && e.ctrlKey)) { e.preventDefault(); me.i = Math.max(me.i - 1, 0); draw(); }
+      else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); pickIt(); }
+      else if (e.key === "Escape") { e.preventDefault(); end(); }      // a field may keep Esc for itself
+    });
+    d.addEventListener("cancel", (e) => { e.preventDefault(); end(); });
+    d.addEventListener("click", (e) => { if (e.target === d) end(); });
+    document.body.append(d); d.showModal(); q.focus(); draw();
+  }
+  function openFile(f) {                // the tab that shows its root, its folder open, the file picked
+    const parts = f.path.split("/"), name = f.dir ? null : parts.pop(), dir = parts.join("/");
+    const m = fmem[f.root] || (fmem[f.root] = {path: "", sel: {}, hidden: false});
+    m.path = f.dir ? f.path : dir;
+    if (name) m.sel[m.path] = name;
+    if (name && name.startsWith(".")) m.hidden = true;
+    const t = state.tabs.find((t) => (t.panes || []).some((p) => p.draws === "files" && p.on === f.root));
+    const w = !t && state.tabs.find((t) => t.ws_path === f.root);
+    if (t) location.hash = "#" + encodeURIComponent(t.name);
+    else if (w) location.hash = "#" + encodeURIComponent(w.name) + "/files";
+    render(true);
+  }
+  const KEYS = [["Ctrl-k", "go to: a tab, an action, a host, a note, a file"], ["Alt-1 … Alt-9", "a tab, in the order of your profile"],
+                ["Alt-← →", "the previous or next tab"], ["Alt-n", "+ : a tab only the web has"], ["Alt-q", "? ASK about the tab on screen"],
+                ["Alt-m", "◉ MIC into the pane on screen"], ["Esc", "back to the tabs, on a phone"], ["?", "these keys"]];
+  function keyList() {
+    const d = el("dialog", "ask");
+    const s = section("KEYS", "when no pane has them", "pane");
+    const t = el("table", "keylist");
+    for (const [k, w] of KEYS) { const tr = el("tr"); tr.append(el("td", "key", k), el("td", "", w)); t.append(tr); }
+    const ok = el("button", "go", "OK"); ok.type = "button";
+    const row = el("div", "choices"); row.append(ok);
+    s.append(t, el("p", "mute small", "A pane you clicked or tapped takes every key, these too: click outside it first."), row);
+    d.append(s);
+    const end = () => { d.close(); d.remove(); };
+    ok.addEventListener("click", end);
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d); d.showModal(); ok.focus();
+  }
+  document.addEventListener("keydown", (e) => {       // the deck's keys, when no pane and no field has them
+    if (!state || e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]") || document.body.classList.contains("out")) return;
+    const a = document.activeElement;
+    if (a && (a.classList.contains("sink") || busy(a, null))) return;
+    const k = e.key, tabs = state.tabs;
+    let did = true;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "k" || k === "K")) openPalette();
+    else if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-9]$/.test(e.code)) {
+      const t = tabs[+e.code.slice(5) - 1];
+      if (t) location.hash = "#" + encodeURIComponent(t.name); else did = false;
+    } else if (e.altKey && !e.ctrlKey && (k === "ArrowLeft" || k === "ArrowRight")) {
+      const names = (labOn() ? [LAB] : []).concat(tabs.map((t) => t.name)), c = current();
+      const i = names.indexOf(c ? c.name : ""), n = names[(i + (k === "ArrowLeft" ? -1 : 1) + names.length) % names.length];
+      if (n != null) location.hash = "#" + encodeURIComponent(n);
+    } else if (e.altKey && !e.ctrlKey && e.code === "KeyN" && canType) addTab();
+    else if (e.altKey && !e.ctrlKey && e.code === "KeyQ" && !$("ask-btn").hidden) askBox();
+    else if (e.altKey && !e.ctrlKey && e.code === "KeyM" && !$("mic").hidden) mic();
+    else if (k === "?" && !e.ctrlKey && !e.altKey && !e.metaKey && !fv) keyList();
+    else if (k === "Escape" && narrow() && wanted()) location.hash = "";
+    else did = false;
+    if (did) { e.preventDefault(); e.stopPropagation(); }
+  });
+
+  // ── powering on (#186): the terminal's splash (#47), once a browser session;
+  // a CRT sweep when the tab changes. Reduced motion, or paper, turns both off.
+  let lastTab = null;
+  function still() { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  const GLYPHS = {P: ["█▀█", "█▀▀", "▀  "], H: ["█ █", "█▀█", "▀ ▀"], O: ["█▀█", "█ █", "▀▀▀"],
+                  S: ["█▀▀", "▀▀█", "▀▀▀"], R: ["█▀█", "█▀▄", "▀ ▀"]};
+  function boot() {
+    let seen = true;
+    try { seen = !!sessionStorage.getItem("phosphor-booted"); sessionStorage.setItem("phosphor-booted", "1"); } catch (_) {}
+    if (seen || still() || document.body.classList.contains("paper")) return;
+    const b = $("boot");
+    b.querySelector(".logo").textContent = [0, 1, 2].map((r) => [..."PHOSPHOR"].map((c) => GLYPHS[c][r]).join(" ")).join("\n");
+    const bits = [state.session || "deck"];
+    if (state.version) bits.push("v" + state.version);
+    bits.push(state.tabs.length + " tabs");
+    if (state.fleet && state.fleet.total) bits.push(state.fleet.ok + "/" + state.fleet.total + " up");
+    b.querySelector(".bootline").textContent = bits.join(" · ");
+    b.hidden = false;
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true; b.hidden = true;
+      window.removeEventListener("keydown", skip, true);
+    };
+    const skip = (e) => { e.preventDefault(); e.stopPropagation(); end(); };   // the key that skips goes nowhere else
+    window.addEventListener("keydown", skip, true);
+    b.addEventListener("pointerdown", end, {once: true});
+    setTimeout(end, 1500);
+  }
+  function sweep() {
+    if (still() || document.body.classList.contains("flat")) return;
+    const v = $("view");
+    v.classList.remove("sweep"); void v.offsetWidth; v.classList.add("sweep");
+  }
+  $("view").addEventListener("animationend", (e) => { if (e.target === $("view")) $("view").classList.remove("sweep"); });
+
   function viewKeyOf(cur) {
+    if (cur && cur.kind === "setup") return JSON.stringify([SETUP, wsSub(), canType]);
     const low = drawn(cur || {}) && terminal();
     if (cur && cur.ws && !low && wsSub() !== "live")
       return JSON.stringify([cur.name, "ws", wsSub(), cur.ws_path, cur.panes.map((p) => [p.id, p.prog, p.part]), canType]);
@@ -2212,9 +2794,12 @@
     document.body.classList.remove("out");
     $("login").hidden = true;
     render(true);
+    boot();
+    bellState();
+    notices();
     if (events) events.close();
     events = new EventSource("/face/api/events");
-    events.addEventListener("state", (e) => { state = JSON.parse(e.data); render(); });
+    events.addEventListener("state", (e) => { state = JSON.parse(e.data); render(); notices(); });
     events.onerror = () => {
       if (events && events.readyState === 2) { events = null; setTimeout(start, 3000); }
     };
