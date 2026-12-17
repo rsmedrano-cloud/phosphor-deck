@@ -61,15 +61,23 @@ def zellij_versions():
         tested = None
     return (m.group(1) if m else None), tested
 
-def deck_start(sess, st=None, log=None, now=None):
+def deck_start(sess, st=None, log=None, now=None, timer=None):
     """[(sym, label, value, fix)] for how the deck's last start went: a
-    start hung for minutes (the 4h lockout of 2.7.4 looked like that) and
-    a zellij panic since it began. Only what's wrong; nothing when it went
-    fine. st, log: lib/rescue.py's state() and log text, for tests."""
-    import rescue
+    start hung for minutes (the 4h lockout of 2.7.4 looked like that), a
+    zellij panic since it began, and a watchdog left off (a restart cut
+    short, #197). Only what's wrong; nothing when it went fine. st, log,
+    timer: lib/rescue.py's state(), log text and the timer's is-active,
+    for tests."""
+    import rescue, deckconf
     st = rescue.state(sess) if st is None else st
     if not st: return []
     out, now = [], now or time.time()
+    if timer is None:
+        timer = sh("systemctl --user is-active %s.timer" % sess)[1].strip()
+    # only a real answer: no user bus says nothing, and a deck put down on purpose has its timer off
+    if timer in ("inactive", "failed") and not deckconf.put_down(sess):
+        out.append((WARN, "%s.timer" % sess, "off: nothing brings the deck back if it dies",
+                    "the watchdog is off: systemctl --user start %s.timer" % sess))
     if st["state"] == "activating" and st["since"] and now - st["since"] > rescue.STUCK:
         out.append((BAD, "%s.service" % sess, "starting for %s" % rescue.ago(st["since"], now),
                     "the deck's start is hung: `deck` offers r (retry) on its recovery screen"))

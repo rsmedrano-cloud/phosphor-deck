@@ -229,10 +229,12 @@ def tap(z, label, timeout=10):
     return False
 
 def reading_keys(z, arg):
-    """The probe's program with this argument reads keys now (its tty out
-    of canonical mode). A screen draws before getkey() runs, and getkey()
+    """The probe's program with this argument reads keys now (its tty raw:
+    ICANON and ISIG off). A screen draws before getkey() runs, and getkey()
     drops what was typed before it (TCSAFLUSH): a key sent the moment the
     screen shows can land before its setraw, under load, and be lost.
+    ICANON alone isn't it: a polling screen's hush() clears that before it
+    draws (#195); only getkey's setraw clears ISIG.
     tcgetattr on the program's own tty (/proc/PID/fd/0) reads its modes."""
     import termios
     for d in os.listdir("/proc"):
@@ -243,7 +245,7 @@ def reading_keys(z, arg):
                 continue
             fd = os.open("/proc/%s/fd/0" % d, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
             try:
-                if not termios.tcgetattr(fd)[3] & termios.ICANON: return True
+                if not termios.tcgetattr(fd)[3] & (termios.ICANON | termios.ISIG): return True
             finally:
                 os.close(fd)
         except (OSError, termios.error):

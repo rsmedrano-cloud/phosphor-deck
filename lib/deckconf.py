@@ -5,6 +5,7 @@ asks here: the profile is the only source of truth, and no host list is
 written into the code.
 """
 import json, os, re, shutil, subprocess
+import testguard
 
 # tomllib is 3.11+. Ubuntu 22.04, Debian 11 and older Raspberry Pi OS ship
 # 3.9/3.10, and that's exactly the hardware this project wants to reuse.
@@ -23,7 +24,8 @@ ERR  = ""   # why the last load failed
 
 def path():
     p = os.environ.get("PHOSPHOR_PROFILE", CONF)
-    if not os.path.exists(p):
+    # under tests/check.sh the user's own profile is out of reach, as in CI (#198)
+    if not os.path.exists(p) or testguard.real(p, "profile", note=False):
         p = EXAMPLE
     return p
 
@@ -69,6 +71,8 @@ def write_profile(new, check=None, expect=None, p=None, keep=True):
     profile, never half of one. A symlinked profile is written through
     the link, keeping its mode."""
     p = p or path()
+    if testguard.real(p, "write the profile"):
+        return "not under tests: that's the user's own profile (#198)"
     if os.path.abspath(p) == os.path.abspath(EXAMPLE):
         return "there's no profile yet: phosphor init"
     if tomllib is not None:
@@ -205,7 +209,10 @@ def tunnels(prof):
 
 # ── tabs you can share: single-file tab definitions, dropped in ─────
 def tabs_d_path():
-    return os.environ.get("PHOSPHOR_TABS_D") or os.path.join(os.path.dirname(CONF), "tabs.d")
+    d = os.environ.get("PHOSPHOR_TABS_D") or os.path.join(os.path.dirname(CONF), "tabs.d")
+    if os.path.isdir(d) and testguard.real(d, "tabs.d", note=False):
+        return os.path.join(os.devnull, "tabs.d")      # nothing there, ever (#198)
+    return d
 
 def tabs_d():
     """[(tab, its file)] from every *.toml in tabs.d, sorted by file name.

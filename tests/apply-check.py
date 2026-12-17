@@ -16,6 +16,9 @@ Live, in a throwaway zellij (tests/zjprobe.py, its own HOME and socket):
 import json, os, re, shlex, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tests")); sys.path.insert(0, os.path.join(ROOT, "lib"))
+# what this process logs (apply's own events) goes to a cache of its own, never the user's deck.log (#198)
+import tempfile
+os.environ["PHOSPHOR_CACHE"] = tempfile.mkdtemp(prefix="apply-check-cache-")
 import zjprobe
 
 fails = []

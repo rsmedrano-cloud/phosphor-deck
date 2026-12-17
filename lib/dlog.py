@@ -16,6 +16,7 @@ elsewhere. That's what makes a log safe to paste into an issue;
 `phosphor privacy` scans it like any other file.
 """
 import os, sys, time, traceback
+import testguard
 
 DIR = os.environ.get("PHOSPHOR_CACHE") or os.path.expanduser("~/.cache/phosphor")
 LOG = os.path.join(DIR, "deck.log")
@@ -27,6 +28,8 @@ def _stamp():
 
 
 def _append(path, line, cap=None):
+    if testguard.real(path, "log"):
+        return                                    # a test, the user's own log: nowhere (#198)
     try:
         os.makedirs(DIR, exist_ok=True)
         with open(path, "a") as f:

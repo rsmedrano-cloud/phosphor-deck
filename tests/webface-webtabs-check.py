@@ -208,9 +208,15 @@ def has(env, name, want=True, secs=8):
             return there
         time.sleep(0.5)
 
-def tabs(env):
-    return subprocess.run([Z, "--session", SESS, "action", "query-tab-names"], env=env,
-                          capture_output=True, text=True).stdout
+def tabs(env, secs=10):
+    """The deck's tab names; an empty answer is zellij busy (#122): asked again."""
+    end = time.time() + secs
+    while True:
+        out = subprocess.run([Z, "--session", SESS, "action", "query-tab-names"], env=env,
+                             capture_output=True, text=True).stdout
+        if out.strip() or time.time() >= end:
+            return out
+        time.sleep(0.3)
 
 def bg_session(env, name, d):
     lay = os.path.join(d, name + ".kdl")

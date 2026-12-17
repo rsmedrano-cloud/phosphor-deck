@@ -46,15 +46,17 @@ def read(fd, secs, until=lambda out: False):
     return out
 
 def reading_keys(fd, secs):
-    """Wait until the program reads keys (the pty out of canonical mode).
-    getkey() drops what was typed before it was called (TCSAFLUSH): an Esc
-    sent the moment a prompt shows, under a loaded check.sh, can land before
-    its setraw and be flushed, and the screen waits forever. On Linux,
-    tcgetattr on the master reads the slave's modes."""
+    """Wait until the program reads keys (getkey's setraw: ICANON and ISIG
+    off). getkey() drops what was typed before it was called (TCSAFLUSH): an
+    Esc sent the moment a prompt shows, under a loaded check.sh, can land
+    before its setraw and be flushed, and the screen waits forever. ICANON
+    alone isn't enough: a polling screen's hush() clears it before it draws
+    (#195); only setraw clears ISIG. On Linux, tcgetattr on the master
+    reads the slave's modes."""
     end = time.time() + secs
     while time.time() < end:
         try:
-            if not termios.tcgetattr(fd)[3] & termios.ICANON:
+            if not termios.tcgetattr(fd)[3] & (termios.ICANON | termios.ISIG):
                 return True
         except termios.error:
             return False

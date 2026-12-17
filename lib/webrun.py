@@ -122,6 +122,19 @@ class Runs:
         """Its session is gone: zellij says no such session, not busy."""
         return proc.screen(self.sess(rid), PANE, wait=0) is None
 
+    def over(self, rid, looks=2, gap=2.0):
+        """Its action is really over: its pane closed (ended), or its session
+        gone (not listed, and dump-screen failing), on `looks` looks `gap`
+        seconds apart. One blank or failed read is zellij busy, never an
+        ending: a restart run from the face lays a whole deck out right then,
+        and a stream that took one for the end killed the restart (#197)."""
+        for i in range(looks):
+            if i:
+                time.sleep(gap)
+            if not (self.ended(rid) or (self.sess(rid) not in self.listing() and self.missing(rid))):
+                return False
+        return True
+
     def forget(self, rid):
         with self.lock:
             self.runs.pop(rid, None)
@@ -157,7 +170,7 @@ class Runs:
                 for i in ended:
                     self.forget(i)                # its session went
                 for i in quiet:                   # its action ended with nobody streaming it
-                    if self.ended(i):
+                    if self.over(i):
                         self.stop(i)
                 for i in idle:
                     self.stop(i)

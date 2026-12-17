@@ -137,6 +137,11 @@ Each of these cost a broken release or the maintainer's live deck.
   `web off` disabled the live deck's web face at every `check.sh` run
   (2026-12-10). check.sh points each step at a user bus that leads
   nowhere; a test run outside it stubs every `systemctl`.
+- **A test's own process with the real HOME reaches the user's deck:** a face
+  built the maintainer's real web-only tabs, ssh to a fleet host included,
+  and they outlived check.sh (2026-12-16). Give a test its own
+  HOME/PHOSPHOR_PROFILE/PHOSPHOR_CACHE, or stub `webtabs.Keeper`; check.sh's
+  guard (`lib/testguard.py`) catches the writes.
 - **Never run a list of tests grepped out of `tests/check.sh`:** its comments
   name `tests/audit.py`, which launches a real agy audit.
 - **Wait on a pid** (`while kill -0 PID`), never `pgrep -f pattern`: the

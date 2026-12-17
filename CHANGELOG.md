@@ -6,6 +6,11 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.39 — A restart from the web face finishes; tests stay off your deck
+
+- **A restart or update started from the web face's console no longer kills itself (#197).** The console closed on one blank read while zellij was laying the deck out, and the restart stopped before it turned the watchdog back on. Now a console ends only when its action really ended. A restart or down started there runs detached, like one from inside the deck, and logs to `restart.log` (or `down.log`). A restart turns the watchdog on as soon as the deck's service starts. `phosphor doctor` warns when the watchdog is off and the deck isn't put down on purpose.
+- **Tests stay off your own deck (#198).** `tests/check.sh` now fails a test that writes your real profile or the `~/.cache/phosphor` logs, and a test that reads them finds none, as in CI. It also fails when a test leaves a process running (a zellij server, a pane, an ssh it opened).
+
 ## 2.9.38 — Web face: gping's place drawn from its own pings (#161)
 
 - **The web face draws gping's place as a latency graph (#161).** A pane running gping, ping or mtr shows in the browser as a graph of its own targets: one row per target on one time axis, with the last reply, avg, min, max, jitter and loss. A lost reply is a gap in the line. A target that doesn't answer, or whose name doesn't resolve, turns red and says why. The face sends the pings itself, only while a browser looks at the view, so it works with the terminal session down. RAW PANE › still shows the real pane.

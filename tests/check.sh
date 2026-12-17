@@ -17,11 +17,16 @@ unset PHOSPHOR_DATA PHOSPHOR_CACHE PHOSPHOR_NOTES PHOSPHOR_PROFILE
 jobs=$(nproc 2>/dev/null || echo 4)
 case "$1" in -j[1-9]*) jobs=${1#-j} ;; "") ;; *) echo "usage: sh tests/check.sh [-jN]" >&2; exit 2 ;; esac
 T=$(mktemp -d) || exit 1
+since=$(date +%s)
 trap 'rm -rf "$T"' EXIT
 # No test reaches this machine's own systemd --user: a temp HOME doesn't
 # isolate it, and a test's `web off` stopped the live deck's web face (#169).
 # systemctl --user finds no bus here and fails, harmlessly.
 mkdir -m 700 "$T/run" && export XDG_RUNTIME_DIR="$T/run" DBUS_SESSION_BUS_ADDRESS="unix:path=$T/run/no-bus"
+# Nor the user's own profile and logs: a test that reaches them (its own
+# process, the real HOME) finds no profile and writes no log, and lands in
+# this file (lib/testguard.py, #198): check.sh fails naming it.
+export PHOSPHOR_TEST_LEAKS="$T/leaks"
 trap 'exit 130' INT TERM
 
 # The steps that aren't one python file
@@ -126,6 +131,7 @@ check "web face: its tabs from the profile, zellij only where a pane's process i
 check "web face: yazi's place, a folder's files read, sent out and in, nothing outside the folder a tab shows (#162)" python3 tests/webface-files-check.py
 check "web face: yazi's d, r, x/p and an editor: trashed, renamed, moved, saved, nothing overwritten, nothing outside (#170)" python3 tests/webface-files-change-check.py
 check "web face: the DECK's actions run in a session of their own, never in the terminal deck (#148)" python3 tests/webface-run-check.py
+check "web face: a restart run from the face finishes and leaves the watchdog on; doctor says when it's off (#197)" python3 tests/webrun-over-check.py
 check "web face: ASK and MIC over the pane on screen: the question with its screen, the words typed in (#148)" python3 tests/webface-ask-check.py
 check "web face: talk to an agent: its prompt's choices, a message pasted whole, a file into its inbox/ (#183)" python3 tests/webface-agent-check.py
 check "web face: the composer for an assistant over ssh: its box, a file into its inbox on the far side (#194)" python3 tests/webface-remote-agent-check.py
@@ -246,5 +252,20 @@ check() {
 steps
 wait $launcher
 
+# Nothing a test started still runs (#198): a moment's grace for what is
+# still on its way out, then what's left is named; nothing is killed here.
+if ! python3 tests/leftovers.py "$since" "$T" >/dev/null; then
+    sleep 3
+    if left=$(python3 tests/leftovers.py "$since" "$T"); then :; else
+        printf '  %-34s FAIL\n' "no test left a process running"
+        printf '%s\n' "$left" | sed 's/^/      /'
+        fail=1
+    fi
+fi
+if [ -s "$T/leaks" ]; then
+    printf '  %-34s FAIL\n' "no test reached the user's own deck"
+    sort -u "$T/leaks" | sed 's/^/      /'
+    fail=1
+fi
 [ $fail = 0 ] && printf '\nPASS: the fast checks\n' || printf '\nFAIL\n'
 exit $fail

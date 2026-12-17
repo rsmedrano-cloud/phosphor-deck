@@ -113,8 +113,8 @@ def send(name, p=None):
     written (its comments too), [[screens.web.extra]] becoming [[tabs]],
     after the last [[tabs]] block (deck.toml.bak first). Its web session
     goes with the block (the Keeper); the caller applies. None, or why not."""
-    p = p or deckconf.path()
-    if deckconf.example() or not os.path.exists(p):
+    given, p = p, p or deckconf.path()
+    if (not given and deckconf.example()) or not os.path.exists(p):
         return "there's no profile yet: phosphor init"
     text = open(p).read()
     try:

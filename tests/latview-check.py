@@ -37,6 +37,13 @@ exec sleep 30
 os.chmod(os.path.join(stub, "ping"), 0o755)
 os.environ["PATH"] = stub + os.pathsep + os.environ.get("PATH", "")
 import latview, webface
+import webtabs
+class _NoWebTabs:
+    """Never the web-only tabs of a real profile: a face here once made the
+    maintainer's, ssh to a real fleet host included (#198)."""
+    def __init__(self, *a, **k): pass
+    def sync(self, *a, **k): pass
+webtabs.Keeper = _NoWebTabs
 
 fails = []
 def need(what, ok, why=None):

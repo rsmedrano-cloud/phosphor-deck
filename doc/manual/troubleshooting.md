@@ -53,6 +53,11 @@
   found part of the old deck still alive and started nothing new. It lists
   what: kill those pids, or wait for the service to stop, then `phosphor
   restart`. The watchdog stays off until then, on purpose.
+- **`phosphor doctor` says the watchdog is off** (`deck.timer`): the deck may
+  be up, but nothing brings it back if it dies. Run `systemctl --user start
+  deck.timer`. Doctor doesn't warn when you put the deck down on purpose
+  (`phosphor down`). A restart turns the watchdog on before it waits for
+  the tabs, so one cut short still leaves it on.
 - **A change to the profile doesn't show**: `phosphor apply`
   (or `f` in the DECK tab, which says "profile changed" until you do). A tab
   it leaves pending says so in the DECK tab ("NAMES not reloaded yet"): it
@@ -138,7 +143,9 @@
   TOOL` turns on a verbose one for ~30 minutes. Never note text or hosts, so
   it's safe to paste into an issue. Below that: `journalctl --user -u
   deck.service`, `/tmp/zellij-$(id -u)/zellij-log/zellij.log`,
-  `~/.cache/phosphor/restart.log`.
+  `~/.cache/phosphor/restart.log`. A restart or update started from the web
+  face's console logs there too, and `phosphor down` from it to `down.log`:
+  the console says "from the web face: restart runs detached".
 - **A tap on a panel's ⤢ mark or a card doesn't zoom**: `phosphor trace
   zoom`, tap again, then `phosphor logs zoom`: a `tap at` line means the
   panel got it (where, in what size of pane), `card NAME` that a card was

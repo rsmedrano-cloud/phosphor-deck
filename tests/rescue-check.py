@@ -119,11 +119,11 @@ out, taps = rescue.lines(SESS, st, [], [], False, 80, now)
 check("no web, no holders: no w, no k", not {"w", "k"} & set(taps.values()))
 
 # 6. doctor
-rows = doctor.deck_start(SESS, st=dict(st, started=now - 600), log=LOGTEXT, now=now)
+rows = doctor.deck_start(SESS, st=dict(st, started=now - 600), log=LOGTEXT, now=now, timer="active")
 check("doctor: a start hung for hours is a blocker", any(r[0] == BAD and "starting for 4h" in r[2] for r in rows))
 check("doctor: a panic since the last start", any(r[1] == "zellij panic" and "1 since" in r[2] for r in rows))
 check("doctor: a start that went fine says nothing",
-      doctor.deck_start(SESS, st=dict(st, state="inactive", started=now - 30), log=LOGTEXT, now=now) == [])
+      doctor.deck_start(SESS, st=dict(st, state="inactive", started=now - 30), log=LOGTEXT, now=now, timer="active") == [])
 
 # 7. deck-up: PHOSPHOR_WEB=0 is one start without browser access
 bin_ = os.path.join(tmp, "bin"); os.makedirs(bin_)
@@ -161,6 +161,10 @@ esac
 open(os.path.join(bin_, "journalctl"), "w").write("#!/bin/sh\necho a journal line\n")
 for f in ("systemctl", "journalctl"):
     os.chmod(os.path.join(bin_, f), 0o755)
+# zellij's log of its own: the machine's real one (the live deck's) can hold
+# enough errors to make l's text a page longer, and less then waits (#195)
+ZJLOG = os.path.join(tmp, "zellij.log")
+open(ZJLOG, "w").write("INFO   |zellij_server| a line l leaves out\nERROR  |zellij_server| a zellij error of this test\n")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("ZELLIJ", "PHOSPHOR", "SSH_"))}
 ENV.update(PATH=bin_ + ":/usr/bin:/bin", TERM="xterm-256color", COLUMNS="60", LINES="30",
            HOME=tmp, PHOSPHOR_DATA=os.path.join(tmp, "data"), PHOSPHOR_CACHE=os.path.join(tmp, "cache"))
@@ -168,10 +172,11 @@ ENV.update(PATH=bin_ + ":/usr/bin:/bin", TERM="xterm-256color", COLUMNS="60", LI
 # session in particular, and a 1 or k here would close them. This screen
 # sees only the processes this test made (RESCUE_PIDS).
 CODE = ("import os, sys; sys.path.insert(0, %r); import rescue; rescue.UP = %r\n"
+        "rescue.LOG = %r\n"
         "_h = rescue.holders; mine = set(map(int, os.environ['RESCUE_PIDS'].split()))\n"
         "rescue.holders = lambda s, me=None: [h for h in _h(s, me) if h[0] in mine]\n"
         "r = rescue.screen('zellij', %r, {'deck': {'web': True}}, lambda: os.path.exists(%r))\n"
-        "print('SCREEN-' + str(r) + '-DONE')" % (os.path.join(ROOT, "lib"), rescue.UP, SESS, UPMARK))
+        "print('SCREEN-' + str(r) + '-DONE')" % (os.path.join(ROOT, "lib"), rescue.UP, ZJLOG, SESS, UPMARK))
 
 def read(fd, secs, until):
     out, end = b"", time.time() + secs
@@ -182,10 +187,14 @@ def read(fd, secs, until):
     return out
 
 def reading_keys(fd, secs):
+    """Wait until getkey() reads: the pty raw, ICANON and ISIG off. ICANON
+    alone isn't it: the screen's hush() turns it off before it draws, and
+    its first getkey() drops what came before its setraw (TCSAFLUSH), so a
+    key sent then is lost under load (#195). Only setraw clears ISIG."""
     end = time.time() + secs
     while time.time() < end:
         try:
-            if not termios.tcgetattr(fd)[3] & termios.ICANON: return True
+            if not termios.tcgetattr(fd)[3] & (termios.ICANON | termios.ISIG): return True
         except termios.error:
             return False
         time.sleep(0.02)
@@ -241,6 +250,8 @@ check("screen: w, up, it goes in", how == "True")
 
 seen, how = session([(b"retry the start", b"l"), (b"a journal line", b"q"), (b"retry the start", b"q")])
 check("screen: l shows deck.service's journal, q back to the screen", b"a journal line" in seen and how == "False")
+check("screen: l shows zellij's errors, from its log", b"a zellij error of this test" in seen
+      and b"a line l leaves out" not in seen)
 
 print("rescue-check: %s" % ("FAIL: " + "; ".join(fails) if fails else "ok"))
 sys.exit(1 if fails else 0)

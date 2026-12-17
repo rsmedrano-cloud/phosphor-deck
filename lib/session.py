@@ -111,16 +111,20 @@ def updown(cmd):
     sess = ((prof or {}).get("deck") or {}).get("session", "deck")
     # Run from a pane of the deck itself (a shell, an assistant), killing
     # the session would kill this command halfway, after it stopped the
-    # watchdog: the deck would stay down. Detach and let it finish.
-    if cmd in ("restart", "down") and os.environ.get("ZELLIJ_SESSION_NAME") == sess \
-            and not os.environ.get("PHOSPHOR_DETACHED"):
+    # watchdog: the deck would stay down. Detach and let it finish. The
+    # same from the web face's console (a session of its own): the restart
+    # restarts the face, and nothing the face does may cut it short (#197).
+    inside = os.environ.get("ZELLIJ_SESSION_NAME") == sess
+    from_web = os.environ.get("PHOSPHOR_FROM_WEB") == "1"
+    if cmd in ("restart", "down") and (inside or from_web) and not os.environ.get("PHOSPHOR_DETACHED"):
         logp = os.path.expanduser("~/.cache/phosphor/%s.log" % cmd)
         os.makedirs(os.path.dirname(logp), exist_ok=True)
         env = dict(os.environ, PHOSPHOR_DETACHED="1")
         env.pop("ZELLIJ", None); env.pop("ZELLIJ_SESSION_NAME", None); env.pop("ZELLIJ_PANE_ID", None)
         _sp.Popen([sys.executable, PHOSPHOR, cmd], start_new_session=True,
                   env=env, stdin=_sp.DEVNULL, stdout=open(logp, "w"), stderr=_sp.STDOUT)
-        print("  inside the deck: %s runs detached, this pane will close." % cmd)
+        print(("  inside the deck: %s runs detached, this pane will close." if inside else
+               "  from the web face: %s runs detached; the face comes back by itself.") % cmd)
         if cmd == "restart":
             print("  every screen goes back in by itself when the deck is up again.")
         print("  " + DIM_ + "log: " + logp + RST_)
@@ -236,6 +240,10 @@ def updown(cmd):
             import dlog
             dlog.event("WEB", "repoint-failed", str(e)[:60])
     R("systemctl", "--user", "start", "%s.service" % sess)
+    # The watchdog right away, not after the wait: a restart cut short from
+    # here on (its terminal closed, a kill) leaves the deck up and watched,
+    # never up with nothing to bring it back (#197).
+    R("systemctl", "--user", "start", "%s.timer" % sess)
     # A loaded or slow machine can take a while to lay the deck out:
     # wait for its tabs, not just for the session's name, up to a minute.
     tabs, t0 = 0, _t.time()
@@ -245,7 +253,7 @@ def updown(cmd):
             if tabs: break
         _t.sleep(0.3)
     _t.sleep(2)
-    R("systemctl", "--user", "start", "%s.timer" % sess)
+    R("systemctl", "--user", "start", "%s.timer" % sess)     # again: it costs nothing, and says it below
     print("  session up: %d tabs · timer: %s"
           % (tabs, R("systemctl", "--user", "is-active", "%s.timer" % sess).stdout.strip()))
     try: os.remove(RESTARTING)

@@ -1302,11 +1302,15 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 while True:
                     deck.touch()
                     text = proc.screen(sess, pname, "--ansi", wait=1.0)
-                    if run and text is not None and not text.strip() and runs.ended(run):
-                        text = None                         # a run's pane that's gone reads as blank
-                    if text is None:                        # the pane, or the deck, is gone
-                        if run:
+                    if run and (text is None or not text.strip()):
+                        # a run's pane that's gone reads as blank, but so does a
+                        # zellij too busy to answer: over() makes sure (#197)
+                        if runs.over(run):
                             runs.gone(run)                  # its action ended
+                            self.wfile.write(b"event: gone\ndata: {}\n\n"); self.wfile.flush()
+                            return
+                        text = text or ""                   # still running: nothing new to draw
+                    if text is None:                        # the pane, or the deck, is gone
                         self.wfile.write(b"event: gone\ndata: {}\n\n"); self.wfile.flush()
                         return
                     if text and text != last:

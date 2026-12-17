@@ -466,7 +466,10 @@ sudo's password are answered in the console, never by the web). At most two run 
 is stopped. `restart` and `update` first ask yes or no in the web (NO or
 RESTART, or the y and n keys), then run without asking again. A run starts in
 a systemd user scope of its own when the brain has a user bus, so restarting
-the face doesn't stop what an action started. A read-only login sees the rows
+the face doesn't stop what an action started. A restart or update started
+from the console runs its restart detached, so it finishes even though it
+restarts the face; and a console closes only when its action really ended,
+never on one blank read while zellij lays the deck out. A read-only login sees the rows
 with their key and command, and runs nothing.
 
 **Typing:** a login made with `phosphor web token --read-only` can watch the

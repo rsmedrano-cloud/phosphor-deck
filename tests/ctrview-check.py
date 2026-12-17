@@ -22,6 +22,13 @@ tmp = tempfile.mkdtemp()
 os.environ["PHOSPHOR_DATA"] = os.path.join(tmp, "data")
 os.environ["PHOSPHOR_CACHE"] = os.path.join(tmp, "cache")
 import ctrview, webface
+import webtabs
+class _NoWebTabs:
+    """Never the web-only tabs of a real profile: a face here once made the
+    maintainer's, ssh to a real fleet host included (#198)."""
+    def __init__(self, *a, **k): pass
+    def sync(self, *a, **k): pass
+webtabs.Keeper = _NoWebTabs
 
 fails = []
 def need(what, ok, why=None):

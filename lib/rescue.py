@@ -80,10 +80,11 @@ def panics(text, since=None):
         out.append((t, ("%s: %s" % (where, msg)).strip(": ")))
     return out
 
-def log_tail(path=LOG, size=2 << 20):
-    """The end of zellij's log ('' when there is none): it grows to MBs."""
+def log_tail(path=None, size=2 << 20):
+    """The end of zellij's log ('' when there is none): it grows to MBs.
+    LOG is read at the call, so a test can point it at a file of its own."""
     try:
-        with open(path, "rb") as f:
+        with open(path or LOG, "rb") as f:
             f.seek(0, 2); f.seek(max(0, f.tell() - size))
             return f.read().decode("utf-8", "replace")
     except OSError:

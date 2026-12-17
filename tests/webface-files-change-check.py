@@ -30,6 +30,13 @@ os.environ["XDG_DATA_HOME"] = os.path.join(tmp, "share")
 os.makedirs(os.environ["PHOSPHOR_TABS_D"])
 import tomllib
 import fileview, webface, proc, hotswap
+import webtabs
+class _NoWebTabs:
+    """Never the web-only tabs of a real profile: a face here once made the
+    maintainer's, ssh to a real fleet host included (#198)."""
+    def __init__(self, *a, **k): pass
+    def sync(self, *a, **k): pass
+webtabs.Keeper = _NoWebTabs
 
 fails = []
 def need(what, ok, why=None):
