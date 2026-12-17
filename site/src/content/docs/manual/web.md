@@ -109,11 +109,12 @@ as Alt-m does. No phone link is needed.
   dash A B`, or a card's own command such as `phosphor services`) gives those
   cards. `phosphor fleet` (and glance) gives the fleet. `phosphor panel` (and
   home) gives the DECK's panel. `phosphor adjutant` gives the latest events:
-  what the adjutant announced in the last week. A pane the web can't draw
-  (gping, for one) is only behind RAW PANE ›. A tab running `phosphor notes`
-  shows the notebook (see NOTES below). Any other tab shows what its pane shows, as text with
-  its colors. A tab with several panes has a button for each pane, and opens
-  on one the web draws (btop, ctop) if it has one, else on the biggest.
+  what the adjutant announced in the last week. A pane running gping, ping or
+  mtr is drawn as a latency view (see "gping's place" below). A tab running
+  `phosphor notes` shows the notebook (see NOTES below). Any other tab shows
+  what its pane shows, as text with its colors. A tab with several panes has a
+  button for each pane, and opens on one the web draws (btop, ctop, gping) if it
+  has one, else on the biggest.
 - **NOTES.** The whole notebook, not just the latest notes. A filter row
   narrows it: a search box (every word must match the title, body, author,
   tab or project), project (every project, no project, or each one), author,
@@ -172,7 +173,9 @@ as Alt-m does. No phone link is needed.
   card is only as tall as what it says.
   A pane running btop, htop, top, glances or btm is drawn from the brain's own
   system instead (see "btop's place" below). A pane running ctop, lazydocker or
-  oxker is drawn from the brain's own containers (see "ctop's place" below).
+  oxker is drawn from the brain's own containers (see "ctop's place" below). A
+  pane running gping, ping or mtr is drawn as a latency view (see "gping's
+  place" below).
 - **ACT ›** (a login that may type; a read-only login doesn't see it) opens a
   host's menu: FAILED UNITS (only when it has failed units), UPGRADE, REBOOT,
   CONTAINERS (when it runs some), SSH (not for the brain), and each of its
@@ -191,8 +194,9 @@ as Alt-m does. No phone link is needed.
   containers` does (no sudo); the result shows under the table. LOGS follows
   the container's logs (`logs -f --tail 200`) in a console. Only a container
   the host lists can be acted on.
-- **A viewer with no data of its own** (any tool but a file manager, see
-  "yazi's place") shows as a read-only terminal through the engine, unless
+- **A viewer with no data of its own** (any tool the face doesn't draw itself,
+  see "btop's place", "ctop's place", "gping's place" and "yazi's place")
+  shows as a read-only terminal through the engine, unless
   `terminal_views = false` in `[screens.web]`.
 - **btop's place.** The face draws the brain's own system itself: CPU total and
   a bar per core, load, tasks and uptime; memory, cache and swap; the disks that
@@ -220,6 +224,25 @@ as Alt-m does. No phone link is needed.
   login that may type, each row has the same ↻ restart, ■ stop or ▶ start and
   LOGS buttons as ACT ›'s CONTAINERS (above). It works with the engine down.
   "RAW PANE ›" goes to the real pane, and "‹ DRAWN" comes back.
+- **gping's place.** A pane running gping, ping or mtr is drawn as a latency
+  view of its own targets: gping's hosts (options that take a value are
+  skipped, and `@hosts` and `@role` expand as they do in the profile), or
+  ping's or mtr's one host. A gping that runs commands (`--cmd`) or has no
+  target shows as a terminal instead. The face sends the pings itself, one
+  system `ping` per target, only while a browser looks at the view. So it works
+  where unprivileged ICMP is off, and with the engine down. Each ping has a 60
+  second deadline and starts again while someone looks; a ping nobody has asked
+  for in 30 seconds is stopped.
+  The view has one row per target, on one time axis and one shared scale. The
+  scale's top is labelled in each graph, as gping's axis is. Each row shows the
+  last reply, avg, min, max, jitter and loss. A lost reply is a gap in the line
+  and a red tick on the floor. A row turns amber with loss, and red when nothing
+  answers or the name doesn't resolve; it says why, for example "ping: nohost:
+  Name or service not known". The window is gping's `-b/--buffer` seconds if the
+  pane gives them, else the last minute (at most 5 minutes are kept). It
+  refreshes every second, and every 10 seconds in a hidden tab. It fills the
+  window on a computer and on a phone. "RAW PANE ›" goes to the real pane, and
+  "‹ DRAWN" comes back.
 - **yazi's place.** A pane running yazi, ranger, lf or nnn is drawn as a file
   browser: three columns, the parent folder, the folder you're in, and a
   preview. On a phone it's the folder, with the preview below it. It starts
@@ -273,7 +296,7 @@ as Alt-m does. No phone link is needed.
   live terminal (a shell, ssh, an editor, an assistant) says "the engine is
   down" and comes back by itself with the deck.
 - **The "RAW PANE ›" door.** Every tab the web draws itself (the cards, the
-  DECK's panel, the notebook, btop's place) has it at the right of the tab's title. It opens that tab's real
+  DECK's panel, the notebook, btop's, ctop's, gping's and yazi's place) has it at the right of the tab's title. It opens that tab's real
   pane as a terminal shows it, and typing works as in a live tab (a login may
   type). It sends nothing to the terminal deck (SEND TO TERMINAL › does, for a tab only the web has). "‹ DRAWN" goes back. The address is
   `#NAME/terminal`, so the browser's Back works on a phone. A tab with a live

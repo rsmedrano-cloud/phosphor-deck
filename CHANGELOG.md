@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.38 — Web face: gping's place drawn from its own pings (#161)
+
+- **The web face draws gping's place as a latency graph (#161).** A pane running gping, ping or mtr shows in the browser as a graph of its own targets: one row per target on one time axis, with the last reply, avg, min, max, jitter and loss. A lost reply is a gap in the line. A target that doesn't answer, or whose name doesn't resolve, turns red and says why. The face sends the pings itself, only while a browser looks at the view, so it works with the terminal session down. RAW PANE › still shows the real pane.
+
 ## 2.9.37 — Web face: change files like yazi
 
 - **The web face's file browser changes files, like yazi (#170).** With a login that may type, space picks entries and `d` or ⌫ moves them to the trash, where any desktop's trash brings them back. `r` renames, `x` then `p` moves them to another folder, and `e` edits a text file (up to 1 MB) in the page, with SAVE or Ctrl+S. Each change asks first. Nothing is overwritten, and a read-only login still only watches. There is no permanent delete.

@@ -140,6 +140,7 @@ check "web face: NOTES filtered, written, exported (#156)" python3 tests/webface
 check "web face: workspaces seen, made, opened, closed (#188)" python3 tests/webface-workspaces-check.py
 check "web face: an app: its boot and sweep, installed, notices, Ctrl+K, the deck's keys (#186, #187)" python3 tests/webface-app-check.py
 check "web face: btop's place drawn from the brain's /proc, behind the login" python3 tests/sysview-check.py
+check "web face: gping's place pings the pane's own targets, behind the login" python3 tests/latview-check.py
 check "web face: ctop's place drawn from the containers' own listing, behind the login" python3 tests/ctrview-check.py
 check "web face: the deck's start points the browser address at the face" python3 tests/web-repoint-check.py
 check "the probe asks its zellij nothing before the session runs" python3 tests/zjprobe-check.py

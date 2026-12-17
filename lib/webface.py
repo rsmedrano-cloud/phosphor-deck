@@ -54,7 +54,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui import REPO, PALETTES, ALIASES
-import deckconf, fileview, proc, webrun
+import deckconf, fileview, latview, proc, webrun
 
 PORT = 8083                       # the face; tailscale serve points here
 UPSTREAM = 8082                   # zellij's web client (lib/web.py's LOCAL)
@@ -104,6 +104,7 @@ CARDS = ("fleet", "services", "ci", "screens", "usage", "web")
 DRAWS = {"btop": "system", "htop": "system", "top": "system", "glances": "system",
          "btm": "system", "bottom": "system",           # btop's place (#159)
          "ctop": "containers", "lazydocker": "containers", "oxker": "containers",   # ctop's (#160)
+         **{p: "latency" for p in latview.PROGS},                                   # gping's (#161)
          **{f: "files" for f in fileview.PROGS}}                                     # yazi's (#162)
 MARKS = re.compile(r"(\s+(✎|●\d*))+\s*$")
 
@@ -392,7 +393,8 @@ def spec_kind(spec, prof):
 def draws(spec, k, prof=None):
     """(view, on) when the face draws this pane from data of its own:
     btop's place, ctop's on the brain, `phosphor containers HOST` on HOST
-    (on: the host), yazi's on the folder it starts in (on: that folder)."""
+    (on: the host), yazi's on the folder it starts in (on: that folder),
+    gping's on the pane's targets (on: them, a space between)."""
     if k[0] == "phosphor":
         if k[1] != "containers":
             return None, None
@@ -406,6 +408,9 @@ def draws(spec, k, prof=None):
         return "containers", None
     if DRAWS.get(k[0]) == "files":
         return "files", fileview.root_of(spec, prof)
+    if DRAWS.get(k[0]) == "latency":
+        t = latview.targets(spec, k[0], prof)
+        return ("latency", " ".join(t)) if t else (None, None)
     return DRAWS.get(k[0]), None
 
 def tab_kind(kinds):
@@ -597,6 +602,7 @@ class Deck:
                       "keeps": k[2] == "live", "draws": draws(sp, k, prof)[0], "on": draws(sp, k, prof)[1], "rows": z.get("pane_content_rows") if z else None,
                       "cols": z.get("pane_content_columns") if z else None,
                       "_area": (z.get("pane_rows", 0) * z.get("pane_columns", 0)) if z else -1,
+                      "span": latview.window(sp, k[0]) if draws(sp, k, prof)[0] == "latency" else None,
                       "_cwd": sp.get("cwd") if isinstance(sp.get("cwd"), str) else ""}
                      for (sp, k), z in zip(specs, zs)]
             # the one a tab opens on first: what the web draws (#165), then the biggest
@@ -1036,6 +1042,14 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     except Exception:
                         r["limits"] = {m: limits.DEFAULTS[m] for m in ("cpu", "ram", "disk")}
                     return self.send(200, json.dumps(r))
+                if path == "/face/api/latency":     # gping's place (#161): a drawn pane's targets only
+                    on = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("on") or [""])[0]
+                    if deck.version == 0:
+                        deck.wait(0, 8)
+                    if on not in {p["on"] for t in deck.state.get("tabs", []) for p in t["panes"] if p["draws"] == "latency"}:
+                        return self.send(404, json.dumps({"error": "no pane pings that"}))
+                    prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+                    return self.send(200, json.dumps(latview.read(on.split(), latview.labels(prof))))
                 if path == "/face/api/history":     # the fleet's day, for sparklines (#185)
                     from urllib.parse import parse_qs, urlsplit
                     w = (parse_qs(urlsplit(self.path).query).get("w") or ["96"])[0]

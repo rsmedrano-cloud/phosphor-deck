@@ -24,9 +24,10 @@ No zellij: its listings are stubbed, so the "engine" is up or down at will.
 - btop and its kin carry draws = "system" (#159): the page draws them from
   the brain's readings, zellij up or down. ctop and its kin carry
   "containers" (#160), on the brain; `phosphor containers HOST` on HOST.
+  gping with targets carries "latency" on them (#161); one with none streams.
 - a drawn tab says what it draws, pane by pane (#153): a dash row's cards,
   the fleet (every disk, containers, what wants a look), the DECK's panel,
-  the adjutant's events; a pane it can't draw (gping) isn't among them.
+  the adjutant's events; a pane drawn on its own (btop, gping) isn't among them.
   USAGE shows each plan's windows, SCREENS the command's own line.
 """
 import json, os, re, shutil, subprocess, sys, tempfile
@@ -114,8 +115,8 @@ need("an editor from tabs.d is live", tabs["EXTRA"]["kind"] == "live")
 need("a live tab says the engine is down", tabs["AI"]["last"] == "the engine is down", tabs["AI"]["last"])
 need("no pane has an id to stream", all(p["id"] is None for t in st["tabs"] for p in t["panes"]))
 draws = {p["prog"]: p["draws"] for t in st["tabs"] for p in t["panes"]}
-need("btop is drawn from the brain's readings (#159), ctop from its containers (#160), others aren't",
-     draws.get("btop") == "system" and draws.get("ctop") == "containers" and draws.get("gping") is None
+need("btop is drawn from the brain's readings (#159), ctop from its containers (#160), gping from its pings (#161), others aren't",
+     draws.get("btop") == "system" and draws.get("ctop") == "containers" and draws.get("gping") == "latency"
      and draws.get("dash") is None, draws)
 on = {p["prog"]: p["on"] for t in st["tabs"] for p in t["panes"] if p["draws"] == "containers"}
 need("ctop's are the brain's, `phosphor containers HOST`'s that host's", on == {"ctop": None, "containers": "db-box"}, on)
@@ -154,7 +155,7 @@ need("the biggest pane first: the one a tab opens on", [p["id"] for p in tabs["M
      tabs["MON"]["panes"])
 order = [p["prog"] for p in tabs["SYS"]["panes"]]
 need("a drawn pane before a bigger streamed one: the tab opens on what the web draws (#165)",
-     order.index("btop") < order.index("gping"), order)
+     max(order.index("btop"), order.index("gping")) < order.index("dash"), order)
 need("ask matched to ask, the shell to the shell", {p["prog"]: p["id"] for p in tabs["AI"]["panes"]}.get("ask") == 9,
      tabs["AI"]["panes"])
 need("a live tab's last line is its main pane's", tabs["AI"]["last"] == "last line of terminal_9", tabs["AI"]["last"])
@@ -173,7 +174,7 @@ need("terminal_views = false leaves viewers out, a drawn btop stays", "MON" in t
 prof = dict(PROFILE, screens={"web": {"terminal_views": False}},
             tabs=PROFILE["tabs"] + [{"name": "NET", "panes": [{"cmd": "gping"}]}])
 _, tabs = state(prof)
-need("...and a tab of streamed viewers only goes", "NET" not in tabs, list(tabs))
+need("...and a tab of streamed viewers only goes (a gping with no target streams)", "NET" not in tabs, list(tabs))
 need("terminal_views is on unless set", webface.look(PROFILE)["views"] is True)
 
 # ── what a drawn tab draws, pane by pane (#153) ─────────────────

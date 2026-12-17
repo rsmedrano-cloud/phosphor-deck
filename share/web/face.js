@@ -1649,6 +1649,10 @@
     go();
   }
   function systemView(v) { dataView(v, "/face/api/system", drawSys, "reading the brain…", 2000, 10000); }
+  function latencyView(v, p) {          // gping's place (#161): every second, the pane's own targets
+    dataView(v, "/face/api/latency?on=" + encodeURIComponent(p.on), (box, s) => drawLat(box, s, p.span || 60),
+             "pinging " + p.on.split(" ").join(", ") + "…", 1000, 10000);
+  }
   function containersView(v, host) {
     dataView(v, "/face/api/containers" + (host ? "?host=" + encodeURIComponent(host) : ""), (box, s) => drawCtr(box, s, host),
              "reading the containers…", 5000, 15000);
@@ -2091,6 +2095,87 @@
     frag.append(cpu, mem, dk, ps);
     clear(box).append(frag);
     box.dataset.host = s.host;
+  }
+
+  // One row per target on one time axis and one scale, as gping lays them
+  // over each other: a lost reply is a gap and a red tick on the floor.
+  function latStats(vals) {
+    const got = vals.filter((v) => v != null);
+    const st = {n: vals.length, got: got.length, last: vals.length ? vals[vals.length - 1] : null,
+                loss: vals.length ? 100 * (vals.length - got.length) / vals.length : 0};
+    if (got.length) {
+      st.avg = got.reduce((a, b) => a + b, 0) / got.length;
+      st.min = Math.min(...got); st.max = Math.max(...got);
+      let d = 0; for (let i = 1; i < got.length; i++) d += Math.abs(got[i] - got[i - 1]);
+      st.jitter = got.length > 1 ? d / (got.length - 1) : 0;
+    }
+    return st;
+  }
+  function msTxt(v) { return v == null ? "—" : v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : String(Math.round(v)); }
+  function niceTop(v) {
+    const t = Math.max(1, v * 1.15), e = Math.pow(10, Math.floor(Math.log10(t)));
+    return [1, 2, 2.5, 5, 10].map((m) => m * e).find((m) => m >= t);
+  }
+  function latSvg(vals, span, top) {
+    const NS = "http://www.w3.org/2000/svg", H = 100;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + (span - 1 || 1) + " " + H);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const mid = document.createElementNS(NS, "path");
+    mid.setAttribute("d", "M0 " + H / 2 + "H" + span); mid.setAttribute("class", "mid"); svg.append(mid);
+    const off = span - vals.length;     // a target pinged for less than the window starts further right
+    let d = "", pen = false;
+    vals.forEach((v, i) => {
+      const x = off + i;
+      if (v == null) {
+        pen = false;
+        const r = document.createElementNS(NS, "rect");
+        r.setAttribute("x", x - .5); r.setAttribute("y", H - 8); r.setAttribute("width", 1); r.setAttribute("height", 8);
+        r.setAttribute("class", "lost"); svg.append(r);
+        return;
+      }
+      const y = (H - 2 - (H - 4) * Math.min(v, top) / top).toFixed(1);
+      d += (pen ? "L" : "M") + x + " " + y; pen = true;
+      if (vals[i - 1] == null && vals[i + 1] == null) d += "h.01";       // a lone reply still shows
+    });
+    const line = document.createElementNS(NS, "path");
+    line.setAttribute("d", d); line.setAttribute("class", "line"); svg.append(line);
+    return svg;
+  }
+  function drawLat(box, s, span) {
+    span = Math.max(10, Math.min(span, 300));
+    const rows = (s.targets || []).map((t) => ({t, vals: (t.samples || []).slice(-span)}));
+    const peak = Math.max(0, ...rows.flatMap((r) => r.vals.filter((v) => v != null)));
+    const top = niceTop(peak);
+    box.classList.add("lat");
+    const sec = section("LATENCY", rows.length + (rows.length === 1 ? " target" : " targets") + " · last " +
+                        (span % 60 ? span + " s" : span / 60 + " min"), "latbox");
+    for (const {t, vals} of rows) {
+      const st = latStats(vals);
+      const tone = t.error || (st.n >= 3 && !st.got) ? "bad" : st.loss > 0 ? "warn" : "ok";
+      const row = el("div", "latrow " + tone);
+      const who = el("div", "who");
+      who.append(el("span", "name", t.name || t.target));
+      if (t.name && t.name !== t.target) who.append(el("span", "mute small", " " + t.target));
+      const num = el("div", "nums");
+      if (t.error) num.append(el("span", "why", t.error));
+      else if (!st.n) num.append(el("span", "mute", "starting…"));
+      else {
+        num.append(el("span", "now", st.last == null ? "lost" : msTxt(st.last) + " ms"));
+        for (const [k, v] of [["avg", msTxt(st.avg)], ["min", msTxt(st.min)], ["max", msTxt(st.max)],
+                              ["jit", msTxt(st.jitter)], ["loss", Math.round(st.loss) + "%"]])
+          num.append(el("span", "kv" + (k === "loss" && st.loss ? " " + tone : ""), k + " " + v));
+      }
+      const head = el("div", "lathead"); head.append(who, num);
+      const g = el("div", "graph"); g.append(latSvg(vals, span, top), el("span", "top mute small", top + " ms"));
+      row.append(head, g);
+      row.setAttribute("aria-label", (t.name || t.target) + ": " + (t.error ? t.error : st.last == null ? "last reply lost" :
+        msTxt(st.last) + " ms, average " + msTxt(st.avg) + ", loss " + Math.round(st.loss) + "%"));
+      sec.append(row);
+    }
+    if (!rows.length) sec.append(el("p", "mute small", "this pane pings nothing the face can name"));
+    clear(box).append(sec);
   }
 
   function drawCtr(box, s, host) {      // host: what the view asked for ("" or none: the brain)
@@ -2552,6 +2637,7 @@
       stopPane();
       if (p.draws === "containers") containersView(v, p.on);
       else if (p.draws === "files") filesView(v, p.on);
+      else if (p.draws === "latency") latencyView(v, p);
       else systemView(v);
       return;
     }
@@ -2648,6 +2734,7 @@
       $("tab-where").textContent = p.draws === "containers"
         ? "drawn from " + (p.on ? p.on + "'s" : "the brain's") + " containers"
         : p.draws === "files" ? "the files under " + p.on + (canType ? "" : " · read-only here")
+        : p.draws === "latency" ? "the latency to " + p.on.split(" ").join(", ") + ", pinged from the brain"
         : "drawn from the brain's own readings";
     }
     if (lastTab !== null && lastTab !== cur.name) sweep();
