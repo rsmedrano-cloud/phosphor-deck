@@ -22,6 +22,10 @@ fleet host's (#148, #184) you start and confirm.
     /face/api/notes, notes/export
                            the notebook (#156): filtered with any login, as
                            Markdown, a note written with a login that may type
+    /face/api/workspaces, workspace/NAME
+                           the workspaces (#188): every one and one on a
+                           screen with any login; new, open, close, a line
+                           in its NOTES.md with a login that may type
     /face/api/agent, say, attach
                            the assistant in a pane (#183): what and where it
                            is, a message for it, a file into its inbox/
@@ -563,7 +567,8 @@ class Deck:
         shown = [v for vs in views.values() for v in vs]
         cards = self.cards([c for v in shown for c in v.get("cards", [])])
         out, agents = [], []
-        import lab
+        import lab, webspaces, workspace
+        wsnames, wsroot = workspace.names(), workspace.root(prof)   # a workspace's tab opens on its screen (#188)
         for t, specs in tabs:
             name = t.get("name")
             wsess = web.get(id(t))
@@ -586,12 +591,14 @@ class Deck:
                       "prog": (k[1] if k[0] == "phosphor" else k[0]) or "shell",
                       "keeps": k[2] == "live", "draws": draws(sp, k, prof)[0], "on": draws(sp, k, prof)[1], "rows": z.get("pane_content_rows") if z else None,
                       "cols": z.get("pane_content_columns") if z else None,
-                      "_area": (z.get("pane_rows", 0) * z.get("pane_columns", 0)) if z else -1}
+                      "_area": (z.get("pane_rows", 0) * z.get("pane_columns", 0)) if z else -1,
+                      "_cwd": sp.get("cwd") if isinstance(sp.get("cwd"), str) else ""}
                      for (sp, k), z in zip(specs, zs)]
             # the one a tab opens on first: what the web draws (#165), then the biggest
             panes.sort(key=lambda p: (not p["draws"], -p["_area"]))
             for p in panes:
                 del p["_area"]
+            cwds = [p.pop("_cwd") for p in panes]
             light = "idle"
             if any(z and z.get("exited") and z.get("exit_status") not in (0, None) for z in zs):
                 light = "bad"
@@ -620,8 +627,13 @@ class Deck:
                     if a:
                         agents.append(dict(self.agents.row(name, sp, a, z, wsess or self.session, bell),
                                            web=bool(wsess)))
+            ws = webspaces.of_tab(t, prof, wsnames) if wsnames else None
+            if ws:                           # each assistant's folder in it, for its screen's AGENTS
+                for p, c in zip(panes, cwds):
+                    p["part"] = os.path.relpath(os.path.expanduser(c), os.path.join(wsroot, ws)) if c else "."
             out.append({"id": zt.get("tab_id") if zt else None, "name": name, "kind": kind, "light": light,
-                        "web": bool(wsess),
+                        "web": bool(wsess), "ws": ws,
+                        "ws_path": workspace.tilde(os.path.join(wsroot, ws)) if ws else None,
                         "what": " · ".join(dict.fromkeys(p["prog"] for p in panes)) or "—", "last": last,
                         "panes": panes, "views": views[id(t)] if kind == "deck" else []})
         if want:
@@ -809,6 +821,10 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     or (run and (not run.group(1) or run.group(2))) or (wpane and wpane.group(3))
                 if path == "/face/api/notes":        # the notebook (#156): read with GET, a note with POST
                     posts = self.command == "POST"
+                wsp = re.match(r"^/face/api/workspaces(?:/(new|open|close|note))?$", path)
+                wone = re.match(r"^/face/api/workspace/([a-z0-9][a-z0-9-]{0,39})$", path)
+                if wsp and wsp.group(1):             # the workspaces (#188): changed with POST only
+                    posts, wone = True, None
                 if self.command != ("POST" if posts else "GET") and not (self.command == "HEAD" and not posts):
                     return self.send(405, '{"error":"not that way"}')
                 if not gate.ok(self.headers.get("Cookie")):
@@ -846,6 +862,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     return self.send(200, json.dumps(m))
                 if path in ("/face/api/notes", "/face/api/notes/export"):
                     return self.notebook(path.endswith("/export"))
+                if wsp or wone:
+                    return self.workspaces(wsp.group(1) if wsp else None, wone.group(1) if wone else None)
                 if path == "/face/api/tabs":
                     return self.tab_add()
                 if path == "/face/api/tabs/send":
@@ -958,6 +976,7 @@ def handler_for(deck, gate, upstream, session, runs=None):
             if deck.version == 0:
                 deck.wait(0, 8)
             roots = {p["on"] for t in deck.state.get("tabs", []) for p in t["panes"] if p["draws"] == "files"}
+            roots |= {t["ws_path"] for t in deck.state.get("tabs", []) if t.get("ws_path")}   # its FILES › (#188)
             if root not in roots:
                 return self.send(404, '{"error":"no tab shows that folder"}')
             prof = deck.prof if deck.prof is not None else deckconf.load()[0]
@@ -1411,6 +1430,45 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 return self.send(200, text, "text/markdown; charset=utf-8",
                                  [("Content-Disposition", "attachment; filename=\"%s\"" % name)])
             return self.send(200, json.dumps(webnotes.query(q, (q.get("limit") or [""])[0])))
+
+        def workspaces(self, verb, one):
+            """WORKSPACES in the face (#188): every workspace, or one on its
+            screen (any login); new, open, close or a line in its NOTES.md
+            (a login that may type, from the face's page, header `workspace`)."""
+            import webspaces
+            prof = deckconf.load()[0]
+            if one:
+                s = webspaces.screen(one, prof)
+                return self.send(200, json.dumps(s)) if s else self.send(404, '{"error":"no such workspace"}')
+            if not verb:
+                return self.send(200, json.dumps(webspaces.listing(prof)))
+            m = self.asked("workspace", webspaces.BRIEF_MOST)
+            if m is None:
+                return
+            name = m.get("name") if isinstance(m.get("name"), str) else ""
+            if verb == "new":
+                ok, got = webspaces.new(m, prof)
+                if ok:
+                    wtabs.sync()                    # its session starts now, not at the next look
+                return self.send(200 if ok else 409, json.dumps(got if ok else {"error": got}))
+            if verb == "open":
+                ok, got = webspaces.open_(name, prof)
+                if ok:
+                    wtabs.sync()
+                return self.send(200 if ok else 409, json.dumps({"tab": got} if ok else {"error": got}))
+            if verb == "note":
+                ok, said = webspaces.journal(name, m)
+                return self.send(200 if ok else 400, json.dumps({"ok": True, "said": said} if ok else {"error": said}))
+            ok, got = webspaces.close(name, m, prof, ended=wtabs.sync)
+            if not ok:
+                return self.send(409, json.dumps({"error": got}))
+            if got["deck"]:                         # its terminal tab: apply closes it, asking nobody
+                try:
+                    subprocess.run([sys.executable, os.path.join(REPO, "phosphor"), "apply", "--json"],
+                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+                except (subprocess.TimeoutExpired, OSError):
+                    got["said"] += "; phosphor apply closes its tab"
+            return self.send(200, json.dumps({"ok": True, "said": got["said"]}))
 
         def tab_add(self):
             """+ in the face (#181): an entry of the + menu as a web-only tab.

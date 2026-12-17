@@ -116,6 +116,10 @@ of its own scaffold, so a fresh workspace starts clean, not flagged from
 day one), but nothing pushes or pulls for you: that stays yours to do by
 hand, same as any other git repo.
 
+The same from a browser: on the web face, a login that may type can make,
+open and close a workspace (+ ◆ WORKSPACE), and a workspace's own screen
+shows its assistants, folder, notebook and issues. See web.md, Workspaces.
+
 ## Commands
 
 - `phosphor workspace new [NAME] [--shape one|two|shell] [--parts "a b"] [--assistant claude|gemini|codex|opencode|aider|agy]`

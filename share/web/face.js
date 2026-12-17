@@ -389,7 +389,8 @@
     for (const a of ag) {
       const st = {waiting: "warn", working: "ok", idle: "idle", off: "bad"}[a.st] || "idle";
       const t = el("a", "tile agent " + st);
-      t.href = "#" + encodeURIComponent(a.tab);
+      const wst = (state.tabs || []).some((x) => x.name === a.tab && x.ws);   // a workspace's: its pane, not its screen (#188)
+      t.href = "#" + encodeURIComponent(a.tab) + (wst ? "/live" : "");
       t.title = "go into " + a.tab;
       const top = el("div", "who");
       top.append(dot(st), el("span", "name", a.tab), el("span", st === "warn" ? "warn small" : "mute small",
@@ -469,6 +470,11 @@
     s.append(el("p", "mute small", "the new tab is the web's only: the terminal deck doesn't get it"));
     const ul = el("div", "entries");
     const end = () => { d.close(); d.remove(); };
+    const wsb = el("button", "act");              // a tab per idea (#188): its own form
+    wsb.type = "button";
+    wsb.append(el("span", "name", "◆ WORKSPACE"), el("span", "mute", " a new idea: its folder, its assistants, its notebook; or one with no tab"));
+    wsb.addEventListener("click", () => { end(); wsDialog(); });
+    ul.append(wsb);
     for (const e of list) {
       const b = el("button", "act");
       b.type = "button";
@@ -1011,6 +1017,253 @@
     };
     drawKinds(p.get("kind") ? [p.get("kind")] : []);
     me.load();
+  }
+
+  // ── a workspace's screen (#188): its agents, folder, notebook and issues
+  // on one screen, each box scrolling inside, never the page. The address:
+  // #TAB the screen, #TAB/live its agents' panes, #TAB/files its folder. ──
+  function wsSub() { return location.hash.slice(1).split("/")[1] || ""; }
+  let ws = null, wsDraft = "";
+  function stopWs() { if (ws) { ws.dead = true; clearTimeout(ws.timer); ws = null; } }
+  function noteRow(n) {
+    const a = el("article", "note");
+    const m = el("div", "meta");
+    m.append(el("span", "kind-" + n.kind, (n.kind || "").toUpperCase()), el("span", "", n.when));
+    if (n.by) m.append(el("span", "", n.by));
+    if (n.issue) {
+      const il = el(n.issue.url ? "a" : "span", "issue", "#" + n.issue.n + (n.issue.url ? " ↗" : ""));
+      if (n.issue.url) { il.href = n.issue.url; il.target = "_blank"; il.rel = "noopener noreferrer"; il.title = "the issue, at its forge"; }
+      m.append(il);
+    }
+    a.append(m);
+    if (n.title) a.append(el("p", "", n.title));
+    const body = prose(n.body || []);
+    if (body) a.append(el("p", "mute", body));
+    return a;
+  }
+  function wsGit(g) {
+    if (!g) return "no git";
+    const bits = (g.dirty ? ["dirty"] : []).concat(g.ahead ? ["↑" + g.ahead] : [], g.behind ? ["↓" + g.behind] : []);
+    return bits.join(" ") || "clean";
+  }
+  function wsView(v, cur) {
+    stopWs();
+    const name = cur.ws, me = ws = {name, dead: false, timer: null, key: null};
+    const head = el("div", "fbar wshead");
+    const where = el("span", "mute", cur.ws_path || ""), gst = el("span", "wsgit", "");
+    const tools = el("div", "ftools");
+    const files = el("a", "btn", "FILES ›");
+    files.href = "#" + encodeURIComponent(cur.name) + "/files"; files.title = "the folder, as yazi shows it";
+    const shut = el("button", "", "CLOSE…"); shut.type = "button"; shut.hidden = !canType;
+    shut.title = "a done note in your notebook, its tab out, its folder into the trash";
+    tools.append(files, shut); head.append(where, gst, tools);
+    const grid = el("div", "wspace");
+    const ag = section("AGENTS", "", "wbox"), fo = section("FOLDER", "", "wbox"),
+          bk = section("NOTEBOOK", "its NOTES.md", "wbox"), is = section("ISSUES", "", "wbox");
+    grid.append(ag, fo, bk, is);
+    v.append(head, grid);
+
+    // AGENTS: from the deck's state, at once; a tap goes to that pane
+    const panes = cur.panes || [];
+    const al = el("div", "wlist");
+    panes.forEach((p, j) => {
+      const b = el("button", "act");
+      b.type = "button";
+      const line = el("span", "line");
+      line.append(dot(p.id != null ? "ok" : "idle"), el("span", "name", p.prog),
+                  el("span", "mute", p.part && p.part !== "." ? p.part + "/" : ""),
+                  el("span", "mute", p.id != null ? "" : "not running"));
+      b.append(line);
+      b.title = "its pane, live" + (p.keeps ? ": type to it, paste, attach a file" : "");
+      b.addEventListener("click", () => { stopPane(); pick = paneKey(p, j); pickTab = cur.name; location.hash = "#" + encodeURIComponent(cur.name) + "/live"; });
+      al.append(b);
+    });
+    if (!panes.length) al.append(el("p", "empty", "no pane in this tab"));
+    ag.append(al);
+    me.lastEl = el("p", "mute small wlast", cur.last || "");
+    ag.append(me.lastEl);
+
+    // NOTEBOOK: BRIEF.md, a line into NOTES.md, its latest notes
+    const brief = el("details", "wbrief"), book = el("div", "wlist");
+    const form = el("form", "wnote"); form.hidden = !canType;
+    const inp = el("input"); inp.type = "text"; inp.maxLength = 20000; inp.value = wsDraft;
+    inp.placeholder = "a line in its NOTES.md, for its assistants"; inp.setAttribute("aria-label", "A note for the workspace's notebook");
+    inp.addEventListener("input", () => { wsDraft = inp.value; });
+    const go = el("button", "", "WRITE"); go.type = "submit";
+    const said = el("p", "small mute");
+    form.append(inp, go);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!inp.value.trim()) return;
+      go.disabled = true;
+      const {r, m} = await post("/face/api/workspaces/note", "workspace", {name, text: inp.value, kind: "note"});
+      go.disabled = false;
+      if (r && r.status === 401) { out(); return; }
+      if (!r || !r.ok) { said.textContent = (m && m.error) || "the deck isn't answering"; return; }
+      inp.value = wsDraft = ""; said.textContent = ""; me.key = null; load();
+    });
+    bk.append(brief, form, said, book);
+
+    const fl = el("div", "wlist"), il = el("div", "wlist");
+    fo.append(fl); is.append(il);
+    const nbTab = (state.tabs || []).find((t) => t.kind === "notes");
+
+    function draw(s) {
+      gst.textContent = wsGit(s.git) + (s.git && s.git.branch ? " · " + s.git.branch : "");
+      gst.className = "wsgit" + (s.git && (s.git.dirty || s.git.ahead || s.git.behind) ? " warn" : "");
+      const key = JSON.stringify([s.git, s.brief, s.notebook, s.journal, s.issues]);
+      if (key === me.key) return;
+      me.key = key;
+      // FOLDER: what changed since the last commit, what isn't pushed
+      clear(fl);
+      const g = s.git;
+      fo.querySelector(".sum") || fo.querySelector("h3").append(el("span", "sum mute", ""));
+      fo.querySelector(".sum").textContent = g ? (g.upstream ? "→ " + g.upstream : "no upstream") : "";
+      if (!g) fl.append(el("p", "empty", "not a git repository"));
+      else {
+        if (g.last) fl.append(el("p", "mute small", "last commit " + g.last));
+        if (!g.files.length) fl.append(el("p", "mute", "nothing changed since the last commit"));
+        else {
+          const pre = el("pre", "wfiles", g.files.join("\n") + (g.more ? "\n… and " + g.more + " more" : ""));
+          fl.append(pre);
+        }
+        if (g.unpushed.length) fl.append(el("p", "small warn", "not pushed:"), el("pre", "wfiles", g.unpushed.join("\n")));
+      }
+      // NOTEBOOK
+      clear(brief);
+      if (s.brief) {
+        brief.hidden = false;
+        brief.append(el("summary", "", "BRIEF.md · " + ((s.brief.find((l) => l.trim()) || "").replace(/^#+\s*/, "") || "empty")));
+        brief.append(el("pre", "wbriefs", s.brief.join("\n") + (s.brief_more ? "\n… " + s.brief_more + " more lines in BRIEF.md" : "")));
+      } else brief.hidden = true;
+      clear(book);
+      for (const n of s.notebook.notes) book.append(noteRow(n));
+      if (!s.notebook.notes.length) book.append(el("p", "empty", "nothing in its NOTES.md yet: its assistants hand work over here"));
+      // ISSUES: what your notebook files under it, and the issues those notes name
+      clear(il);
+      is.querySelector(".sum") || is.querySelector("h3").append(el("span", "sum mute", ""));
+      is.querySelector(".sum").textContent = s.journal.found ? s.journal.found + " notes #" + name : "";
+      for (const i of s.issues) {
+        const row = el("p", "wissue");
+        const a = el(i.url ? "a" : "span", "issue", "#" + i.n + (i.url ? " ↗" : ""));
+        if (i.url) { a.href = i.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = "the issue, at its forge"; }
+        row.append(a, el("span", "", " " + i.title), el("span", "mute small", " · " + i.when.slice(0, 10)));
+        il.append(row);
+      }
+      if (s.journal.notes.length) {
+        if (s.issues.length) il.append(el("p", "small mute wsep", "in your notebook"));
+        for (const n of s.journal.notes.slice(0, 12)) il.append(noteRow(n));
+        if (nbTab) {
+          const more = el("a", "small", "every note #" + name + " in " + nbTab.name + " ›");
+          more.href = nbHash(nbTab.name, new URLSearchParams({project: name}));
+          il.append(more);
+        }
+      } else il.append(el("p", "empty", "no note in your notebook is filed under #" + name + " yet: one written from its tab or folder is"));
+    }
+    async function load() {
+      clearTimeout(me.timer);
+      if (me.dead) return;
+      try {
+        const r = await fetch("/face/api/workspace/" + encodeURIComponent(name), {credentials: "same-origin", cache: "no-store"});
+        if (r.status === 401) { out(); return; }
+        if (me.dead) return;
+        if (r.status === 404) { clear(fl).append(el("p", "empty", "its folder isn't there any more")); return; }
+        if (r.ok) { const s = seen["ws:" + name] = await r.json(); if (!me.dead) draw(s); }
+      } catch (_) { /* the face is restarting: the next look tells */ }
+      if (!me.dead) me.timer = setTimeout(load, document.hidden ? 60000 : 8000);
+    }
+    shut.addEventListener("click", () => wsClose(name, seen["ws:" + name]));
+    if (seen["ws:" + name]) draw(seen["ws:" + name]);
+    load();
+  }
+  async function wsClose(name, s) {
+    const g = s && s.git, d = el("dialog", "ask asking");
+    const sec = section("CLOSE " + name.toUpperCase(), "", "pane");
+    sec.append(el("p", "", "A done note goes into your notebook under #" + name + "; its tab leaves the profile; its folder goes into the trash (~/.local/share/phosphor/trash), not deleted."));
+    if (g && (g.dirty || g.ahead)) sec.append(el("p", "warn", (g.dirty ? "It has changes not committed" : "") + (g.dirty && g.ahead ? ", and " : "") + (g.ahead ? g.ahead + " commits not pushed" : "") + ": they go into the trash with it."));
+    const ta = el("textarea"); ta.rows = 4; ta.maxLength = 20000; ta.value = name + " closed\n";
+    ta.setAttribute("aria-label", "The done note: its first line is its title");
+    const said = el("p", "small mute", "the first line is the note's title");
+    const row = el("div", "choices");
+    const no = el("button", "", "KEEP IT"), ok = el("button", "go", "CLOSE IT");
+    no.type = ok.type = "button";
+    row.append(no, ok); sec.append(ta, said, row); d.append(sec);
+    const end = () => { d.close(); d.remove(); };
+    no.addEventListener("click", end);
+    d.addEventListener("cancel", (e) => { e.preventDefault(); end(); });
+    ok.addEventListener("click", async () => {
+      ok.disabled = no.disabled = true; said.textContent = "closing…";
+      const {r, m} = await post("/face/api/workspaces/close", "workspace", {name, text: ta.value});
+      if (r && r.status === 401) { end(); out(); return; }
+      if (!r || !r.ok) { ok.disabled = no.disabled = false; said.textContent = (m && m.error) || "the deck isn't answering"; return; }
+      end(); stopWs();
+      location.hash = "#";
+      await ask("closed: " + m.said, "OK");
+    });
+    document.body.append(d); d.showModal(); ta.focus();
+  }
+  // ◆ WORKSPACE in +: a new idea as a web tab, or one with no tab opened
+  async function wsDialog() {
+    let j = {};
+    try {
+      const r = await fetch("/face/api/workspaces", {credentials: "same-origin", cache: "no-store"});
+      if (r.status === 401) { out(); return; }
+      j = await r.json();
+    } catch (_) { await ask("the deck isn't answering", "OK"); return; }
+    const d = el("dialog", "ask picker asking");
+    d.setAttribute("aria-label", "workspaces");
+    const s = section("WORKSPACES", j.root || "", "pane");
+    const shut = el("button", "shut quiet", "✕ CLOSE"); shut.type = "button";
+    s.querySelector("h3").append(shut);
+    const end = () => { d.close(); d.remove(); };
+    const goTo = (tab) => { end(); location.hash = "#" + encodeURIComponent(tab); };
+    // a new one
+    const f = el("form", "wsnew");
+    const nm = el("input"); nm.placeholder = "name: a word or a few (my-idea)"; nm.setAttribute("aria-label", "Name"); nm.maxLength = 60; nm.required = true;
+    let shape = "one", who = (j.assistants || [])[0] || "";
+    const shapes = nbSelect("Shape", [["one", "one assistant"], ["two", "two side by side"], ["shell", "an assistant and a shell"]], shape, (x) => { shape = x; parts.hidden = x !== "two"; });
+    const asst = nbSelect("Assistant", (j.assistants || []).map((a) => [a, a]), who, (x) => { who = x; });
+    const parts = el("input"); parts.value = "frontend backend"; parts.hidden = true; parts.setAttribute("aria-label", "The two parts' folders");
+    const brief = el("textarea"); brief.rows = 3; brief.maxLength = 20000; brief.placeholder = "what it's about (optional): its BRIEF.md";
+    brief.setAttribute("aria-label", "Brief");
+    const said = el("p", "small mute", "a folder in " + (j.root || "~/projects") + " with its git, AGENTS.md and NOTES.md, and a tab only the web has until you send it to the terminal");
+    const make = el("button", "go", "MAKE IT"); make.type = "submit";
+    f.append(nm, el("div", "wsrow"), parts, brief, said, make);
+    f.querySelector(".wsrow").append(shapes, asst);
+    if (!canType) { f.hidden = true; s.append(el("p", "mute small", "this login only watches: a full login makes workspaces")); }
+    if (!(j.assistants || []).length) { make.disabled = true; said.textContent = "no assistant installed on the brain (claude, gemini, codex, opencode, aider, agy)"; }
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      make.disabled = true; said.textContent = "making it…";
+      const {r, m} = await post("/face/api/workspaces/new", "workspace",
+        {name: nm.value, shape, assistant: who, parts: shape === "two" ? parts.value.split(/\s+/).filter(Boolean) : [], brief: brief.value});
+      make.disabled = false;
+      if (r && r.status === 401) { end(); out(); return; }
+      if (!r || !r.ok) { said.textContent = (m && m.error) || "the deck isn't answering"; said.className = "small warn"; return; }
+      goTo(m.tab);
+    });
+    s.append(f);
+    // the ones there are
+    const ul = el("div", "entries");
+    for (const w of j.workspaces || []) {
+      const b = el("button", "act"); b.type = "button";
+      b.append(el("span", "name", w.name), el("span", "mute", " " + wsGit(w.git) + " · " + (w.tab ? (w.where === "web" ? "web tab " : "tab ") + w.tab : "no tab: open it here") + (w.brief ? " · " + w.brief : "")));
+      b.disabled = !w.tab && !canType;
+      b.addEventListener("click", async () => {
+        if (w.tab) { if ((state.tabs || []).some((t) => t.name === w.tab)) goTo(w.tab); else { end(); await ask(w.tab + " isn't shown here: [screens.web] tabs leaves it out", "OK"); } return; }
+        const {r, m} = await post("/face/api/workspaces/open", "workspace", {name: w.name});
+        if (r && r.status === 401) { end(); out(); return; }
+        if (!r || !r.ok) { end(); await ask((m && m.error) || "the deck isn't answering", "OK"); return; }
+        goTo(m.tab);
+      });
+      ul.append(b);
+    }
+    if ((j.workspaces || []).length) s.append(el("p", "small mute wsep", "the ones there are, the latest notebook first"), ul);
+    d.append(s);
+    shut.addEventListener("click", end);
+    d.addEventListener("cancel", (e) => { e.preventDefault(); end(); });
+    document.body.append(d); d.showModal();
+    (canType ? nm : shut).focus();
   }
 
   // ── viewers drawn from data: btop's place (#159), ctop's (#160) ──
@@ -1861,11 +2114,12 @@
     if (force || rk !== railKey) { railKey = rk; readouts(); rail(cur); }
     if (!force && viewKeyOf(cur) === viewKey) {
       if (nb && cur && cur.kind === "notes" && nb.name === cur.name && !(drawn(cur) && terminal())) nb.sync();
+      if (ws && ws.lastEl && cur && cur.ws === ws.name) ws.lastEl.textContent = cur.last || "";
       stripActs(cur); return;
     }
     refocus = !!(document.activeElement && document.activeElement.classList.contains("sink"));
     const v = clear($("view"));
-    stopSys(); stopFiles(); stopAgent(); nb = null;
+    stopSys(); stopFiles(); stopAgent(); stopWs(); nb = null;
     if (!cur) { stopPane(); viewKey = ""; $("tab-name").textContent = ""; $("tab-where").textContent = ""; $("down").hidden = $("send").hidden = true; stripActs(null); return; }
     const low = drawn(cur) && terminal();
     $("send").hidden = !(cur.web && canType);   // a web-only tab can go to the terminal deck (#180)
@@ -1874,6 +2128,14 @@
     dn.textContent = low ? "‹ DRAWN" : "RAW PANE ›";
     dn.href = "#" + encodeURIComponent(cur.name) + (low ? "" : "/terminal");
     dn.title = low ? "back to the view the web draws" : "the pane itself, as a terminal shows it: the terminal deck doesn't move";
+    const wsAt = cur.ws && !low ? wsSub() : null;  // a workspace's tab (#188): "" its screen, "live" its agents, "files" its folder
+    if (wsAt !== null) {
+      const home = wsAt === "";
+      dn.hidden = false;
+      dn.textContent = home ? "AGENTS ›" : "‹ WORKSPACE";
+      dn.href = "#" + encodeURIComponent(cur.name) + (home ? "/live" : "");
+      dn.title = home ? "its assistants' panes, live" : "back to the workspace's screen";
+    }
     $("tab-name").textContent = cur.kind === "lab" ? "LAB" : cur.name;
     $("tab-where").textContent = {deck: (cur.views || []).length && cur.views.every((w) => w.view === "panel")
                                    ? (canType ? "the deck's own state: tap an action to run it here" : "the deck's own state, every action and its command") : "drawn from the deck's cards", notes: "the deck's notebook",
@@ -1888,8 +2150,12 @@
         : p.draws === "files" ? "the files under " + p.on + (canType ? "" : " · read-only here")
         : "drawn from the brain's own readings";
     }
+    if (wsAt === "") $("tab-where").textContent = "workspace " + cur.ws + ": its agents, folder, notebook and issues";
+    else if (wsAt === "files") $("tab-where").textContent = "the files under " + cur.ws_path + (canType ? "" : " · read-only here");
     if (low) paneView(v, cur);
     else if (cur.kind === "lab") { stopPane(); labView(v); }
+    else if (wsAt === "") { stopPane(); wsView(v, cur); }
+    else if (wsAt === "files") { stopPane(); filesView(v, cur.ws_path); }
     else if (cur.kind === "deck") { stopPane(); deckView(v, cur); landed(); }
     else if (cur.kind === "notes") { stopPane(); notesView(v, cur); }
     else paneView(v, cur);
@@ -1898,6 +2164,8 @@
   }
   function viewKeyOf(cur) {
     const low = drawn(cur || {}) && terminal();
+    if (cur && cur.ws && !low && wsSub() !== "live")
+      return JSON.stringify([cur.name, "ws", wsSub(), cur.ws_path, cur.panes.map((p) => [p.id, p.prog, p.part]), canType]);
     return !cur ? "" : JSON.stringify([cur.name, cur.kind, low, state.up,
       low ? [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]
         : cur.kind === "lab" ? [state.lab, (state.cards || {}).fleet, Math.floor(Date.now() / 30000)]

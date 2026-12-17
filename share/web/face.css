@@ -227,6 +227,38 @@ article.note p { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word;
 article.note .meta a { color: inherit; }
 article.note .meta .issue { color: var(--ph); }
 
+/* a workspace's screen (#188): four boxes that fill the view, each scrolling inside */
+.wspace { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 18px; }
+#view .wspace section.wbox { display: flex; flex-direction: column; min-height: 0; overflow: hidden; gap: 6px; }
+.wlist { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.wlist button.act { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 3px; padding: 6px 4px;
+  min-height: 40px; cursor: pointer; color: inherit; font: inherit; text-shadow: inherit; }
+.wlist button.act .line { display: flex; align-items: baseline; gap: 10px; }
+.wlist button.act:hover, .wlist button.act:focus-visible { background: color-mix(in srgb, var(--ph) 10%, transparent); outline: none; }
+.wlist button.act:hover .name { color: var(--ph); text-shadow: var(--glow-big); }
+.wlast { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wlast:empty { display: none; }
+.wshead { flex: none; }
+.wsgit.warn { color: var(--warn); }
+.wfiles, .wbriefs { margin: 4px 0; white-space: pre-wrap; word-break: break-word; font: inherit; }
+.wbrief summary { cursor: pointer; color: var(--mute); }
+.wbrief[hidden] { display: none; }
+.wnote { display: flex; gap: 8px; flex: none; }
+.wnote[hidden] { display: none; }
+.wnote input, .wsnew input, .wsnew select, .wsnew textarea { background: none; color: inherit; font: inherit; text-shadow: inherit;
+  border: 1px solid var(--line); border-radius: 2px; padding: 4px 8px; min-height: 40px; box-sizing: border-box; max-width: 100%; }
+.wnote input { flex: 1 1 auto; min-width: 0; }
+.wnote button { background: none; border: 1px solid var(--line); border-radius: 2px; padding: 4px 12px; min-height: 40px; cursor: pointer; color: var(--fg); text-shadow: inherit; }
+.wsnew select option { background: var(--bg); color: var(--fg); }
+.wnote input:focus-visible, .wsnew input:focus-visible, .wsnew select:focus-visible, .wsnew textarea:focus-visible { outline: 1px solid var(--ph); outline-offset: 0; }
+.wsnew { display: flex; flex-direction: column; gap: 8px; }
+.wsnew[hidden], .wsnew input[hidden] { display: none; }
+.wsnew textarea { width: 100%; resize: vertical; }
+.wsrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.wissue { margin: 4px 0; } .wissue .issue { color: var(--ph); }
+.wsep { margin: 10px 0 0; }
+
 /* a pane */
 .panes { display: flex; gap: 8px; flex-wrap: wrap; }
 .panes button { background: none; border: 1px solid var(--line); border-radius: 2px; padding: 4px 12px; min-height: 40px; cursor: pointer; color: var(--fg); text-shadow: inherit; }
@@ -291,6 +323,8 @@ body.out #screen > nav, body.out #screen > main { visibility: hidden; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }       /* LAB on a phone: services two by two */
   .tiles.agents, .tiles.fleet { grid-template-columns: minmax(0, 1fr); }
   .fcols { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+  .wspace { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }   /* a workspace on a phone: one box under another */
+  #view .wspace section.wbox { max-height: 60vh; }
   .fcol.par { display: none; }
   .fcol.cur { border-right: none; border-bottom: 1px solid var(--line); }
   .fcol li { min-height: 40px; }

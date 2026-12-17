@@ -128,7 +128,33 @@ as Alt-m does. No phone link is needed.
   type) writes a note as the brain's user, with the same header and lock as
   `phosphor note`: kind, project (required when `[notes] require_project` is on),
   and the text. Its first line is the title. The draft stays while a new note arrives.
-- **What the cards show.** SYS's fleet has one card per host, as `phosphor
+- **Workspaces.** A tab whose panes work in a workspace folder opens on the
+  workspace's own screen, not the agent's pane. Four boxes fill the view, each
+  scrolling inside (on a phone, one under another):
+  - **AGENTS:** each assistant's pane (with its part folder, for a two-part
+    workspace). A tap goes to that pane live, where the agent composer is.
+  - **FOLDER:** git branch, upstream, last commit, changed files, and commits
+    not pushed. **FILES ›** opens a file browser on the folder.
+  - **NOTEBOOK:** BRIEF.md, a one-line box that writes into the workspace's
+    NOTES.md for its assistants, and its latest notes.
+  - **ISSUES:** the notes filed under #NAME, their issues (`#N ↗` links to the
+    forge), and a link to NOTES filtered to the project.
+  The header's **AGENTS ›** goes to the panes (`#TAB/live`); **‹ WORKSPACE**
+  goes back. `#TAB/files` is the folder.
+  **+ ◆ WORKSPACE** (a login that may type) is a form: name, shape (one
+  assistant, two, or a shell), the folders, the assistant, and an optional
+  brief. It makes the folder `phosphor workspace new --folder-only` makes, plus
+  a web-only tab. **SEND TO TERMINAL** moves that tab into the terminal deck.
+  Below the form, each workspace shows its git state and its tab; **OPEN**
+  gives one with no tab a web-only tab.
+  **CLOSE…** (a login that may type) asks for a done note, warns about
+  uncommitted changes or unpushed commits, and writes the note into your
+  notebook under #NAME. Then it takes the workspace's tab out of the profile
+  (a terminal one is closed by the `phosphor apply` it runs) and moves the
+  folder into the trash, as `phosphor workspace rm` does.
+  A workspace made here doesn't get the CLI's first message ("read AGENTS.md
+  and BRIEF.md") on its first start: its assistant resumes or starts fresh.
+  BRIEF.md is on the screen, and the composer can point the assistant to it.
 - **What the cards show.** SYS's fleet has one card per host, as `phosphor
   fleet` draws it: CPU and memory bars, load, uptime, every disk with its bar
   and size, containers, GPU, and what wants a look (failed units, updates, a
@@ -252,8 +278,9 @@ makes the face an app that opens full screen.
 **Limits in phase one:** no editing tabs. Besides typing into a pane, asking an
 assistant, dictating into a pane, running a DECK action, acting on a fleet host
 (ACT ›, the container buttons), uploading a file, writing a note (+ WRITE in
-NOTES), and writing to an assistant in a pane (see the live terminal), it
-changes nothing
+NOTES), the workspace box and the workspace form or close (see Workspaces),
+and writing to an assistant in a pane (see the live terminal), it changes
+nothing
 (SAVE AS REQUEST writes a notebook idea when you ask for it).
 
 ### LAB

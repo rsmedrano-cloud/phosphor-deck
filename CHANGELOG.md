@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.35 — Web face: workspaces
+
+- **The web face has workspaces (#188).** A tab for a workspace opens on the workspace's own screen: its assistants, its folder (git state and files), its notebook and its issues. With a login that may type, **+ ◆ WORKSPACE** makes one from a form, **OPEN** gives a workspace that has no tab a web-only tab, and **CLOSE…** writes its done note, takes its tab out and moves the folder to the trash. A workspace made on the web doesn't get the CLI's first message on its first start.
+
 ## 2.9.34 — Web face: NOTES filtered, written, exported
 
 - **The web face's NOTES is the whole notebook, and you can write in it (#156).** It used to show only the latest notes. Now a filter row narrows them: words anywhere in a note, project, author, days and kind. The filter stays in the page's address, so Back undoes a pick and a filtered view can be bookmarked. A project's name filters to it, a note about an issue shows `#N ↗` linking to the issue, and ↓ EXPORT downloads what the filter shows as a Markdown file. A login that may type also gets `+ WRITE`, which writes the same note as `phosphor note`. The page draws at most 200 notes; the export takes them all.
