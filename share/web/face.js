@@ -1656,6 +1656,8 @@
   // ── yazi's place (#162): parent | folder | preview, keys like yazi's.
   // Reads with any login; a file goes in only with one that may type, after
   // a confirm, never over one that's there. Each folder's place is kept.
+  // Changing them (#170), with that login too and a confirm naming it:
+  // space picks, d trashes, r renames, x then p moves, e edits a text.
   let fv = null;
   const fmem = {};
   function stopFiles() { if (fv) { fv.dead = true; fv = null; } }
@@ -1677,7 +1679,7 @@
   function filesView(v, root) {
     stopFiles();
     const m = fmem[root] || (fmem[root] = {path: "", sel: {}, hidden: false});
-    const me = fv = {root, m, dead: false, list: null, items: [], i: 0, seq: 0};
+    const me = fv = {root, m, dead: false, list: null, items: [], i: 0, seq: 0, picked: new Set(), editing: false};
     const box = el("div", "files");
     const top = el("div", "fbar"), crumbs = el("nav", "crumbs"), tools = el("div", "ftools");
     crumbs.setAttribute("aria-label", "Folder");
@@ -1688,8 +1690,17 @@
                        : "this login only watches: a full login sends files in";
     ul.disabled = !canType;
     hid.title = "show the files whose name starts with a dot (.)";
+    const ed = el("button", "", "✎ EDIT"), rn = el("button", "", "RENAME"), cx = el("button", "", "✂ CUT"), tr = el("button", "", "⌫ TRASH");
+    const watch = "this login only watches: a full login changes files";
+    for (const b of [ed, rn, cx, tr]) { b.type = "button"; b.disabled = !canType; b.title = watch; }
+    if (canType) {
+      ed.title = "the selected text file, in an editor here (e)";
+      rn.title = "a new name for the selected entry, never one that's taken (r)";
+      cx.title = "the picked entries (space), or the selected one, to move: then PASTE in another folder (x, then p; Esc lets go)";
+      tr.title = "the picked entries (space), or the selected one, into the trash: any desktop's trash brings them back (d)";
+    }
     const pick = el("input"); pick.type = "file"; pick.multiple = true; pick.hidden = true;
-    tools.append(dl, ul, hid, pick);
+    tools.append(dl, ul, ed, rn, cx, tr, hid, pick);
     top.append(crumbs, tools);
     const cols = el("div", "fcols");
     const par = el("ul", "fcol par"), cur = el("ul", "fcol cur"), prev = el("div", "fcol prev");
@@ -1728,6 +1739,7 @@
       if (!me.items.length) cur.append(el("li", "mute", me.list.entries.length ? "only hidden files: ." : "an empty folder"));
       me.items.forEach((e, i) => {
         const li = row(e, i === me.i);
+        if (me.picked.has(e.name)) li.classList.add("pick");
         li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === me.i));
         li.addEventListener("click", () => { if (i === me.i) open(); else { me.i = i; mark(); } });
         cur.append(li);
@@ -1745,8 +1757,16 @@
       if (li && li.scrollIntoView) li.scrollIntoView({block: "nearest"});
       if (e) m.sel[m.path] = e.name;
       dl.disabled = !e || e.dir || e.out;
-      say(e ? [e.name, e.dir ? "folder" : e.size != null ? bytes(e.size) : "", when(e.mtime)].filter(Boolean).join(" · ")
-            + (e.out ? " · a link out of this tab's folders" : "") : "");
+      const pk = picks();
+      ed.disabled = !canType || !e || e.dir || e.out;
+      rn.disabled = !canType || !e;
+      tr.disabled = !canType || !pk.length;
+      cx.textContent = m.cut ? "⇣ PASTE " + m.cut.paths.length : "✂ CUT";
+      cx.disabled = !canType || (!m.cut && !pk.length);
+      say((e ? [e.name, e.dir ? "folder" : e.size != null ? bytes(e.size) : "", when(e.mtime)].filter(Boolean).join(" · ")
+            + (e.out ? " · a link out of this tab's folders" : "") : "")
+          + (me.picked.size ? " · " + me.picked.size + " picked" : "")
+          + (m.cut ? " · ✂ " + m.cut.paths.length + " to move: p pastes here, Esc lets go" : ""));
       look(e);
     }
     let lookT = null;
@@ -1783,6 +1803,7 @@
       try { r = await fget("files", root, path); }
       catch (err) { if (!me.dead) say(err.message, "warn"); return false; }
       if (me.dead) return false;
+      if (r.path !== m.path) me.picked.clear();
       m.path = r.path; me.list = r;
       const want = sel != null ? sel : m.sel[m.path];
       const es = shown(r.entries);
@@ -1809,6 +1830,116 @@
       if (e.dir) go(join(m.path, e.name), null); else download(e);
     }
     function up() { if (m.path) go(upOf(m.path), m.path.split("/").pop()); }
+    // ── changing them (#170) ──
+    function picks() { const e = me.items[me.i]; return me.picked.size ? me.items.filter((x) => me.picked.has(x.name)) : e ? [e] : []; }
+    function where(path) { path = path == null ? m.path : path; return root + (path ? "/" + path : ""); }
+    function named(es) { return es.length === 1 ? es[0].name + (es[0].dir ? "/" : "") : es.length + " entries (" + es.slice(0, 3).map((x) => x.name).join(", ") + (es.length > 3 ? ", …" : "") + ")"; }
+    async function change(body) {    // the answer, or {error}
+      const {r, m: j} = await post("/face/api/files/change", "files", Object.assign({root}, body));
+      if (r && r.status === 401) { out(); return {error: "log in"}; }
+      if (!r) return {error: "the face isn't answering"};
+      return r.ok ? j : {error: j.error || "the face said " + r.status};
+    }
+    async function trashIt() {
+      const es = picks();
+      if (!canType || !es.length) return;
+      if (!confirm("Move " + named(es) + " from " + where() + " to the trash?\nAny desktop's trash (or trash-restore) brings it back.")) return;
+      const gone = new Set(es.map((x) => x.name));
+      const next = me.items.slice(me.i).concat(me.items.slice(0, me.i).reverse()).find((x) => !gone.has(x.name));
+      let n = 0, j = {};
+      for (const x of es) { j = await change({op: "trash", path: join(m.path, x.name)}); if (j.error || me.dead) break; n++; }
+      if (me.dead) return;
+      me.picked.clear();
+      await go(m.path, next ? next.name : null);
+      if (j.error) say("trash: " + j.error + (n ? " (" + n + " went before it)" : ""), "warn");
+      else say("⌫ " + named(es) + " in the trash (" + j.trash + ")", "ok");
+    }
+    async function renameIt() {
+      const e = me.items[me.i];
+      if (!canType || !e) return;
+      const n = prompt("A new name for " + e.name + " (in " + where() + "):", e.name);
+      if (n == null || n === e.name) return;
+      const j = await change({op: "rename", path: join(m.path, e.name), name: n});
+      if (me.dead) return;
+      if (j.error) { say("rename: " + j.error, "warn"); return; }
+      me.picked.delete(e.name);
+      await go(m.path, j.name);
+      say("✎ " + e.name + " is now " + j.name, "ok");
+    }
+    function cutIt() {
+      const es = picks();
+      if (!canType || !es.length) return;
+      m.cut = {paths: es.map((x) => join(m.path, x.name)), from: m.path};
+      me.picked.clear(); paint();
+    }
+    async function pasteIt() {
+      const c = m.cut;
+      if (!canType || !c) return;
+      if (c.from === m.path) { say("those are in this folder already: go to another one to paste", "warn"); return; }
+      const n = c.paths.length;
+      if (!confirm("Move " + (n === 1 ? c.paths[0].split("/").pop() : n + " entries") + " from " + where(c.from) + " into " + where()
+                   + "?\nA name that's taken here gets -2, -3…: nothing is overwritten.")) return;
+      const j = await change({op: "move", paths: c.paths, dest: m.path});
+      if (me.dead) return;
+      if (j.error) { say("move: " + j.error, "warn"); return; }
+      m.cut = null;
+      await go(m.path, j.moved.length ? j.moved[j.moved.length - 1].to : null);
+      say("⇣ " + (n === 1 ? "moved here as " + j.moved[0].to : n + " entries moved here"), "ok");
+    }
+    async function editIt() {
+      const e = me.items[me.i];
+      if (!canType || !e || e.dir || e.out) return;
+      let r;
+      try { r = await fget("text", root, join(m.path, e.name)); }
+      catch (err) { if (!me.dead) say("edit: " + err.message, "warn"); return; }
+      if (!me.dead) editor({name: e.name, path: r.path, text: r.text, was: r.was, base: r.text});
+    }
+    function editor(dr) {              // the file's text, kept in m.draft until saved or closed
+      m.draft = dr;
+      const wrap = el("div", "fedit"), head = el("div", "fbar"), t2 = el("div", "ftools");
+      const sv = el("button", "go", "SAVE"), cn = el("button", "", "CLOSE");
+      sv.type = cn.type = "button";
+      sv.title = "written over " + dr.name + " (Ctrl+S); refused if it changed since you opened it";
+      cn.title = "back to the files (Esc)";
+      t2.append(sv, cn); head.append(el("span", "", where(dr.path)), t2);
+      const ta = el("textarea", "proftext"); ta.spellcheck = false; ta.wrap = "off"; ta.value = dr.text;
+      ta.setAttribute("aria-label", dr.name);
+      const st = el("p", "fstat small mute", dr.text !== dr.base ? "your changes from before, not saved yet" : "editing " + dr.name + " · Ctrl+S saves, Esc closes");
+      st.setAttribute("aria-live", "polite");
+      wrap.append(head, ta, st);
+      top.hidden = cols.hidden = foot.hidden = true;
+      box.append(wrap);
+      me.editing = true;
+      const tell = (t, cls) => { st.className = "fstat small " + (cls || "mute"); st.textContent = t; };
+      ta.addEventListener("input", () => { dr.text = ta.value; });
+      const close = () => {
+        if (ta.value !== dr.base && !confirm("Close " + dr.name + " without saving your changes?")) return;
+        m.draft = null; wrap.remove(); me.editing = false;
+        top.hidden = cols.hidden = foot.hidden = false;
+        mark(); cur.focus({preventScroll: true});
+      };
+      const save = async () => {
+        if (ta.value === dr.base) { tell("nothing changed"); return; }
+        sv.disabled = true; tell("saving…");
+        const text = ta.value, j = await change({op: "save", path: dr.path, text, was: dr.was});
+        sv.disabled = false;
+        if (me.dead) return;
+        if (j.error) { tell("not saved: " + j.error, "warn"); return; }
+        dr.was = j.was; dr.base = text;
+        tell("✓ saved " + dr.name, "ok");
+      };
+      sv.addEventListener("click", save);
+      cn.addEventListener("click", close);
+      ta.addEventListener("keydown", (ev) => {
+        if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === "s" || ev.key === "S")) { ev.preventDefault(); save(); }
+        else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); close(); }
+      });
+      ta.focus({preventScroll: true});
+    }
+    ed.addEventListener("click", editIt);
+    rn.addEventListener("click", renameIt);
+    tr.addEventListener("click", trashIt);
+    cx.addEventListener("click", () => { if (m.cut) pasteIt(); else cutIt(); });
     function download(e) {
       const a = el("a"); a.href = "/face/api/file?" + fq(root, join(m.path, e.name)); a.download = e.name;
       document.body.append(a); a.click(); a.remove();
@@ -1860,6 +1991,7 @@
     box.addEventListener("dragleave", (e) => { if (e.target === box) box.classList.remove("drop"); });
     box.addEventListener("drop", (e) => { box.classList.remove("drop"); if (!canType) return; e.preventDefault(); upload(e.dataTransfer.files); });
     me.key = (e) => {
+      if (me.editing || !me.list) return false;
       const n = me.items.length, page = Math.max(1, Math.floor(cur.clientHeight / 30));
       const k = e.key;
       if (k === "j" || k === "ArrowDown") me.i = Math.min(n - 1, me.i + 1);
@@ -1871,12 +2003,24 @@
       else if (k === "l" || k === "ArrowRight" || k === "Enter") { open(); return true; }
       else if (k === "h" || k === "ArrowLeft" || k === "Backspace") { up(); return true; }
       else if (k === ".") { hid.click(); return true; }
+      else if (k === " " && canType) {
+        const x = me.items[me.i];
+        if (x) { if (me.picked.has(x.name)) me.picked.delete(x.name); else me.picked.add(x.name); }
+        me.i = Math.min(n - 1, me.i + 1); paint(); return true;
+      }
+      else if (k === "d") { trashIt(); return true; }
+      else if (k === "r") { renameIt(); return true; }
+      else if (k === "x") { cutIt(); return true; }
+      else if (k === "p") { pasteIt(); return true; }
+      else if (k === "e") { editIt(); return true; }
+      else if ((k === "Escape" || k === "X") && (m.cut || me.picked.size)) { m.cut = null; me.picked.clear(); paint(); return true; }
       else return false;
       mark();
       return true;
     };
     go(m.path).then((ok) => { if (!ok && m.path && !me.dead) { m.path = ""; go(""); } });   // a folder that's gone: back to the top
     cur.focus({preventScroll: true});
+    if (m.draft && canType) editor(m.draft);          // a text being edited when the view went away
   }
   document.addEventListener("keydown", (e) => {
     if (!fv || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;

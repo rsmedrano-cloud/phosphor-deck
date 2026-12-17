@@ -12,9 +12,10 @@ fleet host's (#148, #184) you start and confirm.
     /face/api/events       the same, pushed again when it changes (SSE)
     /face/api/pane/ID      what one pane shows, line by line (SSE)
     /face/api/history      the fleet's last 24 hours, for sparklines (#185)
-    /face/api/files, preview, file, upload
+    /face/api/files, preview, file, text, upload, files/change
                            a file manager's folder (#162): read with any
-                           login, an upload with one that may type
+                           login; an upload, a trash, rename, move or a
+                           text saved (#170) with one that may type
     /face/api/fleet/menu, fleet/run, containers/act
                            a host's hands (#184): upkeep, ssh or a container's
                            logs in a run; a container restarted, stopped or
@@ -925,7 +926,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 posts = typing or path in ("/face/api/upload", "/face/api/tabs", "/face/api/tabs/send",
                                            "/face/api/ask", "/face/api/ask/request", "/face/api/voice",
                                            "/face/api/say", "/face/api/attach", "/face/api/fleet/run",
-                                           "/face/api/containers/act", "/face/api/lab/add") \
+                                           "/face/api/containers/act", "/face/api/lab/add",
+                                           "/face/api/files/change") \
                     or (run and (not run.group(1) or run.group(2))) or (wpane and wpane.group(3))
                 if path == "/face/api/notes":        # the notebook (#156): read with GET, a note with POST
                     posts = self.command == "POST"
@@ -995,8 +997,10 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     if not runs.known(rid):
                         return self.send(404, '{"error":"no such action"}')
                     return self.stream(runs.sess(rid), webrun.PANE, runs.sess(rid), rid)
-                if path in ("/face/api/files", "/face/api/preview", "/face/api/file", "/face/api/upload"):
+                if path in ("/face/api/files", "/face/api/preview", "/face/api/file", "/face/api/upload", "/face/api/text"):
                     return self.files(path.rsplit("/", 1)[1])
+                if path == "/face/api/files/change":
+                    return self.files_change()
                 if setup:
                     return self.setup_page(setup.group(1))
                 if path == "/face/api/lab/found":    # LAB's proposed tiles (#191), only while a LAB asks
@@ -1121,6 +1125,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     return self.send(200, json.dumps(fileview.listing(root, rel, prof)))
                 if what == "preview":
                     return self.send(200, json.dumps(fileview.preview(root, rel, prof)))
+                if what == "text":
+                    return self.send(200, json.dumps(fileview.text_of(root, rel, prof)))
                 if what == "upload":
                     return self.upload(root, rel, prof)
                 f, size, name, img = fileview.opened(root, rel, prof)
@@ -1172,6 +1178,34 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 self.close_connection = True       # whatever's left of the body isn't read
                 raise
             return self.send(200, json.dumps({"name": got}))
+
+        def files_change(self):
+            """yazi's d, r, x/p and its editor (#170): one change to a folder
+            a tab shows, from the face's page, by a login that may type."""
+            m = self.asked("files", fileview.EDIT_MAX)
+            if m is None:
+                return
+            root, path = str(m.get("root") or ""), str(m.get("path") or "")
+            if deck.version == 0:
+                deck.wait(0, 8)
+            if root not in self.roots():
+                return self.send(404, '{"error":"no tab shows that folder"}')
+            prof = deck.prof if deck.prof is not None else deckconf.load()[0]
+            op = m.get("op")
+            try:
+                if op == "trash":
+                    out = fileview.trash(root, path, prof)
+                elif op == "rename":
+                    out = {"name": fileview.rename(root, path, prof, m.get("name"))}
+                elif op == "move":
+                    out = {"moved": fileview.move(root, m.get("paths"), prof, str(m.get("dest") or ""))}
+                elif op == "save":
+                    out = fileview.save_text(root, path, prof, m.get("text"), str(m.get("was") or ""))
+                else:
+                    return self.send(400, '{"error":"no such change"}')
+            except fileview.Refused as e:
+                return self.send(e.code, json.dumps({"error": e.why}))
+            return self.send(200, json.dumps(out))
 
         def asked(self, header, most=TEXT_MAX):
             """The JSON body of a request only a login that may type sends

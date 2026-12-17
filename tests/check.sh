@@ -124,6 +124,7 @@ check "web: a browser logged in with Remember me stays in through restarts; revo
 check "web face: the deck's tabs behind zellij's login, a pane's text without a second copy of it" python3 tests/webface-check.py
 check "web face: its tabs from the profile, zellij only where a pane's process is; a door down to the real pane" python3 tests/webface-tabs-check.py
 check "web face: yazi's place, a folder's files read, sent out and in, nothing outside the folder a tab shows (#162)" python3 tests/webface-files-check.py
+check "web face: yazi's d, r, x/p and an editor: trashed, renamed, moved, saved, nothing overwritten, nothing outside (#170)" python3 tests/webface-files-change-check.py
 check "web face: the DECK's actions run in a session of their own, never in the terminal deck (#148)" python3 tests/webface-run-check.py
 check "web face: ASK and MIC over the pane on screen: the question with its screen, the words typed in (#148)" python3 tests/webface-ask-check.py
 check "web face: talk to an agent: its prompt's choices, a message pasted whole, a file into its inbox/ (#183)" python3 tests/webface-agent-check.py

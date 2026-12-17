@@ -239,8 +239,31 @@ as Alt-m does. No phone link is needed.
     under `mount_root/<brain>/` (its `[[hosts]] mounts`): those are followed,
     as yazi shows them.
   - Any login can browse, preview and download, a read-only token too. Upload
-    needs a full login (not `--read-only`), and only the face's own page can
-    send one. There's no delete, move or rename.
+    and every change below need a full login (not `--read-only`), and only the
+    face's own page can send one. A read-only login only watches.
+  - **Changing files, as yazi does.** Space picks entries, several at once; with
+    none picked, the selected one is used. Each change asks first, and the
+    confirm names what changes. Nothing is ever overwritten.
+    - `d` or ⌫ **TRASH** moves them to the trash, the freedesktop trash yazi's
+      `d` uses: the brain's `~/.local/share/Trash` when the file is on that disk,
+      else a `.Trash-$uid` folder at the top of its own disk (for a fleet host's
+      files, the top of its mount under `~/fleet`, on that host). A `.trashinfo` is written, so any
+      desktop's trash or `trash-restore` brings it back. A disk with no trash it
+      can write refuses, and nothing is deleted. There's no permanent delete.
+    - `r` or **RENAME** gives one a new name in the same folder. A name that's
+      taken is refused.
+    - `x` or **✂ CUT**, then `p` or **⇣ PASTE** in another folder, moves them
+      there. A name that's taken there gets -2, -3 and so on, as an upload does.
+      A folder can't go inside itself. Another disk (one fleet host to another)
+      is refused before anything moves: download the file and upload it there.
+      Esc or `X` lets go of the cut.
+    - `e` or **✎ EDIT** opens a UTF-8 text file of up to 1 MB in an editor on the
+      page. **SAVE** or Ctrl+S writes it, keeping its mode and Windows line ends.
+      A save is refused if the file changed since it was opened. **CLOSE** or Esc
+      goes back, and asks first if there are unsaved changes. An unsaved draft
+      survives leaving the tab.
+    - A link is changed as the link, never where it points. A disk's mount point
+      (a fleet host's top folder) and the tab's own folder never move.
 - **The engine is down.** The cards and the notebook still show. A tab with a
   live terminal (a shell, ssh, an editor, an assistant) says "the engine is
   down" and comes back by itself with the deck.

@@ -312,6 +312,8 @@ body.out #screen > nav, body.out #screen > main { visibility: hidden; }
 .fcol.cur li.on { background: color-mix(in srgb, var(--ph) 22%, transparent); }
 .fcol.par li.on { background: color-mix(in srgb, var(--ph) 10%, transparent); }
 .fcol.prev { padding: 4px 12px; }
+.fcol li.pick .fn::before { content: "+ "; color: var(--ph); }
+.fedit { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .fcol.prev .fcol.in { padding: 0; overflow: visible; }
 .fcol.prev .fcol.in li { cursor: default; padding: 2px 0; }
 .fcol.prev img { max-width: 100%; max-height: 100%; object-fit: contain; image-rendering: auto; }
