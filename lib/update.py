@@ -291,7 +291,7 @@ def refresh(full):
     print("\n" + rule("code"))
     since = float(os.environ.get("PHOSPHOR_UPDATE_PULLED") or BEGAN)
     now = hotswap.snapshot()
-    swapped, kept, done = [], [], []
+    swapped, kept, behind, done = [], [], [], []
     # the deck's own session, then any kind of screen's (deck-phone...) that's up
     for s in [session] + kinds.all_sessions(prof):
         try:
@@ -301,6 +301,7 @@ def refresh(full):
             return True
         swapped += [(s, x) for x in got["swapped"]]
         kept += [(s, x) for x in got["kept"]]
+        behind += [(s, x) for x in got.get("behind", [])]
         done.append(s)
     try:
         units = hotswap.apply_units(base, now, since)
@@ -318,9 +319,12 @@ def refresh(full):
     for s, (pid, tool, files) in kept:
         print(row(WARN, tool or "pane", "keeps the old code%s" % where(s),
                   note="it holds something: Alt-r, r gives it the new one"))
+    for s, (pid, tool, files) in behind:
+        print(row(WARN, tool or "pane", "keeps the old code%s" % where(s),
+                  note="behind a zoomed pane: unzoom, then Alt-r, r"))
     for unit, files, ok in units:
         print(row(OK if ok else WARN, unit, "restarted" if ok else "didn't restart", note=hotswap.short(files)))
-    if not (swapped or kept or units):
+    if not (swapped or kept or behind or units):
         print(row(OK, "code", "nothing runs an old copy", note="no restart needed"))
     else:
         print(row(OK, "the deck", "not restarted", note="nothing zellij reads changed"))

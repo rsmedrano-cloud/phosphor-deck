@@ -6,6 +6,11 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.41 — update leaves a zoomed tab's hidden panes alone
+
+- **`phosphor update` no longer crashes the deck when a tab has a zoomed pane (#199).** Refreshing a pane hidden behind another pane's zoom made zellij 0.45 crash, and every screen dropped. The update now leaves such a pane alone and says "behind a zoomed pane": unzoom, then Alt-r, r gives it the new code.
+- **Back in seconds after the deck crashes.** When `deck` finds the session gone while the watchdog is on, it starts the deck right away. Before, it waited for the watchdog's next check, up to a minute.
+
 ## 2.9.40 — zellij's log where zellij writes it
 
 - **The recovery screen and `phosphor doctor` read zellij's log where zellij writes it (#196).** With `TMPDIR` set, zellij logs under it, but the recovery screen's `l` and doctor's "zellij panicked" looked in /tmp. Tests' throwaway zellij servers now log into a folder of their own, so a test can no longer show up in your deck's log as the deck's own error or panic.

@@ -57,6 +57,12 @@ log = os.path.join(os.environ["TMPDIR"], "zellij-%%d" %% os.getuid(), "zellij-lo
 marker = os.path.join(H, ".cache/phosphor/restarting")
 a = sys.argv[1:]
 if a[:1] == ["list-sessions"]:
+    gone = H + "/gone"                                 # the session isn't there for N more looks
+    if os.path.exists(gone):
+        n = int(open(gone).read()) - 1
+        if n > 0:
+            open(gone, "w").write(str(n)); sys.exit(0)
+        os.remove(gone)
     if os.path.exists(marker): os.remove(marker)      # the new deck is up
     print("deck"); sys.exit(0)
 if a[:1] == ["attach"]:
@@ -78,6 +84,13 @@ if a[:1] == ["attach"]:
 sys.exit(0)
 ''' % (sys.executable, DROP, BYE)
 
+# systemd, faked: the watchdog's on; a start brings the session up at once
+SYSTEMCTL = r'''#!/bin/sh
+echo "$*" >> "$HOME/systemctl"
+case "$*" in *" start "*) rm -f "$HOME/gone" ;; esac
+exit 0
+'''
+
 PROFILE = '''
 [deck]
 session = "deck"
@@ -87,8 +100,10 @@ name  = "SH"
 panes = [ { cmd = "" } ]
 '''
 
-def run(steps):
-    """`deck` in a pty; returns (attaches, exit code, what it printed)."""
+def run(steps, gone=0, restarting=False, calls=None):
+    """`deck` in a pty; returns (attaches, exit code, what it printed).
+    gone: the session isn't listed for that many looks, with systemd faked
+    (its calls into `calls`); restarting: a restart's marker is there."""
     home = tempfile.mkdtemp(prefix="reattach-")
     try:
         for d in (".local/bin", ".local/share/phosphor", ".config/phosphor", "t"):
@@ -98,6 +113,13 @@ def run(steps):
         open(os.path.join(home, "steps"), "w").write(" ".join(steps))
         zj = os.path.join(home, ".local/bin/zellij")
         open(zj, "w").write(FAKE); os.chmod(zj, 0o755)
+        if gone:
+            open(os.path.join(home, "gone"), "w").write(str(gone))
+            sc = os.path.join(home, ".local/bin/systemctl")
+            open(sc, "w").write(SYSTEMCTL); os.chmod(sc, 0o755)
+        if restarting:
+            os.makedirs(os.path.join(home, ".cache/phosphor"))
+            open(os.path.join(home, ".cache/phosphor/restarting"), "w").close()
         env = {k: v for k, v in os.environ.items() if not k.startswith(("ZELLIJ", "PHOSPHOR_"))}
         env.update(HOME=home, TMPDIR=os.path.join(home, "t"), TERM="xterm-256color",
                    XDG_CONFIG_HOME=os.path.join(home, ".config"),
@@ -128,6 +150,9 @@ def run(steps):
         rc = os.WEXITSTATUS(st) if st is not None and os.WIFEXITED(st) else None
         try: attaches = open(os.path.join(home, "attaches")).read().split()
         except OSError: attaches = []
+        if calls is not None:
+            try: calls.extend(open(os.path.join(home, "systemctl")).read().splitlines())
+            except OSError: pass
         return attaches, rc, out.decode("utf-8", "replace")
     finally:
         shutil.rmtree(home, ignore_errors=True)
@@ -156,6 +181,18 @@ attaches, rc, _ = run(["nosession", "detach"])
 need("no session with no restart before it: out, as before (%s, exit %s)" % (attaches, rc),
      attaches == ["nosession"] and rc == 1)
 case("another session's drop: out", ["restart", "drop:other", "detach"], ["restart", "drop:other"])
+
+# #199: the session gone (zellij crashed) with the watchdog on: deck starts
+# it at once instead of waiting up to a minute for deck.timer's next tick
+calls, t = [], time.time()
+attaches, rc, out = run(["detach"], gone=10**6, calls=calls)
+need("gone, watchdog on: deck.service started at once and in (%s, %s, %.1fs)" % (attaches, calls, time.time() - t),
+     "the deck is starting" in out and "--user start --no-block deck.service" in calls
+     and attaches == ["detach"] and time.time() - t < 15)
+calls = []
+attaches, rc, out = run(["detach"], gone=15, restarting=True, calls=calls)
+need("gone during a restart: left to the restart, no start (%s, %s)" % (attaches, calls),
+     not any(" start " in " %s " % c for c in calls) and attaches == ["detach"])
 
 if fails:
     print("FAIL reattach-check:"); [print("  -", f) for f in fails]; sys.exit(1)

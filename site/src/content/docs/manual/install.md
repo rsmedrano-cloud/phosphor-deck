@@ -182,7 +182,9 @@ it has to. Each change is judged the way `phosphor apply` judges it:
   with systemctl; a browser reconnects by itself. A file under `share/`
   counts for the tools that read it. A tool that keeps something on screen
   (ask, shell, voice) is not swapped: the update names it, and Alt-r, r gives
-  it the new code.
+  it the new code. Nor is a pane hidden behind another pane's zoom (zellij
+  0.45 crashes replacing one): the update says "behind a zoomed pane";
+  unzoom, then Alt-r, r.
 
 Each refreshed pane, each restarted service, and the reason the deck was or
 wasn't restarted get their own line. `--no-restart` leaves everything running

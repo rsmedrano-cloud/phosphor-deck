@@ -138,6 +138,20 @@ check("no record (a process from before records): its entry's imports decide", [
 p = hotswap.plan([], [(7, fleet, [(fleet[4:], None, None)])])
 check("no record and nothing changed: nothing", p["swap"] == [])
 
+# 5b. a pane hidden behind another one's zoom is left alone (#199): zellij
+# 0.45 panics replacing it in place
+ls = [{"id": 1, "tab_id": 0, "is_fullscreen": True}, {"id": 2, "tab_id": 0},
+      {"id": 3, "tab_id": 0, "is_floating": True}, {"id": 0, "tab_id": 0, "is_plugin": True},
+      {"id": 5, "tab_id": 1}, {"id": 6, "tab_id": 1}]
+check("behind_zoom: the zoomed tab's other tiled panes, not the zoomed one, a floating one, a plugin or another tab",
+      hotswap.behind_zoom(ls) == {2})
+check("behind_zoom: nothing zoomed, nothing behind", hotswap.behind_zoom([dict(x, is_fullscreen=False) for x in ls]) == set())
+check("behind_zoom: a zoomed plugin hides nothing", hotswap.behind_zoom([{"id": 1, "tab_id": 0, "is_plugin": True,
+      "is_fullscreen": True}, {"id": 2, "tab_id": 0}]) == set())
+p = hotswap.plan(["lib/checks.py"], panes, units, behind={2})
+check("behind a zoom: named apart, not swapped; the zoomed tab's others still swap",
+      [x[0] for x in p["swap"]] == [1] and [x[0] for x in p["behind"]] == [2] and [x[0] for x in p["keep"]] == [5])
+
 # 6. gen.py writing a different config.kdl still restarts: apply's plan, not hotswap's.
 import apply, gen
 prof = {"deck": {"session": "deck"}, "tabs": [{"name": "A"}]}

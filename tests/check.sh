@@ -127,6 +127,7 @@ check "build: the pickers' first-time hint (--live in CI: the whole path)" pytho
 check "zoom: a tap on a title, a summary in a short pane" python3 tests/zoom-check.py
 check "every zellij listing and screen read through one checked reader" python3 tests/listing-check.py
 check "apply: a changed tab reloads alone, a restart only for the engine" python3 tests/apply-check.py
+check "update: a pane behind a zoom isn't swapped (zellij panics, #199)" python3 tests/hotswap-zoom-check.py
 check "zellij rereads config.kdl and its theme: new keys need no restart" python3 tests/reload-check.py
 check "web: a browser logged in with Remember me stays in through restarts; revoke locks it out; a menu answers a tap" python3 tests/web-login-check.py
 check "web face: the deck's tabs behind zellij's login, a pane's text without a second copy of it" python3 tests/webface-check.py

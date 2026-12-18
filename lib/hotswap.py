@@ -248,18 +248,19 @@ def tool_of(argv):
     return rest[-1] if rest else (cmds[0] if cmds else None)
 
 
-def plan(diff, panes, units=(), since=None):
+def plan(diff, panes, units=(), since=None, behind=()):
     """What to refresh, from the files that changed and what runs now:
     panes [(pane_id, argv, procs)], units [(unit, procs)] (procs, since:
     see why()). {"swap": [(pane_id, tool, files)], "keep": [(pane_id, tool,
-    files)], "units": [(unit, files)]}: keep is a tool that holds something
-    on screen, named and left to the user (Alt-r, r)."""
-    out = {"swap": [], "keep": [], "units": []}
+    files)], "behind": [...], "units": [(unit, files)]}: keep is a tool that
+    holds something on screen, named and left to the user (Alt-r, r);
+    behind is a pane hidden by another one's zoom (behind_zoom()), left too."""
+    out = {"swap": [], "keep": [], "behind": [], "units": []}
     for pid, argv, procs in panes:
         files = why(diff, procs, since)
         if files:
             tool = tool_of(argv)
-            out["keep" if tool in KEEPS else "swap"].append((pid, tool, files))
+            out["keep" if tool in KEEPS else "behind" if pid in behind else "swap"].append((pid, tool, files))
     for unit, procs in units:
         files = why(diff, procs, since)
         if files:
@@ -369,6 +370,16 @@ def live_panes(session):
     return out
 
 
+def behind_zoom(listing):
+    """The tiled panes another pane's zoom hides (`list-panes -a -j`). zellij
+    0.45 can't replace one of them in place: replace_pane() leaves its old
+    id among the zoom's hidden panes, and the next close in that tab
+    (unset_fullscreen) panics the server, the whole deck with it (#199)."""
+    zoomed = {p.get("tab_id") for p in listing if p.get("is_fullscreen") and not p.get("is_plugin")}
+    return {p["id"] for p in listing if p.get("tab_id") in zoomed and not p.get("is_plugin")
+            and not p.get("is_floating") and not p.get("is_fullscreen")}
+
+
 def running(session):
     """[(pane_id, argv, procs)] for this session's real panes."""
     return [(pid, argv, phosphor_procs(pane_procs(session, pid))) for pid, argv in live_panes(session)]
@@ -436,15 +447,15 @@ def apply(session, before, after, since=None):
     on screen and is left to the user."""
     diff = changed(before, after)
     if not diff:
-        return {"swapped": [], "kept": []}
+        return {"swapped": [], "kept": [], "behind": []}
     import loaded
     loaded.prune()
     panes = running(session)
-    p = plan(diff, panes, since=since)
+    p = plan(diff, panes, since=since, behind=behind_zoom(proc.listing(session, "list-panes", "-a", "-j")))
     argv = {pid: a for pid, a, _ in panes}
     for pid, _, _ in p["swap"]:
         swap(session, pid, argv[pid])
-    return {"swapped": p["swap"], "kept": p["keep"]}
+    return {"swapped": p["swap"], "kept": p["keep"], "behind": p["behind"]}
 
 
 def apply_units(before, after, since=None):

@@ -27,7 +27,9 @@ sidebar:
   remembers when you left in `~/.local/share/phosphor/seen.json`: delete it
   and the next time in shows nothing (and starts counting again).
 - **"the deck is starting..."**: `deck` found the session not up yet (right
-  after boot or `phosphor up`) and waits for it, up to a minute and a half.
+  after boot, `phosphor up`, or zellij crashed) and waits for it, up to a
+  minute and a half. With the watchdog on it starts `deck.service` itself
+  instead of waiting for the watchdog's next tick.
 - **"the deck isn't up"** (the recovery screen): `deck` waited and the
   session still isn't there. It says why: what `deck.service` is doing and
   for how long, how its last start ended, zellij's last crash, and what is
@@ -52,8 +54,9 @@ sidebar:
   everything at once (a slow phone or a loaded viewer). Right after a
   `phosphor restart`, `deck` goes back in by itself (at most twice), and says
   so. At any other time it leaves you at the shell: type `deck` again.
-- **The deck is gone**: the watchdog brings it back within a minute; `phosphor
-  up` if you ran `phosphor down`.
+- **The deck is gone**: the watchdog brings it back within a minute, and
+  `deck` starts it at once when you come in; `phosphor up` if you ran
+  `phosphor down`.
 - **"the old deck isn't fully down"**: a restart (or an update's restart)
   found part of the old deck still alive and started nothing new. It lists
   what: kill those pids, or wait for the service to stop, then `phosphor

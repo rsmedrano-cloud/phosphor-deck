@@ -367,6 +367,11 @@ def attach(argv):
     if not session_live(zj, sess) and proc.run(
             ["systemctl", "--user", "is-active", "-q", "%s.service" % sess, "%s.timer" % sess], timeout=30).returncode == 0:
         print("  the deck is starting...")
+        # gone with the watchdog on (zellij crashed, #199): start it now, not
+        # at deck.timer's next tick, up to a minute away. deck-up.sh leaves a
+        # live session alone; a restart starts it itself.
+        if not restarting():
+            proc.run(["systemctl", "--user", "start", "--no-block", "%s.service" % sess], timeout=15)
         poll_until(lambda: session_live(zj, sess), 90)
     # Still not up: say why and offer the fixes (lib/rescue.py), instead
     # of zellij's "No session found" and an ssh from somewhere else.

@@ -56,6 +56,7 @@ zellij:
     - python3 tests/flaky.py python3 tests/tour-check.py
     - python3 tests/flaky.py python3 tests/tabmark-check.py
     - python3 tests/hotswap-live-check.py
+    - python3 tests/hotswap-zoom-check.py
     - python3 tests/flaky.py python3 tests/fleet-keys-check.py --live
     - python3 tests/search-check.py
     - python3 tests/screen-kinds-check.py --live
