@@ -12,9 +12,9 @@ and no side effects: doctor uses it too, and tests feed it text.
 """
 import os, re, signal, subprocess, sys, time
 from ui import *
-import proc
+import proc, session
 
-LOG = "/tmp/zellij-%d/zellij-log/zellij.log" % os.getuid()
+LOG = None             # zellij's log: None is session.zlog() ($TMPDIR's, as zellij writes it)
 UP = os.path.expanduser("~/.local/share/phosphor/%s-up.sh")
 STUCK = 120          # a start this long is hung: deck-up's own timeout is 60
 
@@ -80,11 +80,15 @@ def panics(text, since=None):
         out.append((t, ("%s: %s" % (where, msg)).strip(": ")))
     return out
 
+def log_path():
+    """zellij's log. LOG is read at the call, so a test can point it at a
+    file of its own; otherwise the one zellij writes ($TMPDIR, or /tmp: #196)."""
+    return LOG or session.zlog()
+
 def log_tail(path=None, size=2 << 20):
-    """The end of zellij's log ('' when there is none): it grows to MBs.
-    LOG is read at the call, so a test can point it at a file of its own."""
+    """The end of zellij's log ('' when there is none): it grows to MBs."""
     try:
-        with open(path or LOG, "rb") as f:
+        with open(path or log_path(), "rb") as f:
             f.seek(0, 2); f.seek(max(0, f.tell() - size))
             return f.read().decode("utf-8", "replace")
     except OSError:
@@ -266,7 +270,7 @@ def the_log(sess):
          or l.startswith(" ") and ("location:" in l or "message:" in l)][-40:]
     return ("%s.service, its last lines (journalctl --user -u %s.service)\n\n%s\n\n"
             "zellij's errors (%s)\n\n%s\n" % (sess, sess, (j.stdout or j.stderr or "(nothing)").rstrip(),
-                                             LOG, "\n".join(z) or "(nothing)"))
+                                             log_path(), "\n".join(z) or "(nothing)"))
 
 def screen(zj, sess, prof, live):
     """Until the deck is up (True: go in) or q (False). live(): is it up."""

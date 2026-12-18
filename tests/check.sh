@@ -27,6 +27,9 @@ mkdir -m 700 "$T/run" && export XDG_RUNTIME_DIR="$T/run" DBUS_SESSION_BUS_ADDRES
 # process, the real HOME) finds no profile and writes no log, and lands in
 # this file (lib/testguard.py, #198): check.sh fails naming it.
 export PHOSPHOR_TEST_LEAKS="$T/leaks"
+# Nor zellij's log: zellij writes it under $TMPDIR, and a test's throwaway
+# server would log into the live deck's (#196).
+mkdir "$T/tmp" && export TMPDIR="$T/tmp"
 trap 'exit 130' INT TERM
 
 # The steps that aren't one python file

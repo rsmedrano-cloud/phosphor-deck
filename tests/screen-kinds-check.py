@@ -55,9 +55,9 @@ tabs = ["SYS"]
 """)
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("ZELLIJ", "PHOSPHOR_"))}
 ENV.update(HOME=HOME, PHOSPHOR_PROFILE=PROF, XDG_RUNTIME_DIR=os.path.join(HOME, "run"),
-           ZELLIJ_SOCKET_DIR=os.path.join(HOME, "sock"), XDG_CACHE_HOME=os.path.join(HOME, ".cache"),
+           ZELLIJ_SOCKET_DIR=os.path.join(HOME, "sock"), TMPDIR=os.path.join(HOME, "tmp"), XDG_CACHE_HOME=os.path.join(HOME, ".cache"),
            PHOSPHOR_CACHE=os.path.join(HOME, ".cache/phosphor"), TERM="xterm-256color")
-for d in ("run", "sock"):
+for d in ("run", "sock", "tmp"):
     os.makedirs(os.path.join(HOME, d), mode=0o700)
 os.environ.clear(); os.environ.update(ENV)
 

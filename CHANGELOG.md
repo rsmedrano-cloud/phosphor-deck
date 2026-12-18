@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.40 — zellij's log where zellij writes it
+
+- **The recovery screen and `phosphor doctor` read zellij's log where zellij writes it (#196).** With `TMPDIR` set, zellij logs under it, but the recovery screen's `l` and doctor's "zellij panicked" looked in /tmp. Tests' throwaway zellij servers now log into a folder of their own, so a test can no longer show up in your deck's log as the deck's own error or panic.
+
 ## 2.9.39 — A restart from the web face finishes; tests stay off your deck
 
 - **A restart or update started from the web face's console no longer kills itself (#197).** The console closed on one blank read while zellij was laying the deck out, and the restart stopped before it turned the watchdog back on. Now a console ends only when its action really ended. A restart or down started there runs detached, like one from inside the deck, and logs to `restart.log` (or `down.log`). A restart turns the watchdog on as soon as the deck's service starts. `phosphor doctor` warns when the watchdog is off and the deck isn't put down on purpose.

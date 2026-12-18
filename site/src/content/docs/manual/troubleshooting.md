@@ -147,7 +147,8 @@ sidebar:
   their traceback, hangs, exits, restarts; `-f` follows), and `phosphor trace
   TOOL` turns on a verbose one for ~30 minutes. Never note text or hosts, so
   it's safe to paste into an issue. Below that: `journalctl --user -u
-  deck.service`, `/tmp/zellij-$(id -u)/zellij-log/zellij.log`,
+  deck.service`, `/tmp/zellij-$(id -u)/zellij-log/zellij.log` (under
+  `$TMPDIR` instead of /tmp when it's set),
   `~/.cache/phosphor/restart.log`. A restart or update started from the web
   face's console logs there too, and `phosphor down` from it to `down.log`:
   the console says "from the web face: restart runs detached".

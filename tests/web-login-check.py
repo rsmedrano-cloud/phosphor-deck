@@ -39,7 +39,7 @@ if not Z or "--create-token" not in subprocess.run([Z, "web", "--help"], capture
 tmp = tempfile.mkdtemp(prefix="phosphor-weblogin-")
 home = os.path.join(tmp, "home")
 os.makedirs(os.path.join(home, ".config", "zellij"))
-os.makedirs(os.path.join(tmp, "sock")); os.makedirs(os.path.join(tmp, "run"))
+os.makedirs(os.path.join(tmp, "sock")); os.makedirs(os.path.join(tmp, "run")); os.makedirs(os.path.join(tmp, "t"))
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0)); PORT = s.getsockname()[1]
 # without a config file zellij's web server says it started and quits
@@ -48,6 +48,7 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith("ZELLIJ")}
 ENV.update(HOME=home, XDG_DATA_HOME=os.path.join(home, ".local", "share"),
            XDG_CONFIG_HOME=os.path.join(home, ".config"), XDG_CACHE_HOME=os.path.join(home, ".cache"),
            XDG_RUNTIME_DIR=os.path.join(tmp, "run"), ZELLIJ_SOCKET_DIR=os.path.join(tmp, "sock"),
+           TMPDIR=os.path.join(tmp, "t"),  # zellij's log: not the user's own (#196)
            PHOSPHOR_PROFILE=os.path.join(tmp, "no-profile.toml"))
 BASE = "http://127.0.0.1:%d" % PORT
 server = None

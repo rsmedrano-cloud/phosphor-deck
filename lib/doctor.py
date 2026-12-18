@@ -88,7 +88,7 @@ def deck_start(sess, st=None, log=None, now=None, timer=None):
     if pan:
         t, msg = pan[-1]
         out.append((WARN, "zellij panic", "%d since the deck's last start, the last at %s: %s"
-                    % (len(pan), rescue.clock(t), cut(msg, 60)), "zellij panicked: " + rescue.LOG))
+                    % (len(pan), rescue.clock(t), cut(msg, 60)), "zellij panicked: " + rescue.log_path()))
     return out
 
 def run(profile=None):

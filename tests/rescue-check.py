@@ -77,6 +77,18 @@ check("both of the server's panics read, a client's left out", len(p) == 2)
 check("a panic says where and what", p[-1][1] == "lib.rs:1462:26: called `Option::unwrap()` on a `None` value")
 check("only panics since the last start", len(rescue.panics(LOGTEXT, now - 600)) == 1)
 check("no log, no panics", rescue.panics("") == [] and rescue.log_tail(os.path.join(tmp, "none")) == "")
+# zellij writes its log under $TMPDIR (std::env::temp_dir): rescue and doctor
+# read that one, not a fixed /tmp (#196)
+_tmpdir = os.environ.get("TMPDIR")
+os.environ["TMPDIR"] = os.path.join(tmp, "tmpdir")
+_zl = os.path.join(tmp, "tmpdir", "zellij-%d" % os.getuid(), "zellij-log", "zellij.log")
+os.makedirs(os.path.dirname(_zl)); open(_zl, "w").write(LOGTEXT)
+check("the log is $TMPDIR's when TMPDIR is set", rescue.log_path() == _zl and rescue.log_tail() == LOGTEXT)
+_rows = doctor.deck_start(SESS, st=dict(st, started=now - 600), now=now, timer="active")
+check("doctor reads and names $TMPDIR's log", any(r[1] == "zellij panic" and r[3].endswith(_zl) for r in _rows))
+os.environ.pop("TMPDIR")
+check("no TMPDIR: /tmp's", rescue.log_path() == "/tmp/zellij-%d/zellij-log/zellij.log" % os.getuid())
+if _tmpdir is not None: os.environ["TMPDIR"] = _tmpdir
 
 # 3. what holds a start up, by argv
 Z = "/home/x/.local/bin/zellij"

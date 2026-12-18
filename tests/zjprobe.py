@@ -30,11 +30,13 @@ class Probe:
                         XDG_DATA_HOME=os.path.join(self.home, ".local/share"),
                         XDG_RUNTIME_DIR=os.path.join(self.home, "run"),
                         ZELLIJ_SOCKET_DIR=os.path.join(self.home, "sock"),
+                        # zellij logs under $TMPDIR: not into the user's own log (#196)
+                        TMPDIR=os.path.join(self.home, "tmp"),
                         PHOSPHOR_PROFILE=os.path.join(self.home, ".config/phosphor/deck.toml"),
                         TERM="xterm-256color", SHELL="/bin/sh",
                         # this checkout's phosphor, never an installed one
                         PATH=os.path.join(self.home, ".local/bin") + os.pathsep + os.environ.get("PATH", ""))
-        for d in ("run", "sock", ".config/phosphor", ".local/bin"):
+        for d in ("run", "sock", "tmp", ".config/phosphor", ".local/bin"):
             os.makedirs(os.path.join(self.home, d), exist_ok=True)
         os.chmod(os.path.join(self.home, "run"), 0o700)
         os.symlink(self.zj, os.path.join(self.home, ".local/bin/zellij"))
