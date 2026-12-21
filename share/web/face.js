@@ -2627,7 +2627,7 @@
         b.addEventListener("click", () => {
           stopPane(); pick = paneKey(q, j); pickTab = t.name;
           if (terminal()) location.hash = "#" + encodeURIComponent(t.name);   // a pick starts on its own view
-          else render(true);
+          else shift("magnify", () => render(true));
         });
         bar.append(b);
       });
@@ -2737,8 +2737,8 @@
         : p.draws === "latency" ? "the latency to " + p.on.split(" ").join(", ") + ", pinged from the brain"
         : "drawn from the brain's own readings";
     }
-    if (lastTab !== null && lastTab !== cur.name) sweep();
-    lastTab = cur.name;
+    if (lastTab !== null && lastTab !== cur.name && !shifting) sweep();
+    lastTab = cur.name; lastSub = subView();
     if (wsAt === "") $("tab-where").textContent = "workspace " + cur.ws + ": its agents, folder, notebook and issues";
     else if (wsAt === "files") $("tab-where").textContent = "the files under " + cur.ws_path + (canType ? "" : " · read-only here");
     if (low) paneView(v, cur);
@@ -2940,7 +2940,7 @@
 
   // ── powering on (#186): the terminal's splash (#47), once a browser session;
   // a CRT sweep when the tab changes. Reduced motion, or paper, turns both off.
-  let lastTab = null;
+  let lastTab = null, lastSub = "", shifting = false;     // what render() showed last; a transition (#200) under way
   function still() { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
   const GLYPHS = {P: ["█▀█", "█▀▀", "▀  "], H: ["█ █", "█▀█", "▀ ▀"], O: ["█▀█", "█ █", "▀▀▀"],
                   S: ["█▀▀", "▀▀█", "▀▀▀"], R: ["█▀█", "█▀▄", "▀ ▀"]};
@@ -2969,10 +2969,57 @@
   }
   function sweep() {
     if (still() || document.body.classList.contains("flat")) return;
-    const v = $("view");
-    v.classList.remove("sweep"); void v.offsetWidth; v.classList.add("sweep");
+    restart($("view"), "sweep");
   }
-  $("view").addEventListener("animationend", (e) => { if (e.target === $("view")) $("view").classList.remove("sweep"); });
+  function restart(v, cls) { v.classList.remove("sweep", "fade", "magnify"); void v.offsetWidth; v.classList.add(cls); }
+  $("view").addEventListener("animationend", (e) => {
+    if (e.target === $("view")) { $("view").classList.remove("sweep", "fade", "magnify"); $("view").style.transformOrigin = ""; }
+  });
+
+  // ── transitions (#200), each in its place: a crossfade when the tab
+  // changes with the CRT off (on, the sweep above); a shared element when a
+  // tile leads to a tab, its name travelling into the title; magnification
+  // when the same tab shows something else (a pane, RAW PANE, AGENTS),
+  // grown from the tap; blur under every dialog (face.css). The View
+  // Transitions API where the browser has it, a CSS fade where not; none
+  // with reduced motion. render() runs at once either way.
+  let tapAt = null, sharedFrom = null;
+  document.addEventListener("pointerdown", (e) => { tapAt = {x: e.clientX, y: e.clientY, t: Date.now()}; sharedFrom = null; }, true);
+  document.addEventListener("click", (e) => {
+    const tile = e.target.closest && e.target.closest("a.tile[href^='#']");
+    sharedFrom = tile ? (tile.querySelector(".name") || tile) : null;
+  }, true);
+  function subView() {         // what a tab shows besides its own view; NOTES' filters aren't one
+    const s = (location.hash.slice(1).split("/")[1] || "").split("?")[0];
+    return ["terminal", "live", "files"].includes(s) ? s : "";
+  }
+  function crtOn() { return !document.body.classList.contains("flat"); }
+  function magnify() {
+    const v = $("view"), r = v.getBoundingClientRect(), fresh = tapAt && Date.now() - tapAt.t < 1500;
+    v.style.transformOrigin = fresh ? Math.round(tapAt.x - r.left) + "px " + Math.round(tapAt.y - r.top) + "px" : "50% 0";
+    restart(v, "magnify");
+  }
+  function shift(kind, update) {
+    const from = sharedFrom; sharedFrom = null;
+    if (!kind || still()) return update();
+    if (kind === "magnify") { update(); return magnify(); }
+    if (!document.startViewTransition) { update(); return restart($("view"), "fade"); }
+    if (kind === "shared" && from && from.isConnected) from.style.viewTransitionName = "ph-shared";
+    else kind = "fade";
+    const t = document.startViewTransition(() => {
+      shifting = true;
+      try { if (from) from.style.viewTransitionName = ""; update(); }
+      finally { shifting = false; }
+      if (kind === "shared") $("tab-name").style.viewTransitionName = "ph-shared";
+    });
+    t.finished.finally(() => { $("tab-name").style.viewTransitionName = ""; });
+  }
+  function shiftKind() {
+    const to = wanted(), sub = subView();
+    if (!to || lastTab === null) return null;
+    if (to !== lastTab) return sharedFrom ? "shared" : crtOn() ? null : "fade";
+    return sub !== lastSub ? "magnify" : null;
+  }
 
   function viewKeyOf(cur) {
     if (cur && cur.kind === "setup") return JSON.stringify([SETUP, wsSub(), canType]);
@@ -2985,7 +3032,7 @@
         : cur.kind === "deck" ? [cur.views, state.cards, state.fleet, state.panel, state.events] : cur.kind === "notes" ? [nbParams().toString().replace(/(^|&)q=[^&]*/, ""), canType]
         : [cur.panes.map((p) => [p.id, p.prog, p.keeps, p.draws, p.on]), pickTab === cur.name && pick, canType]]);
   }
-  window.addEventListener("hashchange", () => render(true));
+  window.addEventListener("hashchange", () => shift(shiftKind(), () => render(true)));
   setInterval(() => { const c = state && current(); if (c && c.kind === "lab") render(); }, 30000);   // its idle times
   setInterval(() => { if (!document.hidden && document.querySelector(".sparks")) wantHist(); }, 60000);   // the fleet's day
   window.addEventListener("resize", () => { if (pane && pane.term && pane.term.cols) fit(pane.term, pane.term.cols); });

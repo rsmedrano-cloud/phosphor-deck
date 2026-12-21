@@ -15,6 +15,11 @@ No zellij, no browser: what the page promises, read from its files.
   mount, a hidden folder or a link; /face/api/find and /face/api/push
   behind the login; Ctrl+K and the deck's keys only when no pane and no
   field has them.
+- #200: four transitions, each in its place: a crossfade when the tab
+  changes with the CRT off (on, the sweep), a shared element from a tile
+  that leads to a tab into the title, magnification when the same tab
+  shows something else (from the tap), blur under every dialog; the View
+  Transitions API with a CSS fallback; none move with reduced motion.
 """
 import json, os, re, sys, tempfile, threading, urllib.error, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,12 +55,44 @@ need("a tap skips it too", 'b.addEventListener("pointerdown", end' in js)
 need("about a second, then it's gone by itself", re.search(r"setTimeout\(end, 1[0-9]{3}\)", js))
 need("the terminal's own glyphs", all(g in js for g in ('P: ["█▀█", "█▀▀", "▀  "]', 'R: ["█▀█", "█▀▄", "▀ ▀"]')))
 need("the boot's line has the version", '"version": VERSION' in py and 'bits.push("v" + state.version)' in js)
-need("a tab change sweeps the view", "if (lastTab !== null && lastTab !== cur.name) sweep();" in js
+need("a tab change sweeps the view", "if (lastTab !== null && lastTab !== cur.name && !shifting) sweep();" in js
      and "#view.sweep { animation: sweep" in css)
 need("the sweep only with the CRT effect on", 'if (still() || document.body.classList.contains("flat")) return;' in js)
 rm = css[css.index("@media (prefers-reduced-motion: reduce)"):]
 need("reduced motion stops every animation and hides the boot",
      "animation: none !important" in rm.split("\n")[0] and "#boot { display: none; }" in rm.split("\n")[0])
+
+# ── #200: the four transitions ────────────────────────────────────
+import shutil, subprocess
+if shutil.which("node"):
+    r = subprocess.run(["node", "--check", os.path.join(WEB, "face.js")], capture_output=True, text=True)
+    need("face.js parses", r.returncode == 0, r.stderr)
+need("every hash change goes through shift()", 'addEventListener("hashchange", () => shift(shiftKind(), () => render(true)))' in js
+     and js.count('addEventListener("hashchange"') == 1)
+kind = js[js.index("function shiftKind()"):]
+kind = kind[:kind.index("\n  }") + 4]
+need("another tab: shared from a tile, else the sweep with CRT on, the crossfade with it off",
+     'if (to !== lastTab) return sharedFrom ? "shared" : crtOn() ? null : "fade";' in kind)
+need("the same tab showing something else: magnification", 'return sub !== lastSub ? "magnify" : null;' in kind)
+need("NOTES' filters in the address aren't another view", '["terminal", "live", "files"].includes(s)' in js)
+need("a pane picked in the tab magnifies", 'else shift("magnify", () => render(true));' in js)
+need("a tile that leads to a tab is the shared element", "e.target.closest(\"a.tile[href^='#']\")" in js
+     and 'from.style.viewTransitionName = "ph-shared"' in js and '$("tab-name").style.viewTransitionName = "ph-shared"' in js)
+sh = js[js.index("function shift(kind, update)"):]
+sh = sh[:sh.index("\n  }") + 4]
+need("reduced motion: no transition, the view still changes", "if (!kind || still()) return update();" in sh)
+need("no View Transitions API: the CSS fade, the view still changes",
+     'if (!document.startViewTransition) { update(); return restart($("view"), "fade"); }' in sh)
+need("the sweep doesn't also run inside a transition", "shifting = true;" in sh and "finally { shifting = false; }" in sh)
+need("magnification grows from the tap", "tapAt.x - r.left" in js and '#view.magnify { animation: magnify' in css
+     and "@keyframes magnify { from { transform: scale(" in css)
+need("the crossfade's fallback", "#view.fade { animation: fade" in css)
+need("every dialog blurs what's behind it", re.search(r"dialog::backdrop \{[^}]*backdrop-filter: blur\(", css)
+     and "dialog[open]::backdrop { animation: blur-in" in css)
+need("reduced motion: no backdrop or view transition moves either",
+     "::backdrop, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }" in rm)
+need("render() reads the transition state declared with lastTab, before it",
+     'let lastTab = null, lastSub = "", shifting = false;' in js)
 
 # ── #187: an app ─────────────────────────────────────────────────
 import fileview, webface, webtabs

@@ -6,6 +6,10 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.42 — the web face's transitions
+
+- **The web face moves like one thing (#200).** Four transitions, each where it fits. With the CRT effect off, changing tab crossfades. A tile that opens a tab (LAB's agents) carries its name into the tab's title. A tab showing something else of its own (another pane, RAW PANE ›, AGENTS ›) grows it from where you tapped. Every dialog blurs what's behind it. With the CRT effect on, changing tab still sweeps like a tube, and reduced motion turns them all off.
+
 ## 2.9.41 — update leaves a zoomed tab's hidden panes alone
 
 - **`phosphor update` no longer crashes the deck when a tab has a zoomed pane (#199).** Refreshing a pane hidden behind another pane's zoom made zellij 0.45 crash, and every screen dropped. The update now leaves such a pane alone and says "behind a zoomed pane": unzoom, then Alt-r, r gives it the new code.

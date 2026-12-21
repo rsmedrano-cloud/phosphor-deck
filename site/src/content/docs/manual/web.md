@@ -326,6 +326,14 @@ key goes nowhere else. Changing tab sweeps the view open like a tube, only
 while the CRT effect is on. Neither runs on the paper theme or when the
 system asks for reduced motion.
 
+**Transitions.** Each kind of move has its own: with the CRT effect off (or
+on paper), changing tab crossfades the old view into the new one. A tile
+that leads to a tab (LAB's agents) carries its name up into the tab's title.
+A tab showing something else of its own (another pane, RAW PANE ›, AGENTS ›)
+grows the new view from where you tapped. A dialog (ASK, a confirm, Ctrl+K)
+blurs and dims what's behind it. They're short and never hold the view up;
+reduced motion turns them off (a dialog still blurs, without fading in).
+
 **Install it.** When the browser offers to install the face, **⤓ APP** shows
 in the rail's header: a tap installs it, an app with its own icon that opens
 full screen. On a phone, the browser's "Add to home screen" (or "Install
