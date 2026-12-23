@@ -95,7 +95,9 @@ as Alt-m does. No phone link is needed.
   off, and iPhone doesn't zoom in when you tap the pane.
 
 - **A wide screen** (a laptop, a desktop) gets a rail on the left: the deck's
-  tabs, each with its name, what runs in it, a light and its last line. Above
+  tabs, each with its name, what runs in it, a light and its last line (a
+  tab that draws the fleet: its worst machine; the DECK's panel: its next
+  step). Above
   the rail: a clock and readouts (FLEET, CI, SVC, USAGE, SCREENS, WEB). Under
   the tabs, "wants a look": fleet problems, warnings from the cards, unread
   mentions. Each readout and each of those lines opens the tab that shows its

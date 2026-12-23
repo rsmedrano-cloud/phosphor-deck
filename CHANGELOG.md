@@ -6,6 +6,14 @@ before it updates.
 
 ## Unreleased
 
+## 2.9.43 — each tab's own line in the web face
+
+- Web face: each tab's line in the rail is its own. Before, every tab with a
+  deck pane showed the fleet's worst machine and the fleet's light, so DECK
+  read the same as SYS. Now a tab that draws the fleet keeps that line, the
+  DECK's panel shows its next step, and any other tab shows its pane's last
+  line (#201).
+
 ## 2.9.42 — the web face's transitions
 
 - **The web face moves like one thing (#200).** Four transitions, each where it fits. With the CRT effect off, changing tab crossfades. A tile that opens a tab (LAB's agents) carries its name into the tab's title. A tab showing something else of its own (another pane, RAW PANE ›, AGENTS ›) grows it from where you tapped. Every dialog blurs what's behind it. With the CRT effect on, changing tab still sweeps like a tube, and reduced motion turns them all off.

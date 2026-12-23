@@ -362,6 +362,21 @@ def views_of(specs):
     return out
 
 
+def deck_line(views, g, prof):
+    """(line, light) of a deck tab in the rail, from what it shows (#201):
+    the fleet's worst host if it draws the fleet, the panel's next step if
+    it holds the DECK's panel; None for anything else (its pane's last line)."""
+    if any(v.get("view") == "fleet" or "fleet" in (v.get("cards") or ()) for v in views):
+        w = g.get("worst")
+        return (("%s: %s" % (w["host"], w["detail"])) if w else "all well",
+                {"red": "bad", "amber": "warn", "green": "ok"}.get(g.get("status")))
+    if any(v.get("view") == "panel" for v in views):
+        import panel
+        todo = [s for s, done in panel.steps(prof) if not done]
+        return ("next: " + todo[0]) if todo else "every first step done", None
+    return None
+
+
 def leaves(panes):
     """A tab's panes in the profile, containers opened up, in order."""
     for p in panes or []:
@@ -615,10 +630,9 @@ class Deck:
                 light = "bad"
             elif zt and (zt.get("has_bell_notification") or "●" in (zt.get("name") or "")):
                 light = "warn"
-            if kind == "deck":
-                light = {"red": "bad", "amber": "warn", "green": "ok"}.get(g.get("status"), light)
-                w = g.get("worst")
-                last = ("%s: %s" % (w["host"], w["detail"])) if w else "all well"
+            said = deck_line(views[id(t)], g, prof) if kind == "deck" else None
+            if said:
+                last, light = said[0], said[1] or light
             elif kind == "notes":
                 es = notes.entries()
                 last = ("%s · %s" % (es[0]["kind"], es[0]["title"] or " ".join(es[0]["body"])[:120])) if es else "an empty notebook"
