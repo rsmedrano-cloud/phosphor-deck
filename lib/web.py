@@ -156,10 +156,9 @@ def set_flag(on):
     """`web = true|false` in the profile's [deck], as text (comments survive)."""
     p = os.environ.get("PHOSPHOR_PROFILE", deckconf.CONF)
     text = open(p).read()
-    line = "web     = %s" % ("true" if on else "false")
-    pat = re.compile(r"^\s*web\s*=\s*(true|false)\s*$", re.M)
-    new = pat.sub(line, text, count=1) if pat.search(text) else \
-        re.sub(r"^\[deck\]\s*$", "[deck]\n" + line, text, count=1, flags=re.M)
+    # with_key: the line in [deck] whatever follows it (`web = true  # a
+    # comment` used to get a second `web` and a profile that won't parse, #203)
+    new = deckconf.with_key(text, "deck", "web", "true" if on else "false")
     err = deckconf.write_profile(new, expect=text, p=p)
     if err: raise RuntimeError(err)
 
@@ -363,10 +362,12 @@ def on_brain(args):
     if not b:
         print(row(BAD, "browser access", "no brain in the profile")); return 1
     tgt = deckconf.target(b)
+    import shlex                    # ssh hands the line to a shell there (#203)
+    line = "~/.local/bin/phosphor web " + " ".join(shlex.quote(a) for a in args)
     if "--json" in args:            # no tty, nothing said: the brain's JSON is the answer
-        return subprocess.run(["ssh", tgt, "~/.local/bin/phosphor web " + " ".join(args)]).returncode
+        return subprocess.run(["ssh", tgt, line]).returncode
     print("  " + DIM + "the deck's web server lives on %s: asking it there" % b["name"] + RST)
-    return subprocess.run(["ssh", "-t", tgt, "~/.local/bin/phosphor web " + " ".join(args)]).returncode
+    return subprocess.run(["ssh", "-t", tgt, line]).returncode
 
 def main():
     args = sys.argv[1:] or ["status"]

@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Newest first; an older client gets its own version back, anything else ours.
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-KINDS = ("note", "idea", "decision", "todo", "summary")
+KINDS = ("note", "idea", "decision", "todo", "summary", "done")
 MAX_NOTES, MAX_LINES = 200, 400
 
 def _int(v, default, top):

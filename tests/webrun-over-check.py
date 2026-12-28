@@ -65,6 +65,7 @@ need("over: not listed but dump-screen reads it (list-sessions under load, #137)
 class Gate:
     def ok(self, cookie): return cookie == "t=yes"
     def types(self, cookie): return cookie == "t=yes"
+    def revoked(self, cookie): return not self.ok(cookie)
 class Keeper:
     def __init__(self, *a, **k): pass
     def sync(self, *a, **k): pass

@@ -103,6 +103,7 @@ need("served again within a second", sysview.read() is s)
 class Gate:
     def ok(self, cookie): return cookie == "t=yes"
     def types(self, cookie): return False
+    def revoked(self, cookie): return not self.ok(cookie)
 deck = webface.Deck("nosuch", {"alerts": {"disk": [70, 85]}})
 deck.touch = lambda: None
 srv = webface.Server(("127.0.0.1", 0), webface.handler_for(deck, Gate(), 1, "nosuch"))

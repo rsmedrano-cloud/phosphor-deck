@@ -13,6 +13,9 @@ Verifies:
 import os, sys, tempfile, wave
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
+# its own cache: with no audio player (CI), tts logs that, and the log is
+# the user's own deck.log otherwise
+os.environ["PHOSPHOR_CACHE"] = tempfile.mkdtemp(prefix="tts-check-cache-")
 import tts
 
 fails = []

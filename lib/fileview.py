@@ -136,6 +136,12 @@ def preview(root, rel, prof):
     p, ps = resolve(root, rel, prof)
     if os.path.isdir(p):
         return dict(listing(root, rel, prof), kind="dir")
+    if not os.path.isfile(p):
+        # a FIFO, a socket, a device: open() on a FIFO waits for a writer
+        # forever, a thread of the face's gone with it (#203)
+        if os.path.lexists(p) and not os.path.exists(p):
+            raise Refused(404, "a link to nothing")
+        return {"path": "/".join(ps), "size": 0, "kind": "binary"}
     try:
         size = os.path.getsize(p)
         with open(p, "rb") as f:

@@ -6,6 +6,65 @@ before it updates.
 
 ## Unreleased
 
+## 3.0.1 — The deck on the web
+
+3.0.0's tag failed its checks and never reached stable; 3.0.1 is the one
+that does, with everything 3.0.0 lists below.
+
+- After an update, the record of what each running deck program loaded
+  can no longer pick up stray bytes when something else rewrites it, so
+  the refresh doesn't stop on it.
+
+## 3.0.0 — The deck on the web
+
+On stable, this takes in everything since 2.9.0 (2.9.1 to 2.9.43 below), above all:
+
+- **The deck in a browser.** `phosphor web on` shows your tabs at the deck's address, inside your tailnet only, and a login that only watches can't type (2.9.3, 2.9.5). On a phone it installs as an app, and it can show a notice when a host goes down or an assistant waits on you (2.9.36).
+- **Type into a pane from the browser.** On a computer, a pane takes your keys like a terminal; on a phone, tap it and the keyboard comes up (2.9.6, 2.9.14).
+- **Talk to an assistant from the browser.** ASK asks about the tab on screen, MIC dictates into a pane, and a box under an assistant's pane sends messages, pictures and files (2.9.28, 2.9.29).
+- **Panes drawn from data.** btop, htop, ctop, lazydocker and gping are drawn from the brain's own numbers, not streamed (2.9.11, 2.9.12, 2.9.38). yazi's folders open as a file browser: download, upload, and change files, with a confirm (2.9.18, 2.9.37).
+- **LAB, the front page.** A wide screen opens on it: your services, your assistants and each fleet host at a glance. It suggests service tiles for containers it finds (2.9.25, 2.9.36).
+- **Workspaces, notes and the fleet in the browser.** Each workspace has its own screen (2.9.35). NOTES filters, writes and exports (2.9.34). FLEET shows the last 24 hours, and a host's menu runs upgrade, reboot, containers and runbooks (2.9.32, 2.9.33).
+- **SETUP and new tabs in the browser.** SETUP covers tunnels, the clipboard, doctor and the profile, and checks a profile edit before it saves (2.9.36). Add a tab only the web has, and move it to the terminal deck later (2.9.23, 2.9.24).
+- **Restarts remember where you were.** A shell or ssh pane comes back to its folder, and an assistant that was running starts again (2.9.27). `phosphor update` restarts the deck only when it must (2.9.26).
+- Smaller: `phosphor cloudwatch` is an AWS dashboard (2.9.15, 2.9.19); a browser stays logged in through restarts (2.9.2); key and theme changes apply without a restart (2.9.1).
+
+### Fixed
+
+- `phosphor restart --dry-run` (and `-n`) restarted the deck for real; now
+  it says what it would stop and start and touches nothing. `up` and `down`
+  take it too. An outside audit of 2.9.43 found it, with the rest of this
+  list (#203).
+- Web face: a login revoked with `phosphor web revoke` (or one that expired)
+  is cut off from panes and the deck's state that were already open, within
+  a minute; before, they kept streaming until the page closed.
+- Web face: previewing a named pipe (FIFO) in the file browser no longer
+  hangs one of the face's threads; it shows as a file it won't read.
+- Web face: a malformed request size no longer errors, a refused upload
+  closes its connection, and an upload to a far host times out when the host
+  goes quiet. Logging out stops every viewer's polling, and a hand-typed
+  address with a bad `%` escape no longer stops the page.
+- Web face: + no longer spins forever adding a tab with a long name that's
+  already taken.
+- Web face: the containers viewer in `phosphor demo` no longer tries to ssh
+  to the demo's made-up machines.
+- `phosphor receive` never writes through a link left in the inbox, and
+  refuses an upload that stops halfway.
+- `phosphor web on/off` no longer breaks the profile when the `web = ...`
+  line has a comment after it.
+- `phosphor web ...` from another computer quotes its arguments for the
+  brain's shell.
+- `phosphor doctor` checks each host over ssh the way the fleet does (its
+  `ip` and `user` count) and no longer tries to reach screens.
+- The shared clipboard's relay now goes away when idle even while SETUP is
+  open (its status check kept it alive).
+- The fleet poller no longer leaves a finished process behind for each alert.
+- `phosphor mcp`'s notes tool can filter on `done` notes, and so can
+  completion for `phosphor note --kind`.
+- Docs: the adjutant speaks at a disk's red mark (90% unless `[alerts]` says
+  otherwise), not "92%"; the DECK tab's `f` runs `phosphor apply`, which
+  asks before a restart.
+
 ## 2.9.43 — each tab's own line in the web face
 
 - Web face: each tab's line in the rail is its own. Before, every tab with a

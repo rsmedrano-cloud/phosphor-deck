@@ -233,9 +233,11 @@ class Hub:
 
     def drop(self, c):
         self.sel.unregister(c)
-        self.peers.pop(c, None)
+        gone = self.peers.pop(c, None) or {}
         c.close()
-        if not self.screens():
+        # only a screen leaving starts the idle clock: a status ask (every
+        # 3 s from SETUP) kept the hub up forever (#203)
+        if not gone.get("status") and not self.screens():
             self.empty = time.time()
 
     def screens(self):

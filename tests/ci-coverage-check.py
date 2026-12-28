@@ -24,7 +24,9 @@ for f in sorted(glob.glob(os.path.join(ROOT, "tests", "*-check.py"))):
     src, name = open(f).read(), os.path.basename(f)
     if name == "ci-coverage-check.py":
         continue
-    live = re.search(r'zjprobe\.zellij\(\)|print\("no zellij here[^"]*skipped', src)
+    # zjprobe.zellij() under any name (`from zjprobe import zellij` too), or
+    # a skip line when there's none: five tests got past the narrower one (#203)
+    live = re.search(r'(?<![.\w"])zellij\(\)|zjprobe\.zellij\(\)|no zellij[^"\n]*skipped|skip +no zellij', src)
     if live and name not in zellij_job:
         fails.append("%s skips its zellij part without zellij, and the zellij job doesn't run it" % name)
 if "sh tests/check.sh" not in check_job:

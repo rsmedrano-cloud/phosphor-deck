@@ -134,6 +134,7 @@ need("open again: the tab it has", ok and tab == "OLD" and open(PROF).read().cou
 class Gate:
     def ok(self, cookie): return cookie in ("t=yes", "t=watch")
     def types(self, cookie): return cookie == "t=yes"
+    def revoked(self, cookie): return not self.ok(cookie)
 class Keeper:                                  # starts no zellij session
     synced = 0
     def __init__(self, *a, **k): pass

@@ -89,7 +89,41 @@ def run(cmd, argv):
         return rc
     if cmd in ("attach", "deck"):
         return attach(argv)
+    if "--dry-run" in argv or "-n" in argv:
+        return dry_run(cmd)
     return updown(cmd)
+
+
+def dry_run(cmd):
+    """restart/up/down --dry-run: what it would do, touching nothing (the
+    manifest promises it, and an assistant reads that before running one)."""
+    prof, _ = load_profile()
+    sess = ((prof or {}).get("deck") or {}).get("session", "deck")
+    import kinds
+    screens_ = kinds.all_sessions(prof) if cmd in ("restart", "down") else []
+    steps = []
+    if cmd in ("restart", "down"):
+        steps += ["stop %s.timer and %s.service" % (sess, sess),
+                  "end the zellij session%s %s" % ("s" if screens_ else "", ", ".join([sess] + screens_)),
+                  "stop what those sessions left running"]
+    if cmd == "down":
+        steps.append("end the web face's own tabs")
+    if cmd in ("restart", "up"):
+        steps += ["start %s.service and %s.timer (the watchdog)" % (sess, sess)]
+    if cmd == "restart":
+        steps.append("every screen that came in with `deck` goes back in by itself")
+    print("  dry run: phosphor %s would" % cmd)
+    for st in steps:
+        print("    " + st)
+    print("  " + DIM_ + "nothing was changed" + RST_)
+    return 0
+
+def ppid_of(stat):
+    """The parent pid in a /proc/PID/stat line. The command name is in
+    parentheses and may hold spaces ("tmux: server"), so read after its
+    last ")"."""
+    return int(stat.rsplit(")", 1)[1].split()[1])
+
 
 def viewer(cmd):
     """A viewer holds no session: these belong to the brain. attach just
@@ -175,7 +209,7 @@ def updown(cmd):
         while cur and cur != 1:
             protect.add(cur)
             try:
-                cur = int(open("/proc/%d/stat" % cur).read().split()[3])
+                cur = ppid_of(open("/proc/%d/stat" % cur).read())
             except Exception:
                 break
         import reap

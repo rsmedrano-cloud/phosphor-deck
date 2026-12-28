@@ -206,7 +206,7 @@
 ["", "Lives in SYS. It idles; when something happens it breaks"],
 ["", "up into static and leaves the message behind."],
 ["phosphor notify M", "send it a message"],
-["automatic", "a host down (2 polls in a row), disk >92%"]
+["automatic", "a host down (2 polls in a row), a disk at its red mark (90%, or [alerts] disk)"]
 ]
 },
 "_notes": {

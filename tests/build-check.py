@@ -92,7 +92,7 @@ def plus(z, prof, shown):
     if not need("+: the menu offers cards", z.wait(lambda: shown("the cards you pick"), 10)): return
     tap(z, "keep this tab")
     need("+: keep this tab is ticked", z.wait(lambda: shown("[x] keep this tab"), 5))
-    if not tap(z, "the cards you pick"): return
+    if not need("tap: the menu shows \"the cards you pick\"", tap(z, "the cards you pick")): return
     if not need("+: cards opens the gallery", z.wait(lambda: shown("Enter: make the tab"), 10)): return
     need("+: the first time, it says what Space and Enter do",
          shown("new here? Space marks the cards you want"))
@@ -117,12 +117,12 @@ def existing(z, prof, shown):
     if not need("edit: r asks what goes in this pane", z.wait(lambda: shown("what goes in this pane"), 10)): return
     need("edit: the first time, it says what Enter does", shown("new here? ↑↓ or a tap"))
     need("edit: and this pane's size beside the list", z.wait(lambda: re.search(r"\d+×\d+", "\n".join(z.screen())), 5))
-    if not tap(z, "the cards you pick"): return
+    if not need("tap: the menu shows \"the cards you pick\"", tap(z, "the cards you pick")): return
     if not need("edit: cards opens the gallery", z.wait(lambda: shown("Enter: put them here"), 10)): return
     need("edit: the preview at this pane's size", z.wait(lambda: shown("as it'll look") and shown("pane"), 5))
     z.keys(ESC, 1.5)
     need("edit: Esc in the gallery goes back to the list", z.wait(lambda: shown("what goes in this pane"), 5))
-    if not tap(z, "the cards you pick"): return
+    if not need("tap: the menu shows \"the cards you pick\"", tap(z, "the cards you pick")): return
     z.wait(lambda: shown("Enter: put them here"), 10)
     z.keys(b" ", 0.5); z.keys(b"\r", 1)
     need("edit: the pane becomes cards, in the map", z.wait(lambda: shown("1 cards: "), 10))
@@ -142,7 +142,7 @@ def learned(z, shown):
     json.dump(seen, open(data, "w"))
     z.action("go-to-tab-name", "SH"); z.pump(1)
     z.keys(ALT_N, 1)
-    if not tap(z, "the cards you pick"): return
+    if not need("tap: the menu shows \"the cards you pick\"", tap(z, "the cards you pick")): return
     if not need("learned: the gallery opens", z.wait(lambda: shown("Enter: make the tab"), 10)): return
     need("learned: no hint any more", not shown("new here?"))
     z.keys(ESC, 1); z.keys(b"q", 1)

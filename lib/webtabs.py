@@ -29,6 +29,21 @@ import deckconf, proc
 EVERY = 10           # seconds between looks at the profile and the sessions
 
 
+def free_name(base, names):
+    """base, or base2, base3...: a name no tab has, whose slug no tab's
+    slug is either (a session's last word). The number goes inside slug()'s
+    24, or it's cut off and the name never stops colliding (#203)."""
+    import newtab
+    name, i = newtab.unique(base, names), 2
+    taken = {slug(n) for n in names if isinstance(n, str)}
+    while slug(name) in taken:
+        tail, cut = str(i), base
+        while cut and not slug(cut + tail).endswith(tail):
+            cut = cut[:-1]
+        name = cut + tail; i += 1
+    return name
+
+
 def slug(name):
     """A tab's name as a session's last word: lowercase letters, digits, dashes."""
     return re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")[:24] or "tab"
@@ -96,11 +111,7 @@ def add(prof, label, note, p=None):
     names = {t.get("name") for t in deckconf.effective_tabs(now)}
     w = (now.get("screens") or {}).get("web") or {}
     names |= {t.get("name") for t in (w.get("extra") or []) if isinstance(t, dict)} if isinstance(w, dict) else set()
-    import newtab
-    name, i = hit[2], 2
-    name = newtab.unique(name, names)
-    while slug(name) in {slug(n) for n in names if isinstance(n, str)}:
-        name = "%s%d" % (hit[2], i); i += 1
+    name = free_name(hit[2], names)
     new = text.rstrip("\n") + "\n\n" + block(name, hit[3])
     ok = lambda pr: any(t.get("name") == name for t in listing(pr))
     err = deckconf.write_profile(new, ok, expect=text, p=p)

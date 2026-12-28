@@ -78,8 +78,14 @@ def main():
                 # loaded copy of a file isn't the one on disk any more.
                 import loaded
                 os.environ["PHOSPHOR_CACHE"] = os.path.join(z.home, ".cache", "phosphor")
-                run = hotswap.running("probe")
-                mine = [procs for pid, _, procs in run if pid == pane_id]
+                # the process may not have imported adjutant yet: wait for it
+                end = time.time() + 15
+                while True:
+                    run = hotswap.running("probe")
+                    mine = [procs for pid, _, procs in run if pid == pane_id]
+                    if (mine and any(rec and "adjutant" in rec for _, _, rec in mine[0])) or time.time() > end:
+                        break
+                    time.sleep(0.3)
                 need("the adjutant pane's processes recorded what they loaded",
                      mine and any(rec and "adjutant" in rec for _, _, rec in mine[0]))
                 need("nothing on disk changed: nothing to refresh", hotswap.plan([], run)["swap"] == [])

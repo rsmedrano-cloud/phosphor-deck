@@ -57,7 +57,7 @@ def unique_name(dest_dir, name):
     """name, or name-2, name-3... if it's already there -- never overwrites."""
     base, ext = os.path.splitext(name)
     candidate, n = name, 1
-    while os.path.exists(os.path.join(dest_dir, candidate)):
+    while os.path.lexists(os.path.join(dest_dir, candidate)):   # a dangling link is taken too (#203)
         n += 1
         candidate = "%s-%d%s" % (base, n, ext)
     return candidate
@@ -121,13 +121,18 @@ def handler_for(path, upload_path, dest_dir, result):
                 self.send_error(413, "file too big (max %dMB)" % MAX_UPLOAD_MB)
                 return
             body = self.rfile.read(length)
+            if len(body) != length:
+                self.send_error(400, "the upload stopped halfway")
+                return
             filename, data = parse_multipart(body, m.group(1).strip('"'))
             if not filename or data is None:
                 self.send_error(400, "no file in that upload")
                 return
             os.makedirs(dest_dir, exist_ok=True)
             name = unique_name(dest_dir, os.path.basename(filename) or "upload")
-            with open(os.path.join(dest_dir, name), "wb") as f:
+            # O_EXCL: never through a link, never over a file (#203)
+            fd = os.open(os.path.join(dest_dir, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            with os.fdopen(fd, "wb") as f:
                 f.write(data)
             result["name"], result["size"] = name, len(data)
             reply = DONE_HTML.encode()

@@ -315,10 +315,15 @@ fn notify_args(text: &str) -> [&str; 5] {
 fn notify(text: &str) {
     let phosphor = format!("{}/.local/bin/phosphor", home());
     let bin = if std::path::Path::new(&phosphor).exists() { phosphor } else { "phosphor".to_string() };
-    let _ = Command::new(bin)
+    // reaped on a thread of its own: fire and forget, but no zombie left
+    // behind each alert for as long as the poller runs (#203)
+    if let Ok(mut child) = Command::new(bin)
         .args(notify_args(text))
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-        .spawn();
+        .spawn()
+    {
+        std::thread::spawn(move || { let _ = child.wait(); });
+    }
 }
 
 fn write_cache(hosts_state: &HashMap<String, serde_json::Value>) {

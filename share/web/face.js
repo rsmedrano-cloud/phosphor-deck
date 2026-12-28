@@ -64,7 +64,10 @@
 
   // ── which tab: the address says (#NAME, #NAME/terminal for its real
   // pane), so Back works on a phone ──
-  function wanted() { return decodeURIComponent(location.hash.slice(1).split("/")[0]); }
+  function wanted() {            // a hand-typed #%E0 is no tab, not an exception (#203)
+    const h = location.hash.slice(1).split("/")[0];
+    try { return decodeURIComponent(h); } catch (e) { return h; }
+  }
   function terminal() { return location.hash.slice(1).split("/")[1] === "terminal"; }
   function paneKey(p, i) { return p.id != null ? "z" + p.id : "i" + i; }
   function chosen(t) {          // the pane a tab shows: the one picked, else the first that shows anything
@@ -3041,6 +3044,8 @@
   function out(why) {
     if (events) { events.close(); events = null; }
     stopPane();
+    // every viewer's timer too: logged out, they only fetch 401s (#203)
+    stopSetup(); stopSys(); stopFiles(); stopWs(); stopDisc();
     document.body.classList.add("out");
     $("login").hidden = false;
     $("login-why").textContent = why || "";

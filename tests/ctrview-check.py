@@ -115,6 +115,7 @@ need("another host is its own reading", d is not a and d["host"] == "db-box")
 class Gate:
     def ok(self, cookie): return cookie == "t=yes"
     def types(self, cookie): return False
+    def revoked(self, cookie): return not self.ok(cookie)
 deck = webface.Deck("nosuch", PROF)
 deck.touch = lambda: None
 srv = webface.Server(("127.0.0.1", 0), webface.handler_for(deck, Gate(), 1, "nosuch"))

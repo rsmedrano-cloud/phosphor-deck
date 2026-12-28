@@ -240,8 +240,10 @@ def run(profile=None):
         for h in profile.get("hosts", []):
             if h.get("local"):
                 print(row(OK, h["name"], "local (brain)")); continue
-            alias = h.get("ssh") or h["name"]
-            rc, out = sh(proc.ssh(alias, "echo ok", 6), t=12)
+            if h.get("role") == "viewer":
+                continue                     # a screen, not a machine the deck reaches
+            import deckconf                  # where fleet's own polls go: ip and user count (#203)
+            rc, out = sh(proc.ssh(deckconf.target(h), "echo ok", 6), t=12)
             good = out.strip().endswith("ok")
             print(row(OK if good else BAD, h["name"], "ssh ok" if good else out[:38],
                       note=h.get("role", "")))
@@ -271,7 +273,7 @@ def run(profile=None):
                     # The mount runs as a systemd service, not in this terminal: a key
                     # behind a passphrase works here (the desktop's agent) and not there.
                     if good and have("systemd-run"):
-                        tgt = alias if "@" in alias or not h.get("user") else "%s@%s" % (h["user"], alias)
+                        tgt = deckconf.target(h)
                         rc2, out2 = sh(["systemd-run", "--user", "--pipe", "--wait", "--quiet"]
                                        + proc.ssh(tgt, "echo ok", 6), t=20)
                         if not out2.strip().endswith("ok"):

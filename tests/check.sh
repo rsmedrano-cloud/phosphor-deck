@@ -217,7 +217,8 @@ check "adjutant's bitmap face, GIF frames" python3 tests/face-check.py
 check "fleet: rust poller picked when installed, else python" python3 tests/fleet-poller-check.py
 check "fleet: a zombie ~/fleet mount self-heals" python3 tests/mount-zombie-check.py
 check "hotswap: which code changes are safe to refresh live" python3 tests/hotswap-check.py
-check "restart: poll instead of blind sleeps, same worst case" python3 tests/restart-check.py
+check "restart: poll instead of blind sleeps, same worst case; --dry-run touches nothing" python3 tests/restart-check.py
+check "the audit of 2.9.43, pinned: a FIFO preview, long tab names, a dangling link in the inbox, web off with a comment, a revoked login on an open stream (#203)" python3 tests/hardening-check.py
 check "restart: nothing new until the old deck is gone" python3 tests/down-gate-check.py
 check "site/ (GitHub Pages) matches the manual" python3 tests/site-check.py
 check "VERSION has release notes"          release_notes

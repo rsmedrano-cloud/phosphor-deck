@@ -61,7 +61,13 @@ def start():
     path = os.path.join(folder(), str(pid))
     try:
         os.makedirs(folder(), exist_ok=True)
-        f = open(path, "w", buffering=1)
+        try:
+            os.unlink(path)                 # a dead process's, under a reused pid
+        except OSError:
+            pass
+        # append: a reader that rewrites the file (a test does) never leaves
+        # this writer filling a gap with NULs at its old offset
+        f = open(path, "a", buffering=1)
     except OSError:
         return
     for name in list(sys.modules):
@@ -91,7 +97,7 @@ def read(pid):
     out = {}
     for l in lines:
         w = l.split()
-        if len(w) == 4 and all(x.isdigit() for x in w[1:]):
+        if len(w) == 4 and w[0].isidentifier() and all(x.isdigit() for x in w[1:]):
             out[w[0]] = tuple(int(x) for x in w[1:])
     return out
 

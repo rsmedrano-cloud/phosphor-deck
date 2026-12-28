@@ -8,8 +8,8 @@ writes it, `phosphor setup` edits it, you can edit it by hand; after a hand
 edit run `phosphor apply`. It runs gen and reloads only the tabs that changed,
 in place; the others keep their panes. It restarts the deck only when the
 change needs one, and asks first. Until you do, the DECK tab's status line
-says "profile changed: f applies it" (`f`, or a tap on that line, asks, then
-runs `phosphor apply`) and `phosphor doctor` warns; gen remembers what it read,
+says "profile changed: f applies it" (`f`, or a tap on that line, runs
+`phosphor apply`, which asks before a restart or a pane that loses its state) and `phosphor doctor` warns; gen remembers what it read,
 tabs.d included. Nothing applies it on its own: apply asks before it closes a
 pane that holds a shell, an editor or an assistant, and a restart closes every pane.
 Files that gen writes say

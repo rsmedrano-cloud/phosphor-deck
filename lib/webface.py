@@ -75,6 +75,7 @@ CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src '
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te",
        "trailer", "transfer-encoding", "upgrade", "content-length"}
+PROXY_MAX = 1 << 20               # bytes a request zellij's web gets through the face may carry
 GATE_TTL = 30                     # seconds a cookie zellij accepted is believed
 TICK = 3                          # seconds between looks at the deck
 LAST_EVERY = 10                   # seconds between each tab's last line
@@ -189,6 +190,17 @@ class Gate:
         return self.ok(cookie) and not watches_only(cookie_token(cookie))
 
     def ok(self, cookie):
+        return self.ask(cookie) is True
+
+    def revoked(self, cookie):
+        """For a stream already open (#203): True only once zellij says no
+        (`phosphor web revoke`, or the login expired), never because it was
+        too busy to answer."""
+        return self.ask(cookie) is False
+
+    def ask(self, cookie):
+        """True or False as zellij says (kept ttl seconds), None if it
+        doesn't answer."""
         tok, now = cookie_token(cookie), time.time()
         if not tok:
             return False
@@ -202,7 +214,7 @@ class Gate:
             r = c.getresponse(); r.read(); c.close()
             ok = r.status == 200
         except OSError:
-            return False                         # zellij isn't answering: no way to tell, nothing kept
+            return None                          # zellij isn't answering: no way to tell, nothing kept
         with self.lock:
             if len(self.seen) > 256:
                 self.seen.clear()
@@ -847,11 +859,16 @@ def send_remote(target, folder, name, stream, length, popen=None):
         p.stdin.close()
     except (OSError, ValueError):
         pass
+    # communicate(), not read() then wait(): the timeout holds while the
+    # host says nothing, and a full stderr can't wedge it (#203)
+    try: p.stdin.close()
+    except (OSError, ValueError): pass
+    p.stdin = None
     try:
-        out, err = p.stdout.read(), p.stderr.read()
-        p.wait(timeout=30)
+        out, err = p.communicate(timeout=30)
     except subprocess.TimeoutExpired:
         p.kill()
+        p.communicate()
         raise fileview.Refused(504, "the host took too long")
     if p.returncode != 0:
         why = err.decode("utf-8", "replace").strip().splitlines()
@@ -918,6 +935,10 @@ def handler_for(deck, gate, upstream, session, runs=None):
         def send(self, code, body, ctype="application/json", extra=()):
             if isinstance(body, str):
                 body = body.encode()
+            if code >= 400 and self.command == "POST":
+                # a refused POST's body may be unread: never parsed as the
+                # next request on this connection (#203)
+                self.close_connection = True
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -1073,7 +1094,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                     import ctrview
                     from urllib.parse import parse_qs, urlsplit
                     host = (parse_qs(urlsplit(self.path).query).get("host") or [None])[0] or None
-                    r = ctrview.read(deck.prof if deck.prof is not None else deckconf.load()[0], host)
+                    pr = deck.prof if deck.prof is not None else deckconf.load()[0]
+                    r = ctrview.read(pr, host, demo=bool(((pr or {}).get("deck") or {}).get("demo")))
                     if r is None:
                         return self.send(404, '{"error":"no such host"}')
                     return self.send(200, json.dumps(r))
@@ -1113,6 +1135,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
             v = -1
             try:
                 while True:
+                    if gate.revoked(self.headers.get("Cookie")):
+                        return                      # revoked or expired since it opened (#203)
                     deck.touch()
                     nv, st = deck.wait(v, 15)
                     if nv != v:
@@ -1235,11 +1259,20 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 return self.send(e.code, json.dumps({"error": e.why}))
             return self.send(200, json.dumps(out))
 
+        def length(self):
+            """Content-Length as a number, -1 when it's missing or isn't one."""
+            try:
+                return int(self.headers.get("Content-Length") or "-1")
+            except ValueError:
+                return -1
+
         def asked(self, header, most=TEXT_MAX):
             """The JSON body of a request only a login that may type sends
             from the face's own page (from_face), or None once refused."""
-            n = int(self.headers.get("Content-Length") or 0)
+            n = self.length()
             body = self.rfile.read(n) if 0 < n <= 6 * most + 1024 else b""
+            if n > 0 and not body:
+                self.close_connection = True         # too big: left unread
             if (self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json"
                     or not self.from_face(header)):
                 self.send(403, '{"error":"only from the face"}'); return None
@@ -1314,6 +1347,8 @@ def handler_for(deck, gate, upstream, session, runs=None):
                 self.sse_head()
                 last, quiet, poked, hot = None, 0.0, deck.nap(pid, None, 0), 0
                 while True:
+                    if gate.revoked(self.headers.get("Cookie")):
+                        return                      # revoked or expired since it opened (#203)
                     deck.touch()
                     text = proc.screen(sess, pname, "--ansi", wait=1.0)
                     if run and (text is None or not text.strip()):
@@ -1433,7 +1468,7 @@ def handler_for(deck, gate, upstream, session, runs=None):
         def voice(self):
             """MIC (#148): what the browser recorded, written down by
             phosphor voice's whisper, typed into the pane without Enter."""
-            n = int(self.headers.get("Content-Length") or 0)
+            n = self.length()
             if not 0 < n <= VOICE_MAX:
                 self.close_connection = True         # its body stays unread: never parsed as a request
                 return self.send(413, '{"error":"no recording, or one too long"}')
@@ -1835,8 +1870,11 @@ def handler_for(deck, gate, upstream, session, runs=None):
             return self.send(200, '{"ok":true}')
 
         def proxy(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            body = self.rfile.read(n) if n else None
+            n = self.length()
+            if n > PROXY_MAX:                         # zellij's own pages post a login, no more
+                self.close_connection = True
+                return self.send(413, '{"error":"too big"}')
+            body = self.rfile.read(n) if n > 0 else None
             hdrs = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
             try:
                 c = http.client.HTTPConnection("127.0.0.1", upstream, timeout=30)

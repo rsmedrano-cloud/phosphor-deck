@@ -294,6 +294,7 @@ need("add: no http there, a port check", why is None and c == {"name": "grafana"
 class Gate:
     def ok(self, cookie): return cookie in ("t=yes", "t=watch")
     def types(self, cookie): return cookie == "t=yes"
+    def revoked(self, cookie): return not self.ok(cookie)
 import webtabs, urllib.request, urllib.error
 class Keeper:
     def __init__(self, *a, **k): pass

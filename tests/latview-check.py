@@ -112,6 +112,7 @@ need("a gping running commands streams its pane",
 class Gate:
     def ok(self, cookie): return cookie == "t=yes"
     def types(self, cookie): return False
+    def revoked(self, cookie): return not self.ok(cookie)
 deck = webface.Deck("nosuch", PROF)
 deck.touch = lambda: None
 deck.version = 1

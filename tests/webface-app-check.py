@@ -150,6 +150,7 @@ need("mountpoints: read from the kernel's list, spaces unescaped",
 class Gate:
     def ok(self, cookie): return cookie in ("t=yes", "t=watch")
     def types(self, cookie): return cookie == "t=yes"
+    def revoked(self, cookie): return not self.ok(cookie)
 class Keeper:                                  # starts no zellij session
     def __init__(self, *a, **k): pass
     def sync(self, *a, **k): pass

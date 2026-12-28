@@ -150,6 +150,7 @@ need("not into a link out", refused(fileview.save, R, "nimbus/esc", PROF, "x", i
 class Gate:
     def ok(self, c): return "session_token=" in (c or "")
     def types(self, c): return "session_token=full" in (c or "")
+    def revoked(self, c): return not self.ok(c)
 
 srv = webface.Server(("127.0.0.1", 0), webface.handler_for(d, Gate(), 1, "nosuch"))
 port = srv.server_address[1]

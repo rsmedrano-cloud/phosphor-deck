@@ -95,6 +95,7 @@ need("export: the filter said, the entries as written, oldest first",
 class Gate:
     def ok(self, cookie): return cookie in ("t=yes", "t=watch")
     def types(self, cookie): return cookie == "t=yes"
+    def revoked(self, cookie): return not self.ok(cookie)
 deck = webface.Deck("nosuch", {})
 deck.touch = lambda: None
 srv = webface.Server(("127.0.0.1", 0), webface.handler_for(deck, Gate(), 1, "nosuch"))

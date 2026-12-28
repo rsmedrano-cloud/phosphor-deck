@@ -115,6 +115,7 @@ need("hold: the command's lines, how it ended, then Enter closes",
 class Gate:
     def ok(self, cookie): return cookie in ("t=yes", "t=watch")
     def types(self, cookie): return cookie == "t=yes"
+    def revoked(self, cookie): return not self.ok(cookie)
 class Runs:
     def __init__(self): self.started = []
     def start(self, key, confirmed=False, argv=None):

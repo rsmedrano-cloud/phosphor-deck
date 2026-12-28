@@ -116,6 +116,7 @@ sidebar:
   left, leaves the watchdog off and exits non-zero. From inside the deck it detaches itself.
   Every screen that came in with `deck` (this machine, other computers, phones) waits and goes back in by itself.
   If zellij drops one of them as too slow right after the restart, its `deck` goes back in too (at most twice).
+  `--dry-run` (`-n`; `up` and `down` take it too) says what it would stop and start, and touches nothing.
 - `phosphor down` — bring it down and stop the watchdog timer (`phosphor up` to return); ends the web-only tabs too (it prints "web-only tabs ended: N"); exits non-zero
   if anything of the old deck is still alive.
 

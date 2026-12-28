@@ -83,6 +83,28 @@ check("panel_count: the watching `phosphor run` isn't counted", phosphor_cli.pan
 check("panel_count: a bare argv[0] counts", phosphor_cli.panel_count("notes", ps) == 1)
 check("panel_count: 'note' isn't 'notes'", phosphor_cli.panel_count("note", ps) == 0)
 
+# 6. --dry-run / -n (audit of 2.9.43, #203): the manifest promises it, so
+#    it must touch nothing. updown() is what stops and starts things.
+import io, contextlib
+tmp = tempfile.mkdtemp(prefix="restart-dry-")
+prof = os.path.join(tmp, "deck.toml")
+open(prof, "w").write('[deck]\nsession = "nimbus"\n\n[[hosts]]\nname = "nimbus"\nlocal = true\nrole = "brain"\n')
+os.environ["PHOSPHOR_PROFILE"] = prof
+real_updown = phosphor_cli.updown
+phosphor_cli.updown = lambda cmd: fails.append("--dry-run ran updown(%s)" % cmd) or 0
+for cmd in ("restart", "up", "down"):
+    for flag in ("--dry-run", "-n"):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = phosphor_cli.run(cmd, [flag])
+        check("%s %s exits 0" % (cmd, flag), rc == 0)
+        check("%s %s says it's a dry run" % (cmd, flag), "dry run" in out.getvalue() and "nimbus" in out.getvalue())
+phosphor_cli.updown = real_updown
+
+# 7. restart's parent-chain walk reads the ppid after the name's last ")".
+check("ppid_of: a plain name", phosphor_cli.ppid_of("4242 (bash) S 4200 4242 4242 0") == 4200)
+check("ppid_of: a name with spaces and parens", phosphor_cli.ppid_of("77 (tmux: server (x)) S 1 77 77 0") == 1)
+
 if fails:
     print("FAILED:\n  " + "\n  ".join(fails))
     sys.exit(1)

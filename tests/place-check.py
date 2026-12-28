@@ -35,7 +35,9 @@ def stub(name, body):
 # claude notes where and how it started; resumed, it ends at once
 # (in Python: its cmdline is `python3 .../claude ...`, as npm's node ones are)
 with open(os.path.join(bin_, "claude"), "w") as f:
-    f.write("#!/usr/bin/env python3\nimport os, sys, time\n"
+    # this python by its path: the test's PATH may not reach the one env
+    # would find (CI's image keeps it in /usr/local/bin, #203)
+    f.write("#!%s\nimport os, sys, time\n" % sys.executable +
             "open(%r, 'a').write(os.getcwd() + '|' + ' '.join(sys.argv[1:]) + '\\n')\n"
             "'--continue' in sys.argv or time.sleep(300)\n" % log)
 os.chmod(os.path.join(bin_, "claude"), 0o755)
@@ -56,6 +58,9 @@ def start(argv, leader):
         argv = [sys.executable, "-c", "import subprocess,sys; sys.exit(subprocess.call(sys.argv[1:]))"] + argv
     pid, fd = pty.fork()
     if pid == 0:
+        # a hangup ends it as it would a pane, even when this test runs
+        # under nohup or tests/audit.py, which ignore SIGHUP (#203)
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)
         os.chdir(home)
         os.execvpe(argv[0], argv, env)
     return pid, fd
@@ -76,7 +81,8 @@ def ours(sid):
         if not p.isdigit(): continue
         try:
             st = open("/proc/%s/stat" % p).read()
-            if int(st.rsplit(")", 1)[1].split()[4]) == sid: r.append(int(p))
+            # after the name: state ppid pgrp session tty_nr... (#203: [4] was tty_nr)
+            if int(st.rsplit(")", 1)[1].split()[3]) == sid: r.append(int(p))
         except (OSError, ValueError, IndexError):
             pass
     return r
@@ -91,6 +97,13 @@ def hangup(pid, fd):
         try: os.kill(p, signal.SIGKILL)
         except OSError: pass
 
+def until(fd, cond, secs=15):
+    """Drain the pty until cond() holds or secs pass, not a fixed guess."""
+    end = time.time() + secs
+    while time.time() < end and not cond():
+        drain(fd, 0.3)
+    return cond()
+
 def note(k):
     try: return open(os.path.join(home, ".cache/phosphor/place", k)).read().split("\n")
     except OSError: return []
@@ -104,10 +117,10 @@ def scenario(label, argv, leader, k):
     pid, fd = start(argv, leader)
     drain(fd, 1.0)
     os.write(fd, b"cd %s\n" % work.encode())
-    drain(fd, 1.0)
+    until(fd, lambda: note(k)[:1] == [work])
     check("%s: the folder is noted (%s)" % (label, note(k)), note(k)[:1] == [work])
     os.write(fd, b"claude --dangerously-skip-permissions 'fix the bug'\n")
-    drain(fd, 1.5)
+    until(fd, lambda: note(k)[2:3] == [os.path.join(bin_, "claude")])
     n = note(k)
     check("%s: the assistant is noted (%s)" % (label, n),
           n[:1] == [work] and n[2:3] == [os.path.join(bin_, "claude")]
@@ -116,13 +129,14 @@ def scenario(label, argv, leader, k):
     check("%s: the hangup kept the note (%s)" % (label, note(k)), note(k) == n)
 
     pid, fd = start(argv, leader)
-    drain(fd, 1.5)
+    until(fd, lambda: calls()[-1:] == ["%s|--dangerously-skip-permissions --continue" % work])
     c = calls()
     check("%s: back in the folder with --continue, the prompt left out (%s)" % (label, c),
           c[-1:] == ["%s|--dangerously-skip-permissions --continue" % work])
     out = os.path.join(tmp, "pwd-" + label)
     os.write(fd, ("pwd > %s\n" % out).encode())
-    drain(fd, 1.0)
+    until(fd, lambda: os.path.exists(out) and open(out).read().endswith("\n"))
+    until(fd, lambda: note(k)[:2] == [work, ""], 10)
     try: here = open(out).read().strip()
     except OSError: here = None
     check("%s: the shell after it is there too (%s)" % (label, here), here == work)
